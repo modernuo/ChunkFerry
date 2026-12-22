@@ -62,11 +62,7 @@ public sealed class PlayerToolsServiceTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }
-        File.WriteAllText(Path.Combine(cdnRoot, "prod", "channel.json"), JsonSerializer.Serialize(new ChannelJson
-        {
-            ChannelId = "prod",
-            Current = new ChannelVersionInfo { Version = "1.0", ManifestUrl = "versions/1.0/manifest.json" },
-        }, WorkspaceJsonContext.Default.ChannelJson));
+        ReleaseTestHelper.WriteChannelJson(Path.Combine(cdnRoot, "prod"), "prod", "1.0");
         return cdnRoot;
     }
 
@@ -83,8 +79,9 @@ public sealed class PlayerToolsServiceTests : IDisposable
         return new Cdn(fake, new LoopbackCdnHost(fake));
     }
 
+    /// <summary>Without keys the request opts out of signatures (<c>--allow-unsigned</c>); with keys it requires them.</summary>
     private PlayerRequest Request(string url, string? version = null, IReadOnlyList<string>? keys = null) =>
-        new(url, Install, version, keys ?? []);
+        new(url, Install, version, keys ?? [], AllowUnsigned: keys is null);
 
     private void AssertInstalled()
     {
@@ -136,7 +133,22 @@ public sealed class PlayerToolsServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Patch_NoTrustedKey_ProceedsUnverified_WithWarning()
+    public async Task AllFour_NoTrustedKey_NoOptOut_FailClosed_Exit3_BeforeAnyRequest()
+    {
+        await using var cdn = Serve(await PublishAsync());
+        var request = Request(cdn.Url) with { AllowUnsigned = false };
+        Directory.CreateDirectory(Install);
+
+        AssertFailed(await _service.PatchAsync(request, null, Ct), ExitCodes.NotConfigured, "trust.keyRequired");
+        AssertFailed(await _service.RepairAsync(request, null, Ct), ExitCodes.NotConfigured, "trust.keyRequired");
+        AssertFailed(await _service.ScanAsync(request, false, Ct), ExitCodes.NotConfigured, "trust.keyRequired");
+        AssertFailed(await _service.VerifyAsync(request, Ct), ExitCodes.NotConfigured, "trust.keyRequired");
+        Assert.Empty(cdn.Fake.Requests);
+        Assert.Empty(Directory.GetFileSystemEntries(Install));
+    }
+
+    [Fact]
+    public async Task Patch_NoTrustedKey_AllowUnsigned_ProceedsUnverified_WithWarning()
     {
         await using var cdn = Serve(await PublishAsync());
 
@@ -148,17 +160,50 @@ public sealed class PlayerToolsServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Patch_InsecureNoVerify_WithKey_SkipsVerification_WarnsTrustDisabled()
+    public async Task Patch_ChannelIdMismatch_Exit4_ChannelMismatch()
+    {
+        await using var cdn = Serve(await PublishAsync());
+
+        var result = await _service.PatchAsync(Request(cdn.Url) with { ExpectedChannelId = "beta" }, null, Ct);
+
+        AssertFailed(result, ExitCodes.VerificationFailed, "channel.mismatch");
+        Assert.False(Directory.Exists(Install));
+    }
+
+    [Fact]
+    public async Task Patch_ChannelIdInvalid_Exit2()
+    {
+        await using var cdn = Serve(await PublishAsync());
+
+        AssertFailed(await _service.PatchAsync(Request(cdn.Url) with { ExpectedChannelId = "a b" }, null, Ct),
+            ExitCodes.Usage, "channel.idInvalid");
+    }
+
+    [Fact]
+    public async Task Patch_ReplayedChannelJson_Exit4_ChannelReplayed()
+    {
+        var cdnRoot = await PublishAsync();
+        await using var cdn = Serve(cdnRoot);
+        Assert.True((await _service.PatchAsync(Request(cdn.Url), null, Ct)).Ok);
+        ReleaseTestHelper.WriteChannelJson(Path.Combine(cdnRoot, "prod"), "prod", "1.0", sequence: 5);
+        Assert.True((await _service.PatchAsync(Request(cdn.Url), null, Ct)).Ok);
+
+        ReleaseTestHelper.WriteChannelJson(Path.Combine(cdnRoot, "prod"), "prod", "1.0", sequence: 4);
+        AssertFailed(await _service.PatchAsync(Request(cdn.Url), null, Ct), ExitCodes.VerificationFailed, "channel.replayed");
+    }
+
+    [Fact]
+    public async Task Patch_AllowUnsigned_WithKey_SkipsVerification_WarnsTrustUnverified()
     {
         using var key = SigningKey.Generate();
         await using var cdn = Serve(await PublishAsync());
         Directory.CreateDirectory(_root);
 
         var result = await _service.PatchAsync(
-            Request(cdn.Url, keys: [WriteTrustedKey(key, "k.pub.pem")]) with { InsecureNoVerify = true }, null, Ct);
+            Request(cdn.Url, keys: [WriteTrustedKey(key, "k.pub.pem")]) with { AllowUnsigned = true }, null, Ct);
 
         Assert.True(result.Ok);
-        Assert.Contains(result.Warnings, w => w.Code == "trust.disabled");
+        Assert.Contains(result.Warnings, w => w.Code == "trust.unverified");
         Assert.DoesNotContain(cdn.Fake.Requests, r => r.Path.EndsWith(".sig", StringComparison.Ordinal));
     }
 
@@ -182,20 +227,19 @@ public sealed class PlayerToolsServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Patch_InsecureNoVerify_NoKey_WarnsTrustDisabled()
+    public async Task Patch_AllowUnsigned_NoKey_WarnsTrustUnverified()
     {
         await using var cdn = Serve(await PublishAsync());
 
-        var result = await _service.PatchAsync(Request(cdn.Url) with { InsecureNoVerify = true }, null, Ct);
+        var result = await _service.PatchAsync(Request(cdn.Url) with { AllowUnsigned = true }, null, Ct);
 
         Assert.True(result.Ok, result.Error?.Message);
-        Assert.Contains(result.Warnings, w => w.Code == "trust.disabled");
-        Assert.DoesNotContain(result.Warnings, w => w.Code == "trust.unverified");
+        Assert.Contains(result.Warnings, w => w.Code == "trust.unverified");
         Assert.DoesNotContain(cdn.Fake.Requests, r => r.Path.EndsWith(".sig", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task Patch_SignedRelease_InsecureNoVerify_WithKey_Proceeds_WarnsTrustDisabled()
+    public async Task Patch_SignedRelease_AllowUnsigned_WithKey_Proceeds_WarnsTrustUnverified()
     {
         using var key = SigningKey.Generate();
         var cdnRoot = await PublishAsync();
@@ -204,11 +248,11 @@ public sealed class PlayerToolsServiceTests : IDisposable
         Directory.CreateDirectory(_root);
 
         var result = await _service.PatchAsync(
-            Request(cdn.Url, keys: [WriteTrustedKey(key, "k.pub.pem")]) with { InsecureNoVerify = true }, null, Ct);
+            Request(cdn.Url, keys: [WriteTrustedKey(key, "k.pub.pem")]) with { AllowUnsigned = true }, null, Ct);
 
         Assert.True(result.Ok, result.Error?.Message);
         Assert.Empty(result.Data!.TrustedKeyIds);
-        Assert.Contains(result.Warnings, w => w.Code == "trust.disabled");
+        Assert.Contains(result.Warnings, w => w.Code == "trust.unverified");
     }
 
     [Fact]

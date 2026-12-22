@@ -16,7 +16,7 @@ To see more:
 
 The command did what you asked. It may still print warnings (`warning: ...`, or `warnings` in the JSON). Read them:
 `signing.unsigned` means you just published a release no launcher can verify, and `trust.unverified` means a player
-tool used a release without checking its signature.
+tool ran with `--allow-unsigned` and used a release without checking its signature.
 
 ### exit 1: `Failure`
 
@@ -51,6 +51,7 @@ Something the command needs is not set up:
 | `signing.keyUnavailable` | The configured private key cannot be loaded (missing file, or a DPAPI key from another Windows user or machine). | Restore the key from your backup, or point `signing.keyPath` at it. |
 | `publish.profileMissing` | The channel has no publish profile, or `--target` names an unknown one. | Run `patchsync init --endpoint ... --bucket ... --public-url ...`, or use `--target dir:<folder>`. |
 | `trust.keyInvalid` | A `--trusted-key` file is not an ECDSA P-256 public key. | Pass the `.pub.pem` file, not the private key. |
+| `trust.keyRequired` | `patch`, `repair`, `scan` or `verify` got no `--trusted-key`. Player tools fail closed. | Pass `--trusted-key <file>.pub.pem` (`keygen` and `init --quickstart` write it). Only for an unsigned development channel, pass `--allow-unsigned`. |
 
 ### exit 4: `VerificationFailed`
 
@@ -62,6 +63,8 @@ Something did not verify, and nothing in the install was changed. Signature prob
 | `release.chunkCorrupt`, `patch.verificationFailed` | Downloaded data did not match its SHA-256, even after downloading it again. | The files on the CDN are damaged or were changed after publishing. Build and publish a new version: that is the reliable fix. `publish --force` re-uploads the same version, but bundles, `chunks.bin` and `manifest.json` are cached as immutable for a year, so you must also purge that version's folder from the CDN cache, or players keep getting the damaged copy. |
 | `release.invalid`, `release.rejected` | The manifest or its data is not a valid release. | Re-publish; check that nothing rewrites files on the CDN. |
 | `release.unsafePath` | The manifest names a path outside the install; nothing was written. | Check who can write to your bucket, then rebuild and re-publish the release. |
+| `channel.mismatch` | `channel.json` at `--url` names another channel than `--channel-id`. | Check `--url`: it points at another channel's folder, or someone copied that channel's `channel.json` here. |
+| `channel.replayed` | `channel.json` has a lower `sequence` than the one the install was last updated from. | A CDN cache or mirror serves an old copy: purge `channel.json` (it must be served `no-cache`). If nobody published, check who can write to your bucket. `--version` picks a release explicitly. |
 
 ### exit 5: `Network`
 
@@ -141,7 +144,7 @@ whose `Content-Range` and length match exactly what it asked for, with no `Conte
 - A CDN or proxy feature compresses or transforms responses. Turn off compression and any "optimisation" for
   `bundles/`. See your [hosting guide](README.md#hosting).
 - The origin or CDN does not support range requests for that path. Check with a test patch into an empty folder:
-  `patchsync patch --url <channel-url> --install <empty-test-folder>`.
+  `patchsync patch --url <channel-url> --install <empty-test-folder> --trusted-key <key>.pub.pem`.
 - `--multi-range` (or `HttpStorageProvider(uri, supportsMultiRange: true)` in a launcher) on a host that does not
   answer multipart range requests: PatchSync falls back to one range per request and reports
   `multirange-unsupported`. Leave multi-range off unless you have tested it on your host.

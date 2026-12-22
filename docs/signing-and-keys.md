@@ -168,15 +168,16 @@ fetches both once more before it reports the failure. Launchers built on the SDK
 
 ### CLI
 
-`patch`, `scan` and `verify` take:
+`patch`, `repair`, `scan` and `verify` take:
 
 | Flag | Effect |
 | --- | --- |
-| `--trusted-key <file>` | A public key file (one `PUBLIC KEY` PEM block, or DER) trusted to sign releases. Repeat it to trust several keys; a file holding more than one key is refused. Any key makes a valid signature required. |
-| `--insecure-no-verify` | Turns signature checking off even when `--trusted-key` is given. It prints a red warning. Development only. |
+| `--trusted-key <file>` | A public key file (one `PUBLIC KEY` PEM block, or DER) trusted to sign releases. Repeat it to trust several keys; a file holding more than one key is refused. Required: without it (and without `--allow-unsigned`) the command fails with `trust.keyRequired`, exit 3, before any request. |
+| `--allow-unsigned` | Turns signature checking off, even when `--trusted-key` is given. It prints a warning (`trust.unverified`). Development only. |
+| `--channel-id <id>` | Refuses a `channel.json` that names another channel (`channel.mismatch`, exit 4). |
 
 ```bash
-patchsync patch --url https://cdn.example.com/prod/ --install C:/Games/MyShard --trusted-key release-a.key.pub.pem
+patchsync patch --url https://cdn.example.com/prod/ --install C:/Games/MyShard --trusted-key release-a.key.pub.pem --channel-id prod
 ```
 
 With a trusted key, `channel.json` is checked against `channel.json.sig` before it is read, and `manifest.json`
@@ -215,8 +216,8 @@ With `--json` the same failures are `release.untrustedSigner`, `release.signatur
 `release.signatureMalformed` (see the [error codes](cli-reference.md#errors)). [Troubleshooting](troubleshooting.md#signature-rejected)
 says what to do about each.
 
-Without `--trusted-key`, the commands print a one-line notice that the release is not verified and behave as
-before. The interactive wizards do not ask for trusted keys, so they never verify.
+With `--allow-unsigned`, the commands print a one-line warning that the release is not verified. The TUI's player
+tools take the same two choices: trusted key files, or the explicit "allow unsigned releases" switch.
 
 ### SDK
 
@@ -230,11 +231,13 @@ var options = new PatchClientOptions
     TrustedKeys = PatchClientOptions.ParseTrustedKeys([ReleaseKeyA, ReleaseKeyB]),
     // The default, shown for clarity: with an empty key list the constructor throws instead of patching unverified.
     RequireSignature = true,
+    // Refuse another channel's channel.json served at this URL.
+    ExpectedChannelId = "prod",
 };
 using var client = new PatchSyncClient(storage, options); // storage rooted at the channel URL
 
 // Reads channel.json (checked against channel.json.sig), then loads the current release (checked against
-// manifest.json.sig).
+// manifest.json.sig and the manifest SHA-256 channel.json names). PatchAsync refuses a replayed older channel.json.
 var release = await client.GetCurrentReleaseAsync(ct);
 await client.PatchAsync(installRoot, release, progress, ct);
 ```
@@ -249,7 +252,9 @@ client API.
   key configuration is missing cannot silently accept unsigned releases. `false` is the explicit opt-out that turns
   verification off, even when keys are configured; use it only in development (unsigned local builds).
 - Failures throw `ManifestSignatureException` (a `ManifestVerificationException`) with `Reason` = `Missing`,
-  `Malformed`, `NoTrustedSignature` or `Invalid`, and `SignedPath` naming the file.
+  `Malformed`, `NoTrustedSignature` or `Invalid`, and `SignedPath` naming the file. Another channel's
+  `channel.json` throws `ChannelMismatchException`, and a replayed older one `StaleChannelException` (both
+  `ManifestVerificationException`s).
 - Trust is established in two places only: `GetReleaseAsync` (through the `IManifestVerifier` hook, before the
   manifest is parsed and before `chunks.bin` is requested) and `GetVerifiedChannelBytesAsync`.
   `GetChannelAsync` and `GetCurrentReleaseAsync` build on these two. Read `channel.json` only through
@@ -291,20 +296,26 @@ those launchers are installed, anyone with the leaked key can sign releases that
 
 Signing protects against:
 
-- A compromised CDN, bucket or storage account serving modified files or a different release.
+- A compromised CDN, bucket or storage account serving modified files or a different release. `channel.json` also
+  names the SHA-256 of its current `manifest.json`, so another signed manifest at that version is refused.
 - Tampering in transit (for example a proxy or a plain-HTTP mirror).
 - A release published with the wrong key, when the workspace lists `trustedKeyPaths`.
 
 Signing does not protect against:
 
-- **Rollback by replay.** An attacker who controls the CDN can serve an older `channel.json` together with its
-  valid `.sig`, and clients will install that older, genuinely signed release. Clients do not yet reject a channel
-  that points to an older version than the one installed. This is planned after v1.
-- **Channel substitution under one key.** A launcher cannot pin the channel id it expects. Channels signed with the
-  same key are interchangeable: an attacker who controls the CDN can serve the signed `prod` `channel.json` (and its
-  releases) at the `beta` URL, or the reverse, and clients accept it. Use a separate key per channel if that matters.
+- **Replay to a fresh install.** Every `channel.json` carries a `sequence` that each publish and rollback raises,
+  and an install records the highest one it was updated from. Patch and repair refuse a lower sequence of the same
+  channel (`StaleChannelException`, CLI `channel.replayed`) before touching a file, so an installed client cannot be
+  downgraded by replaying an old signed `channel.json`. A new install has no record yet: an attacker who controls
+  the CDN can still serve it an older, genuinely signed `channel.json`, and it installs that release. Its next
+  update from the real channel moves it forward again.
+- **Channel substitution without `ExpectedChannelId`.** `channel.json` names its channel, and a launcher that sets
+  `ExpectedChannelId` (CLI `--channel-id`) refuses another channel's file (`ChannelMismatchException`, CLI
+  `channel.mismatch`). A launcher that does not set it accepts any channel signed with a trusted key: the signed
+  `prod` `channel.json` (and its releases) served at the `beta` URL is accepted. Set it, or use a separate key per
+  channel.
 - **Withholding updates.** The attacker can serve nothing, or keep serving the current release.
 - **A stolen private key.** Protect the key (DPAPI, CI secrets) and rotate if it leaks.
 - **A compromised launcher or client machine.** Whoever can replace the launcher can replace the trusted keys.
 
-`--insecure-no-verify` and `RequireSignature = false` turn all of this off. Use them only in development.
+`--allow-unsigned` and `RequireSignature = false` turn all of this off. Use them only in development.

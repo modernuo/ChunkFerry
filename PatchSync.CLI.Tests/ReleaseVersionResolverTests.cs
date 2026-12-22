@@ -40,11 +40,13 @@ public sealed class ReleaseVersionResolverTests : IDisposable
     private void WriteChannelFor(string version) => WriteChannel(JsonSerializer.Serialize(new ChannelJson
     {
         ChannelId = "prod",
-        Current = new ChannelVersionInfo { Version = version, ManifestUrl = $"versions/{version}/manifest.json" },
+        Sequence = 1,
+        Current = new ChannelVersionInfo { Version = version, ManifestUrl = $"versions/{version}/manifest.json", ManifestSha256 = new string('0', 64) },
     }, WorkspaceJsonContext.Default.ChannelJson));
 
-    private Task<string> Resolve(string? version) =>
-        ReleaseVersionResolver.ResolveAsync(_patchClient, version, TestContext.Current.CancellationToken);
+    private async Task<string> Resolve(string? version) => version is not null
+        ? ReleaseVersionResolver.Validate(version)
+        : (await ReleaseVersionResolver.ReadChannelAsync(_patchClient, TestContext.Current.CancellationToken)).CurrentVersion;
 
     [Fact]
     public async Task ExplicitVersion_IsUsed_WithoutReadingChannelJson()
@@ -94,9 +96,9 @@ public sealed class ReleaseVersionResolverTests : IDisposable
     [Fact]
     public async Task NoVersion_MalformedChannelJson_Rejected()
     {
-        WriteChannel("{\"channelId\":\"prod\"}"); // no "current"
+        WriteChannel("{\"channelId\":\"prod\"}"); // no sequence or current
         var ex = await Assert.ThrowsAsync<ReleaseVersionException>(() => Resolve(null));
-        Assert.Contains("names no current version", ex.Message);
+        Assert.Contains("has no sequence", ex.Message);
         Assert.Equal(ReleaseVersionFailure.ChannelInvalid, ex.Failure);
     }
 

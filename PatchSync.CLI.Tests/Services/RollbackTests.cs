@@ -241,32 +241,38 @@ public sealed class RollbackTests : IDisposable
     [Fact]
     public async Task Rollback_ClientsAcceptTheOlderRelease()
     {
-        // docs/signing-and-keys.md: clients do not refuse a channel that points at an older version than the one
-        // installed (replay protection is post-v1), so a re-signed channel.json naming 1.0.0 is followed. Its updatedAt
-        // is the rollback time, newer than the channel.json it replaces.
+        // Rollback writes a higher sequence than the channel.json it replaces, so installs that saw 1.0.1 accept it.
         var workspace = await InitSignedAsync();
         await PublishAsync("1.0.0", "1.0.1");
-        var replacedUpdatedAt = UpdatedAt(_remote.Remote["prod/channel.json"]);
+        var replaced = _remote.Remote["prod/channel.json"];
 
         var result = await RollbackAsync();
 
         Assert.True(result.Ok, result.Error?.Message);
-        Assert.True(UpdatedAt(_remote.Remote["prod/channel.json"]) >= replacedUpdatedAt);
+        var written = _remote.Remote["prod/channel.json"];
+        Assert.True(UpdatedAt(written) >= UpdatedAt(replaced));
+        Assert.Equal(Sequence(replaced) + 1, Sequence(written));
         var cdn = Path.Combine(_root, "cdn");
         _remote.WriteTo(cdn);
-        var options = CliTrust.Build([Path.Combine(workspace.WorkspacePath, "keys", "release.key.pub.pem")], insecureNoVerify: false,
+        var options = CliTrust.Build([Path.Combine(workspace.WorkspacePath, "keys", "release.key.pub.pem")], allowUnsigned: false,
             new PatchSync.SDK.Net.RetryPolicy { MaxAttempts = 1 });
         Assert.True(options.RequireSignature);
         using var client = new PatchSyncClient(new LocalStorageProvider(Path.Combine(cdn, "prod")), options);
-        var version = await ReleaseVersionResolver.ResolveAsync(client, null, Ct);
-        Assert.Equal("1.0.0", version);
-        var release = await client.GetReleaseAsync(version, ct: Ct);
+        var channel = await ReleaseVersionResolver.ReadChannelAsync(client, Ct);
+        Assert.Equal("1.0.0", channel.CurrentVersion);
+        var release = await client.GetChannelReleaseAsync(channel, Ct);
         Assert.Equal("1.0.0", release.Manifest.Version);
 
         static DateTime UpdatedAt(byte[] channelJson)
         {
             using var doc = JsonDocument.Parse(channelJson);
             return doc.RootElement.GetProperty("updatedAt").GetDateTime();
+        }
+
+        static long Sequence(byte[] channelJson)
+        {
+            using var doc = JsonDocument.Parse(channelJson);
+            return doc.RootElement.GetProperty("sequence").GetInt64();
         }
     }
 

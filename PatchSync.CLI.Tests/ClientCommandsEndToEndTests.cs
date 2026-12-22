@@ -70,11 +70,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }
-        File.WriteAllText(Path.Combine(cdnRoot, "prod", "channel.json"), JsonSerializer.Serialize(new ChannelJson
-        {
-            ChannelId = "prod",
-            Current = new ChannelVersionInfo { Version = "1.0", ManifestUrl = "versions/1.0/manifest.json" },
-        }, WorkspaceJsonContext.Default.ChannelJson));
+        ReleaseTestHelper.WriteChannelJson(Path.Combine(cdnRoot, "prod"), "prod", "1.0");
         return cdnRoot;
     }
 
@@ -92,7 +88,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         await using var host = new LoopbackCdnHost(cdn);
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "install");
-        string[] Args(params string[] extra) => ["--url", url, "--install", install, .. extra];
+        string[] Args(params string[] extra) => ["--allow-unsigned", "--url", url, "--install", install, .. extra];
 
         Assert.Equal(0, await TestCli.RunAsync("patch", Args("--multi-range", "true"), _writer, ct));
         AssertInstalled(install);
@@ -133,14 +129,14 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var install = Path.Combine(_root, "install");
         Directory.CreateDirectory(install);
 
-        Assert.Equal(1, await TestCli.RunAsync("scan", ["--url", url, "--install", install, "--version", "9.9"], _writer, ct));
+        Assert.Equal(1, await TestCli.RunAsync("scan", ["--allow-unsigned", "--url", url, "--install", install, "--version", "9.9"], _writer, ct));
         Assert.Contains("no such release", TakeOutput()); // 404 for versions/9.9/manifest.json
-        Assert.Equal(2, await TestCli.RunAsync("patch", ["--url", url, "--install", install, "--version", "../1.0"], _writer, ct));
+        Assert.Equal(2, await TestCli.RunAsync("patch", ["--allow-unsigned", "--url", url, "--install", install, "--version", "../1.0"], _writer, ct));
         Assert.Contains("Invalid version '../1.0'", TakeOutput());
-        Assert.Equal(1, await TestCli.RunAsync("patch", ["--url", host.BaseUrl.ToString(), "--install", install], _writer, ct));
+        Assert.Equal(1, await TestCli.RunAsync("patch", ["--allow-unsigned", "--url", host.BaseUrl.ToString(), "--install", install], _writer, ct));
         Assert.Contains("No channel.json", TakeOutput());
         using (InstallLock.Acquire(install))
-            Assert.Equal(1, await TestCli.RunAsync("patch", ["--url", url, "--install", install], _writer, ct));
+            Assert.Equal(1, await TestCli.RunAsync("patch", ["--allow-unsigned", "--url", url, "--install", install], _writer, ct));
         Assert.Contains("is using this install", TakeOutput());
         Assert.False(File.Exists(Path.Combine(install, "a.bin")));
     }
@@ -154,11 +150,11 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "never-created");
 
-        Assert.Equal(1, await TestCli.RunAsync("patch", ["--url", url, "--install", install, "--version", "9.9"], _writer, ct));
+        Assert.Equal(1, await TestCli.RunAsync("patch", ["--allow-unsigned", "--url", url, "--install", install, "--version", "9.9"], _writer, ct));
         Assert.Contains("no such release", TakeOutput());
         Assert.False(Directory.Exists(install));
 
-        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--install", install], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("patch", ["--allow-unsigned", "--url", url, "--install", install], _writer, ct));
         AssertInstalled(install);
     }
 
@@ -279,7 +275,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
     }
 
     [Fact]
-    public async Task NoTrustedKey_PrintsNotVerifiedNotice_InsecureFlag_PrintsWarning()
+    public async Task NoTrustedKey_FailsClosed_AllowUnsigned_PrintsWarning()
     {
         var ct = TestContext.Current.CancellationToken;
         using var key = SigningKey.Generate();
@@ -288,14 +284,22 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "install");
 
-        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--install", install], _writer, ct));
-        Assert.Contains("not verified", Flat(TakeOutput()));
+        foreach (var command in new[] { "patch", "repair", "scan", "verify" })
+        {
+            Assert.Equal(3, await TestCli.RunAsync(command, ["--url", url, "--install", install], _writer, ct));
+            Assert.Contains("No --trusted-key given", Flat(TakeOutput()));
+        }
+        Assert.Empty(cdn.Requests);
+        Assert.False(Directory.Exists(install));
+
+        Assert.Equal(0, await TestCli.RunAsync("patch", ["--allow-unsigned", "--url", url, "--install", install], _writer, ct));
+        Assert.Contains("--allow-unsigned", Flat(TakeOutput()));
         Assert.DoesNotContain(cdn.Requests, r => r.Path.EndsWith(".sig", StringComparison.Ordinal));
 
-        // The insecure flag wins over a trusted key: the unsigned release loads, with a warning.
+        // --allow-unsigned wins over a trusted key: the unsigned release loads, with a warning.
         Assert.Equal(0, await TestCli.RunAsync("patch",
-            ["--url", url, "--install", install, "--trusted-key", WriteTrustedKey(key, "k.pub.pem"), "--insecure-no-verify"], _writer, ct));
-        Assert.Contains("--insecure-no-verify", Flat(TakeOutput()));
+            ["--url", url, "--install", install, "--trusted-key", WriteTrustedKey(key, "k.pub.pem"), "--allow-unsigned"], _writer, ct));
+        Assert.Contains("--allow-unsigned", Flat(TakeOutput()));
         Assert.DoesNotContain(cdn.Requests, r => r.Path.EndsWith(".sig", StringComparison.Ordinal));
 
         Assert.Equal(3, await TestCli.RunAsync("patch", ["--url", url, "--install", install, "--trusted-key", Path.Combine(_root, "nope.pem")], _writer, ct));
@@ -311,13 +315,18 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "install");
 
-        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--install", install], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("patch", ["--allow-unsigned", "--url", url, "--install", install], _writer, ct));
         AssertInstalled(install);
-        Assert.Equal(0, await TestCli.RunAsync("scan", ["--url", url, "--install", install], _writer, ct));
-        Assert.Equal(0, await TestCli.RunAsync("verify", ["--url", url, "--install", install], _writer, ct));
-        Assert.Equal(0, await TestCli.RunAsync("repair", ["--url", url, "--install", install], _writer, ct));
-        Assert.Equal(2, await TestCli.RunAsync("scan", ["--url", url], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("scan", ["--allow-unsigned", "--url", url, "--install", install], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("verify", ["--allow-unsigned", "--url", url, "--install", install], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("repair", ["--allow-unsigned", "--url", url, "--install", install], _writer, ct));
+        Assert.Equal(2, await TestCli.RunAsync("scan", ["--allow-unsigned", "--url", url], _writer, ct));
         Assert.Contains("Missing required option: --install", TakeOutput());
+
+        foreach (var command in new[] { "patch", "scan", "verify", "repair" })
+        {
+            Assert.Equal(0, await TestCli.RunAsync(command, ["--allow-unsigned", "--url", url, "--install", install], _writer, ct));
+        }
         AssertInstalled(install);
     }
 

@@ -16,6 +16,8 @@ public class InstallStateTests : IDisposable
         Version = "1.2.3",
         ManifestSha256 = new string('a', 64),
         UpdatedUtc = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+        ChannelId = "prod",
+        ChannelSequence = 12,
         ManagedFiles = ["Data/a.mul", "b.uop"],
         OriginalHashes = new Dictionary<string, string> { ["b.uop"] = new string('b', 64) },
     };
@@ -30,14 +32,15 @@ public class InstallStateTests : IDisposable
         Assert.Equal(s.Version, loaded.Version);
         Assert.Equal(s.ManifestSha256, loaded.ManifestSha256);
         Assert.Equal(s.UpdatedUtc, loaded.UpdatedUtc);
+        Assert.Equal(("prod", (long?)12), (loaded.ChannelId, loaded.ChannelSequence));
         Assert.Equal(s.ManagedFiles, loaded.ManagedFiles);
         Assert.Equal(s.OriginalHashes["b.uop"], loaded.OriginalHashes["B.UOP"]);
     }
 
     [Theory]
-    [InlineData("{ \"Format\": 1, \"Version\": \"1.0.0\", \"ManifestSha256\": \"abc\", \"UpdatedUtc\": \"2026-01-02T03:04:05Z\", \"ManagedFiles\": [\"Data/a.mul\", \"b.uop\"] }")]
-    [InlineData("{\"Format\":1,\"Version\":\"1.0.0\",\"ManagedFiles\":[\"b.uop\"],\"OriginalHashes\":{}}")]
-    public async Task State_P4EraFile_WithoutOriginalHashes_LoadsWithEmptyBases(string content)
+    [InlineData("{ \"Format\": 2, \"Version\": \"1.0.0\", \"ManifestSha256\": \"abc\", \"UpdatedUtc\": \"2026-01-02T03:04:05Z\", \"ManagedFiles\": [\"Data/a.mul\", \"b.uop\"] }")]
+    [InlineData("{\"Format\":2,\"Version\":\"1.0.0\",\"ManagedFiles\":[\"b.uop\"],\"OriginalHashes\":{}}")]
+    public async Task State_WithoutOriginalHashes_LoadsWithEmptyBases(string content)
     {
         Directory.CreateDirectory(InstallLayout.StateDir(_root));
         await File.WriteAllTextAsync(InstallLayout.StatePath(_root), content);
@@ -65,11 +68,15 @@ public class InstallStateTests : IDisposable
     [InlineData("")]
     [InlineData("null")]
     [InlineData("{\"Format\":99,\"Version\":\"x\"}")]
-    [InlineData("{\"Format\":1,\"Version\":\"x\",\"ManagedFiles\":[\"../evil\"]}")]
-    [InlineData("{\"Format\":1,\"Version\":\"x\",\"OriginalHashes\":{\"/abs\":\"h\"}}")]
-    [InlineData("{\"Format\":1,\"Version\":\"x\",\"ManagedFiles\":null}")]
-    [InlineData("{\"Format\":1,\"Version\":\"x\",\"OriginalHashes\":null}")]
-    [InlineData("{\"Format\":1,\"Version\":\"x\",\"OriginalHashes\":{\"A\":\"h\",\"a\":\"h\"}}")]
+    [InlineData("{\"Format\":1,\"Version\":\"x\"}")]
+    [InlineData("{\"Format\":2,\"Version\":\"x\",\"ChannelId\":\"prod\"}")]
+    [InlineData("{\"Format\":2,\"Version\":\"x\",\"ChannelSequence\":3}")]
+    [InlineData("{\"Format\":2,\"Version\":\"x\",\"ChannelId\":\"prod\",\"ChannelSequence\":0}")]
+    [InlineData("{\"Format\":2,\"Version\":\"x\",\"ManagedFiles\":[\"../evil\"]}")]
+    [InlineData("{\"Format\":2,\"Version\":\"x\",\"OriginalHashes\":{\"/abs\":\"h\"}}")]
+    [InlineData("{\"Format\":2,\"Version\":\"x\",\"ManagedFiles\":null}")]
+    [InlineData("{\"Format\":2,\"Version\":\"x\",\"OriginalHashes\":null}")]
+    [InlineData("{\"Format\":2,\"Version\":\"x\",\"OriginalHashes\":{\"A\":\"h\",\"a\":\"h\"}}")]
     public async Task State_Corrupt_ReturnsEmptyWithWarning(string content)
     {
         Directory.CreateDirectory(InstallLayout.StateDir(_root));
@@ -85,7 +92,7 @@ public class InstallStateTests : IDisposable
     {
         Directory.CreateDirectory(InstallLayout.StateDir(_root));
         await File.WriteAllTextAsync(InstallLayout.StatePath(_root),
-            "{\"Format\":1,\"Version\":\"x\",\"ManagedFiles\":[\"a.bin\",\"b.ini\"],\"OriginalHashes\":{\"b.ini\":null}}");
+            "{\"Format\":2,\"Version\":\"x\",\"ManagedFiles\":[\"a.bin\",\"b.ini\"],\"OriginalHashes\":{\"b.ini\":null}}");
 
         var (state, warning) = await InstallState.LoadAsync(_root, default);
 

@@ -44,14 +44,23 @@ public static class Program
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken ct = default)
     {
-        var positional = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
-        if (positional.Length != 3 || args.Except(positional).Any(a => a != "--multi-range"))
+        var positional = new List<string>();
+        var multiRange = false;
+        string? channelId = null;
+        var badOption = false;
+        for (var i = 0; i < args.Length; i++)
         {
-            output.WriteLine("usage: MinimalLauncher <channelUrlOrPath> <installDir> <publicKeyBase64> [--multi-range]");
+            if (args[i] == "--multi-range") multiRange = true;
+            else if (args[i] == "--channel-id" && i + 1 < args.Length) channelId = args[++i];
+            else if (args[i].StartsWith("--", StringComparison.Ordinal)) badOption = true;
+            else positional.Add(args[i]);
+        }
+        if (badOption || positional.Count != 3)
+        {
+            output.WriteLine("usage: MinimalLauncher <channelUrlOrPath> <installDir> <publicKeyBase64> [--channel-id <id>] [--multi-range]");
             return Usage;
         }
         var (channelUrl, installDir, publicKey) = (positional[0], positional[1], positional[2]);
-        var multiRange = args.Contains("--multi-range");
 
         TrustedKey[] trustedKeys;
         try
@@ -67,7 +76,7 @@ public static class Program
 
         try
         {
-            await UpdateAsync(channelUrl, installDir, trustedKeys, multiRange, output, ct);
+            await UpdateAsync(channelUrl, installDir, trustedKeys, channelId, multiRange, output, ct);
             return Success;
         }
         catch (Exception ex)
@@ -81,10 +90,11 @@ public static class Program
     // docs:begin patch-flow
     /// <summary>
     /// Brings <paramref name="installDir"/> to the channel's current release. <paramref name="trustedKeys"/> come from
-    /// <see cref="PatchClientOptions.ParseTrustedKeys"/> of your public key; failures throw (see DescribeFailure).
+    /// <see cref="PatchClientOptions.ParseTrustedKeys"/> of your public key, and <paramref name="channelId"/> is the
+    /// channel the URL serves (for example <c>prod</c>); failures throw (see DescribeFailure).
     /// </summary>
     public static async Task UpdateAsync(string channelUrl, string installDir, IReadOnlyList<TrustedKey> trustedKeys,
-        bool multiRange, TextWriter output, CancellationToken ct)
+        string? channelId, bool multiRange, TextWriter output, CancellationToken ct)
     {
         // The channel root: an http(s) URL in production; a folder (or file:// URI) for local testing.
         IStorageProvider storage = Uri.TryCreate(channelUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
@@ -97,11 +107,14 @@ public static class Program
             TrustedKeys = trustedKeys,
             // Fail closed: with an empty key list the constructor throws instead of patching without verification.
             RequireSignature = true,
+            // A validly signed channel.json of another channel (same key) served at this URL is refused.
+            ExpectedChannelId = channelId,
             Formats = FormatRegistry.Empty.Add(new UopFormat()).Add(new UoPackFormat()),
         };
         using var client = new PatchSyncClient(storage, options); // the client disposes the storage
 
         // Reads channel.json at the channel root (signature checked), then loads and verifies its current release.
+        // PatchAsync refuses an older channel.json than the one this install was last updated from (a replay).
         var release = await client.GetCurrentReleaseAsync(ct);
         var result = await client.PatchAsync(installDir, release, new ConsoleProgress(output), ct);
 
@@ -154,6 +167,9 @@ public static class Program
             (VerificationFailed, $"update rejected: downloaded data does not match the release: {ex.Message}"),
         PatchDownloadException =>
             (Network, $"download failed: {ex.Message} Run again to resume."),
+        // channel.json is for another channel, or older than the one this install already used.
+        ChannelMismatchException or StaleChannelException =>
+            (VerificationFailed, $"update rejected: {ex.Message}"),
         // channel.json or manifest.json is unsigned, signed by a key you do not trust, or tampered with.
         ManifestSignatureException s =>
             (VerificationFailed, $"update rejected: signature ({s.Reason}): {s.Message}"),

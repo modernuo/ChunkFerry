@@ -37,10 +37,11 @@ The whole update is three calls: open the channel, load its current release, pat
 ```csharp
     /// <summary>
     /// Brings <paramref name="installDir"/> to the channel's current release. <paramref name="trustedKeys"/> come from
-    /// <see cref="PatchClientOptions.ParseTrustedKeys"/> of your public key; failures throw (see DescribeFailure).
+    /// <see cref="PatchClientOptions.ParseTrustedKeys"/> of your public key, and <paramref name="channelId"/> is the
+    /// channel the URL serves (for example <c>prod</c>); failures throw (see DescribeFailure).
     /// </summary>
     public static async Task UpdateAsync(string channelUrl, string installDir, IReadOnlyList<TrustedKey> trustedKeys,
-        bool multiRange, TextWriter output, CancellationToken ct)
+        string? channelId, bool multiRange, TextWriter output, CancellationToken ct)
     {
         // The channel root: an http(s) URL in production; a folder (or file:// URI) for local testing.
         IStorageProvider storage = Uri.TryCreate(channelUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
@@ -53,11 +54,14 @@ The whole update is three calls: open the channel, load its current release, pat
             TrustedKeys = trustedKeys,
             // Fail closed: with an empty key list the constructor throws instead of patching without verification.
             RequireSignature = true,
+            // A validly signed channel.json of another channel (same key) served at this URL is refused.
+            ExpectedChannelId = channelId,
             Formats = FormatRegistry.Empty.Add(new UopFormat()).Add(new UoPackFormat()),
         };
         using var client = new PatchSyncClient(storage, options); // the client disposes the storage
 
         // Reads channel.json at the channel root (signature checked), then loads and verifies its current release.
+        // PatchAsync refuses an older channel.json than the one this install was last updated from (a replay).
         var release = await client.GetCurrentReleaseAsync(ct);
         var result = await client.PatchAsync(installDir, release, new ConsoleProgress(output), ct);
 
@@ -96,15 +100,26 @@ What it does:
    `https://patch.example.com/prod/`, not the bucket root). `HttpStorageProvider` serves http(s); `LocalStorageProvider`
    serves a local folder, which is handy for testing against `patchsync init --quickstart` output.
 2. **Options.** `TrustedKeys` with `RequireSignature = true` (the default) make a valid signature mandatory
-   ([below](#trusted-keys-and-signatures)); `Formats` registers the plugins. Other options: `Retry` (a `RetryPolicy`, default 5 attempts with exponential backoff and jitter,
-   30 s cap, used for the release load and for chunk downloads) and `MaxConcurrency` (parallelism of indexing and
-   local copies, default the processor count).
+   ([below](#trusted-keys-and-signatures)); `ExpectedChannelId` (recommended) names the channel this launcher is for,
+   so a validly signed `channel.json` of another channel served at this URL is refused with
+   `ChannelMismatchException`; `Formats` registers the plugins. Other options: `Retry` (a `RetryPolicy`, default 5
+   attempts with exponential backoff and jitter, 30 s cap, used for the release load and for chunk downloads),
+   `MaxConcurrency` (parallelism of indexing and local copies, default the processor count) and
+   `MaxConcurrentRequests` (HTTP range requests in flight while downloading, default 6, at least 1; the constructor
+   throws `ArgumentOutOfRangeException` otherwise).
 3. **`GetCurrentReleaseAsync`** reads `channel.json` at the channel root, checks its signature, and loads and verifies
-   the release it names as current. It is `GetChannelAsync` (returns a `ChannelInfo` with `ChannelId` and
-   `CurrentVersion`) followed by `GetReleaseAsync(version)`. Call those two yourself to show the version before
-   updating, or `GetReleaseAsync` alone to install a specific version. The returned `LoadedRelease` has the parsed
-   manifest in `release.Manifest`.
-4. **`PatchAsync`** brings the folder to the release, creating it if it does not exist. It returns a `PatchResult`:
+   the release it names as current. The manifest's SHA-256 must equal the one `channel.json` names, so a different
+   (even validly signed) manifest at that version is refused. It is `GetChannelAsync` (returns a `ChannelInfo` with
+   `ChannelId`, `Sequence`, `CurrentVersion` and `CurrentManifestSha256`) followed by
+   `GetChannelReleaseAsync(channel)`. Call those two yourself to show the version before updating, or
+   `GetReleaseAsync(version)` to install a specific version. The returned `LoadedRelease` has the parsed manifest in
+   `release.Manifest`, and `ChannelId` and `ChannelSequence` when it came from `channel.json` (null from
+   `GetReleaseAsync`).
+4. **`PatchAsync`** brings the folder to the release, creating it if it does not exist. Before touching any file it
+   refuses, with `StaleChannelException`, a release from an older `channel.json` (lower `sequence`) of the channel
+   the install was last updated from: an attacker or a stale cache replaying an old signed file cannot downgrade the
+   install. The same sequence (re-patch, repair), another channel, and a release loaded by version are allowed; an
+   owner's rollback writes a higher sequence, so it is followed. It returns a `PatchResult`:
    `FilesCommitted`, `FilesDeleted`, `BytesDownloaded` (bytes received from the CDN), `BytesFromLocal` (bytes copied
    from files already on disk), `BytesResumed` (bytes an interrupted earlier run had already downloaded and
    verified), `Summary` (the executed plan), `Decisions` (per file), `Warnings` and `ElapsedTime`. Failures throw
@@ -148,9 +163,11 @@ the verifier hooks.
   (hashing every staged file), `Committing`, `Complete`.
 - `BytesComplete` of `BytesTotal` counts bytes staged so far, whether resumed, copied locally or downloaded;
   `OverallPercentage` is that ratio (0.0 to 1.0). `BytesDownloaded` is the compressed size downloaded so far,
-  `BytesCopied` (also `BytesSaved`) the bytes copied from local files, `BytesResumed` the bytes kept from an earlier
+  `BytesCopied` the bytes copied from local files, `BytesResumed` the bytes kept from an earlier
   run, and `LocalReusePercentage` the share of completed bytes that came from local copies.
 - `FilesComplete`/`FilesTotal` and `CurrentFile` name the file being worked on where there is one.
+- `PatchProgress` is a class with init-only properties: later versions may add properties, so read the ones you need
+  by name.
 - Reports are made synchronously on the SDK's worker threads, from more than one thread at a time (indexing and
   downloads run in parallel), and frequently. Keep the handler cheap and thread-safe. The sample's `ConsoleProgress`
   shows the thread-safe version for a console.
@@ -372,7 +389,9 @@ else as a generic failure.
 | `HttpRequestException` (not 404), `RangeNotSatisfiedException` | Network or CDN error after retries; retry. A `RangeNotSatisfiedException` that persists is a host problem for the shard owner. | 5 |
 | `HttpRequestException` with 404, `FileNotFoundException` | The channel or release was not found: the launcher's channel URL is wrong, or the release is not uploaded. | 1 |
 | `ManifestSignatureException` (`Reason`: `Missing`, `Malformed`, `NoTrustedSignature`, `Invalid`; `SignedPath`) | Update rejected: not signed by the shard's key. Do not offer to continue. | 4 |
-| `ManifestVerificationException` (base of the above) | Update rejected: the release failed verification. | 4 |
+| `ChannelMismatchException` (`ExpectedChannelId`, `ChannelId`) | Update rejected: the URL serves another channel's `channel.json`. A launcher misconfiguration or a tampered CDN; do not offer to continue. | 4 (`channel.mismatch`) |
+| `StaleChannelException` (`ChannelId`, `Sequence`, `InstalledSequence`) | Update rejected: `channel.json` is older than the one this install already used (a replay or a stale CDN cache). Nothing was changed; retry later. | 4 (`channel.replayed`) |
+| `ManifestVerificationException` (base of the three above) | Update rejected: the release failed verification, or its manifest is not the one `channel.json` names. | 4 |
 | `InvalidReleaseException`, `UnsafeManifestPathException` | Update rejected: the release or `channel.json` is malformed. Nothing was changed. | 4 |
 | `PatchVerificationException` (`Path`), `ChunkIntegrityException` | Update rejected: downloaded data does not match the signed release (the release on the CDN may be damaged). Nothing was committed. | 4 |
 | `InstallLockedException` | Another launcher or the CLI is using this folder; close it and try again. | 1 |
@@ -394,9 +413,11 @@ difference: the CLI reports a 403 on `channel.json` as "no channel.json" (exit 1
 
 | Method | Purpose |
 |---|---|
-| `GetChannelAsync` | Read and verify `channel.json`; returns `ChannelInfo` (`ChannelId`, `CurrentVersion`). |
-| `GetCurrentReleaseAsync` | `GetChannelAsync`, then load and verify the current release. |
-| `GetReleaseAsync` | Load and verify a given version from `versions/{version}/`. |
+| `GetChannelAsync` | Read and verify `channel.json`; returns `ChannelInfo` (`ChannelId`, `Sequence`, `CurrentVersion`, `CurrentManifestSha256`). Checks `ExpectedChannelId`. |
+| `GetCurrentReleaseAsync` | `GetChannelAsync`, then `GetChannelReleaseAsync`. |
+| `GetChannelReleaseAsync` | Load and verify the release a `ChannelInfo` names; its manifest must have the SHA-256 `channel.json` names. |
+| `GetReleaseAsync` | Load and verify a given version from `versions/{version}/` (no channel, so no replay check). |
+| `GetInstalledAsync` | What an install was last patched or repaired to (`InstalledRelease`: `Version`, `ChannelId`, `ChannelSequence`, `InstalledAtUtc`), or null when nothing is installed or the state is unreadable. Read-only, no lock. |
 | `GetVerifiedChannelBytesAsync` | Raw bytes of a small signed file, signature checked. |
 | `PatchAsync` | Bring an install to a release. |
 | `ScanAsync` | What a patch would do and download, without doing it. |

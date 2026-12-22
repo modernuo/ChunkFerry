@@ -199,6 +199,27 @@ public sealed class ReleaseUploadPlanSigningTests : IDisposable
 
         var channelJson = JsonSerializer.Deserialize(target.Last("prod/channel.json"), WorkspaceJsonContext.Default.ChannelJson)!;
         Assert.Equal("1.0.0", channelJson.Current.Version);
+        Assert.Equal(1, channelJson.Sequence);
+        Assert.Equal(ChannelPublisher.ManifestSha256(target.Last("prod/versions/1.0.0/manifest.json")), channelJson.Current.ManifestSha256);
+    }
+
+    [Fact]
+    public async Task Publish_ChannelSequence_IsAboveTheRemoteFile_AndTheWorkspaceRecord()
+    {
+        var (workspace, _) = await SignedWorkspaceAsync();
+        await BuildAsync(workspace);
+        var target = new RecordingTarget();
+        target.Remote["prod/channel.json"] = """{"channelId":"prod","sequence":41}"""u8.ToArray();
+
+        Assert.True((await ReleaseTestHelper.PublishAsync(workspace, "prod", "1.0.0", target)).Ok);
+        Assert.Equal(42, Sequence(target.Last("prod/channel.json")));
+
+        // The remote file is gone (a new bucket): the workspace's record still keeps the sequence increasing.
+        target.Remote.Remove("prod/channel.json");
+        Assert.True((await ReleaseTestHelper.PublishAsync(workspace, "prod", "1.0.0", target)).Ok);
+        Assert.Equal(43, Sequence(target.Last("prod/channel.json")));
+
+        static long Sequence(byte[] json) => JsonSerializer.Deserialize(json, WorkspaceJsonContext.Default.ChannelJson)!.Sequence;
     }
 
     [Fact]
@@ -264,12 +285,15 @@ public sealed class ReleaseUploadPlanSigningTests : IDisposable
         };
         var now = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc);
 
-        var a = ChannelPublisher.BuildChannelJsonBytes("prod", "1.0.0", metadata, now);
-        var b = ChannelPublisher.BuildChannelJsonBytes("prod", "1.0.0", metadata, now);
+        var sha = new string('a', 64);
+        var a = ChannelPublisher.BuildChannelJsonBytes("prod", "1.0.0", sha, 3, metadata.Input.TotalSize, metadata.Input.FileCount, now);
+        var b = ChannelPublisher.BuildChannelJsonBytes("prod", "1.0.0", sha, 3, metadata.Input.TotalSize, metadata.Input.FileCount, now);
 
         Assert.Equal(a, b);
         var parsed = JsonSerializer.Deserialize(a, WorkspaceJsonContext.Default.ChannelJson)!;
         Assert.Equal("versions/1.0.0/manifest.json", parsed.Current.ManifestUrl);
+        Assert.Equal(3, parsed.Sequence);
+        Assert.Equal(sha, parsed.Current.ManifestSha256);
         Assert.Single(parsed.Available);
     }
 }

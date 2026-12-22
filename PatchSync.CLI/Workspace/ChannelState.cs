@@ -17,6 +17,9 @@ public sealed class ChannelState
     /// <summary>Currently live version info</summary>
     public CurrentVersionInfo? Current { get; set; }
 
+    /// <summary>The sequence of the last channel.json written; the next write uses a higher one.</summary>
+    public long ChannelJsonSequence { get; set; }
+
     /// <summary>Version history for this channel</summary>
     public List<VersionHistoryEntry> History { get; set; } = new();
 

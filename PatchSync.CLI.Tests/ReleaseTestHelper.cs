@@ -17,6 +17,14 @@ namespace PatchSync.CLI.Tests;
 /// </summary>
 internal static class ReleaseTestHelper
 {
+    /// <summary>Writes {channelDir}/channel.json naming <paramref name="version"/>, bound to its manifest.json in {channelDir}/versions/.</summary>
+    public static void WriteChannelJson(string channelDir, string channelId, string version, long sequence = 1)
+    {
+        var manifest = File.ReadAllBytes(Path.Combine(channelDir, "versions", version, ReleaseLayout.ManifestFileName));
+        File.WriteAllBytes(Path.Combine(channelDir, "channel.json"), ChannelPublisher.BuildChannelJsonBytes(channelId, version,
+            ChannelPublisher.ManifestSha256(manifest), sequence, 0, 0, DateTime.UnixEpoch));
+    }
+
     public static byte[] Random(int length, int seed)
     {
         var data = new byte[length];

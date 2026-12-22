@@ -5,7 +5,7 @@ using PatchSync.SDK.Release;
 namespace PatchSync.SDK.Install;
 
 /// <summary>
-/// The install state a commit records (plan decision f). It is written into the commit journal and saved by the
+/// The install state a commit records. It is written into the commit journal and saved by the
 /// journal replay after every move and delete, so a base hash is never on disk before the bytes it describes are.
 /// </summary>
 internal static class InstallStateTransition
@@ -19,6 +19,9 @@ internal static class InstallStateTransition
     /// <see cref="FileDecision.SkipLocallyModified"/> and <see cref="FileDecision.SkipCreateOnly"/> the previous value
     /// is kept (absent stays absent). Unlisted, undecided and <c>Delete</c> paths have none.</item>
     /// <item><see cref="InstallState.Version"/> and <see cref="InstallState.ManifestSha256"/> come from the release.</item>
+    /// <item><see cref="InstallState.ChannelId"/> and <see cref="InstallState.ChannelSequence"/> come from the release
+    /// when it was loaded from <c>channel.json</c>; a release loaded by version keeps the previous values, so the
+    /// replay guard's high-water mark survives an explicit install.</item>
     /// </list>
     /// </summary>
     public static InstallState Next(InstallState previous, LoadedRelease release,
@@ -52,6 +55,8 @@ internal static class InstallStateTransition
             Version = release.Manifest.Version,
             ManifestSha256 = release.ManifestSha256,
             UpdatedUtc = nowUtc,
+            ChannelId = release.ChannelSequence is null ? previous.ChannelId : release.ChannelId,
+            ChannelSequence = release.ChannelSequence ?? previous.ChannelSequence,
             ManagedFiles = managed,
             OriginalHashes = hashes,
         };

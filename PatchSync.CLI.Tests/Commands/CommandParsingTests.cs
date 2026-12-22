@@ -576,12 +576,12 @@ public sealed class CommandParsingTests
         var cli = new CliHarness();
 
         await cli.RunAsync("patch", "--url", "https://cdn/prod/", "--install", "game", "--trusted-key", "a.pem", "--trusted-key", "b.pem",
-            "--version", "1.0.0", "--multi-range", "--insecure-no-verify");
+            "--version", "1.0.0", "--multi-range", "--allow-unsigned", "--channel-id", "prod");
 
         var r = cli.Services.Single<PlayerRequest>();
         Assert.Equal(["a.pem", "b.pem"], r.TrustedKeyFiles);
-        Assert.Equal(("https://cdn/prod/", "game", "1.0.0", true, true, false),
-            (r.Url, r.InstallPath, r.Version, r.MultiRange, r.InsecureNoVerify, r.RestoreModified));
+        Assert.Equal(("https://cdn/prod/", "game", "1.0.0", true, true, false, "prod"),
+            (r.Url, r.InstallPath, r.Version, r.MultiRange, r.AllowUnsigned, r.RestoreModified, r.ExpectedChannelId));
     }
 
     [Fact]

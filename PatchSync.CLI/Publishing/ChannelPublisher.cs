@@ -1,9 +1,11 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using PatchSync.CLI.Cdn;
 using PatchSync.CLI.Signing;
 using PatchSync.CLI.Workspace;
 using PatchSync.Common.Release;
 using PatchSync.Common.Signing;
+using PatchSync.SDK.Client;
 
 namespace PatchSync.CLI.Publishing;
 
@@ -65,18 +67,19 @@ public static class ChannelPublisher
     /// entry, with <c>publishedAt</c> and <c>updatedAt</c> = <paramref name="now"/>. Serialized once, so the signed bytes
     /// and the uploaded bytes are the same array.
     /// </summary>
-    public static byte[] BuildChannelJsonBytes(string channelId, string version, VersionMetadata versionMetadata, DateTime now) =>
-        BuildChannelJsonBytes(channelId, version, versionMetadata.Input.TotalSize, versionMetadata.Input.FileCount, now);
-
-    /// <inheritdoc cref="BuildChannelJsonBytes(string, string, VersionMetadata, DateTime)"/>
+    /// <param name="manifestSha256">Lowercase hex SHA-256 of the version's exact manifest.json bytes.</param>
+    /// <param name="sequence">This write's sequence: higher than every earlier channel.json of the channel.</param>
     /// <param name="size">The release's total file size (informational).</param>
     /// <param name="fileCount">The release's file count (informational).</param>
-    public static byte[] BuildChannelJsonBytes(string channelId, string version, long size, int fileCount, DateTime now)
+    public static byte[] BuildChannelJsonBytes(string channelId, string version, string manifestSha256, long sequence,
+        long size, int fileCount, DateTime now)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(sequence, 1);
         var versionInfo = new ChannelVersionInfo
         {
             Version = version,
             ManifestUrl = $"versions/{version}/manifest.json",
+            ManifestSha256 = manifestSha256,
             PublishedAt = now,
             Size = size,
             FileCount = fileCount
@@ -85,6 +88,7 @@ public static class ChannelPublisher
         var channelJson = new ChannelJson
         {
             ChannelId = channelId,
+            Sequence = sequence,
             Current = versionInfo,
             UpdatedAt = now,
             Available = [versionInfo]
@@ -92,33 +96,56 @@ public static class ChannelPublisher
         return JsonSerializer.SerializeToUtf8Bytes(channelJson, WorkspaceJsonContext.Default.ChannelJson);
     }
 
-    /// <summary>Builds channel.json, signs those exact bytes when keys are configured, and uploads .sig then channel.json.</summary>
-    public static Task UpdateChannelJsonAsync(
-        IUploadTarget target,
-        string channelId,
-        string channelPrefix,
-        string version,
-        VersionMetadata versionMetadata,
-        SigningKeySet signing,
-        DateTime now,
-        CancellationToken ct = default) =>
-        UpdateChannelJsonAsync(target, channelId, channelPrefix, version, versionMetadata.Input.TotalSize,
-            versionMetadata.Input.FileCount, signing, now, ct);
+    /// <summary>Lowercase hex SHA-256 of manifest bytes, as channel.json records it.</summary>
+    public static string ManifestSha256(ReadOnlySpan<byte> manifestBytes) => Convert.ToHexStringLower(SHA256.HashData(manifestBytes));
 
-    /// <inheritdoc cref="UpdateChannelJsonAsync(IUploadTarget, string, string, string, VersionMetadata, SigningKeySet, DateTime, CancellationToken)"/>
-    public static async Task UpdateChannelJsonAsync(
+    /// <summary>
+    /// The sequence of the channel.json now on the target, or 0 when there is none or it names none. A damaged file is
+    /// treated as absent: the local record still keeps the sequence increasing.
+    /// </summary>
+    public static async Task<long> ReadRemoteSequenceAsync(IUploadTarget target, string channelJsonPath, CancellationToken ct)
+    {
+        var bytes = await target.ReadAsync(channelJsonPath, PatchSyncClient.MaxChannelFileBytes, ct);
+        if (bytes is null) return 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(bytes);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                   && doc.RootElement.TryGetProperty("sequence", out var value)
+                   && value.TryGetInt64(out var sequence) && sequence > 0
+                ? sequence
+                : 0;
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Writes the channel.json that makes <paramref name="version"/> current, with a sequence above both the target's
+    /// current file and <paramref name="lastSequence"/> (the workspace's record, which covers a target whose
+    /// channel.json was deleted). Signs those exact bytes when keys are configured and uploads .sig then channel.json.
+    /// </summary>
+    /// <returns>The sequence written.</returns>
+    public static async Task<long> UpdateChannelJsonAsync(
         IUploadTarget target,
         string channelId,
         string channelPrefix,
         string version,
+        string manifestSha256,
+        long lastSequence,
         long size,
         int fileCount,
         SigningKeySet signing,
         DateTime now,
         CancellationToken ct = default)
     {
-        var json = BuildChannelJsonBytes(channelId, version, size, fileCount, now);
+        var path = Join(channelPrefix, ChannelJsonFileName);
+        var sequence = Math.Max(await ReadRemoteSequenceAsync(target, path, ct), lastSequence) + 1;
+        var json = BuildChannelJsonBytes(channelId, version, manifestSha256, sequence, size, fileCount, now);
         var signature = signing.IsSigned ? ArtifactSigner.SignBytes(json, signing) : null;
-        await ReleaseUploadPlan.PublishChannelJsonAsync(target, Join(channelPrefix, ChannelJsonFileName), json, signature, ct);
+        await ReleaseUploadPlan.PublishChannelJsonAsync(target, path, json, signature, ct);
+        return sequence;
     }
 }

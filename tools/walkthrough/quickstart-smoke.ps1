@@ -40,7 +40,7 @@ try {
     $pub = $init.data.keyPath + '.pub.pem'
     if (-not $channelUrl -or -not (Test-Path $pub)) { throw 'FAIL: no channelUrl or public key in quickstart result' }
 
-    $player = @('--url', $channelUrl, '--install', $install, '--trusted-key', $pub)
+    $player = @('--url', $channelUrl, '--install', $install, '--trusted-key', $pub, '--channel-id', 'prod')
     Step 'patch' (@('patch') + $player) | Out-Null
     Step 'verify' (@('verify') + $player) | Out-Null
 

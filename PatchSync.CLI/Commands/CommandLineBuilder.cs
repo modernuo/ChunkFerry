@@ -600,10 +600,11 @@ public static class CliBuilder
         private readonly Option<bool> _multiRange = new("--multi-range") { Description = "The CDN answers multi-range requests (fewer requests)" };
         private readonly Option<string[]> _trustedKey = new("--trusted-key")
         {
-            Description = "Public key file (PEM or DER) trusted to sign releases; repeatable. Any key makes a signature required",
+            Description = "Public key file (PEM or DER) trusted to sign releases; repeatable. Required unless --allow-unsigned",
             AllowMultipleArgumentsPerToken = false,
         };
-        private readonly Option<bool> _insecure = new("--insecure-no-verify") { Description = "Skip signature verification even with --trusted-key (development only)" };
+        private readonly Option<bool> _allowUnsigned = new("--allow-unsigned") { Description = "Use releases without checking signatures, even with --trusted-key (development only)" };
+        private readonly Option<string?> _channelId = new("--channel-id") { Description = "Refuse a channel.json that names another channel (for example prod)" };
 
         public PlayerOptions(Command command)
         {
@@ -612,7 +613,8 @@ public static class CliBuilder
             command.Add(_version);
             command.Add(_multiRange);
             command.Add(_trustedKey);
-            command.Add(_insecure);
+            command.Add(_allowUnsigned);
+            command.Add(_channelId);
         }
 
         public PlayerRequest Request(ParseResult p, bool restoreModified = false) => new(
@@ -620,9 +622,10 @@ public static class CliBuilder
             Required(p.GetValue(_install), "--install"),
             p.GetValue(_version),
             p.GetValue(_trustedKey) ?? [],
-            p.GetValue(_insecure),
+            p.GetValue(_allowUnsigned),
             p.GetValue(_multiRange),
-            restoreModified);
+            restoreModified,
+            p.GetValue(_channelId));
     }
 
     private static Command BuildPatchCommand(Cli cli)

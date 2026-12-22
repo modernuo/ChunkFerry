@@ -7,7 +7,7 @@ namespace PatchSync.SDK.Install;
 /// <summary>Persisted result of the last successful install (<c>.patchsync/state.json</c>).</summary>
 internal sealed record InstallState
 {
-    internal const int CurrentFormat = 1;
+    internal const int CurrentFormat = 2;
 
     /// <summary>Upper bound on <c>state.json</c>; a larger file is ignored without being read (like the journal's).</summary>
     internal const long MaxStateBytes = 64L * 1024 * 1024;
@@ -16,6 +16,13 @@ internal sealed record InstallState
     public string? Version { get; init; }
     public string? ManifestSha256 { get; init; }
     public DateTime? UpdatedUtc { get; init; }
+
+    /// <summary>The channel of the last release installed from <c>channel.json</c>.</summary>
+    public string? ChannelId { get; init; }
+
+    /// <summary>The highest <c>channel.json</c> sequence installed from <see cref="ChannelId"/>.</summary>
+    public long? ChannelSequence { get; init; }
+
     public IReadOnlyList<string> ManagedFiles { get; init; } = [];
     public IReadOnlyDictionary<string, string> OriginalHashes { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -62,6 +69,12 @@ internal sealed record InstallState
         if (loaded.Format != CurrentFormat)
         {
             problem = $"unknown format {loaded.Format}";
+            return false;
+        }
+
+        if ((loaded.ChannelId is null) != (loaded.ChannelSequence is null) || loaded.ChannelSequence < 1)
+        {
+            problem = "an invalid channel record";
             return false;
         }
 

@@ -19,9 +19,21 @@ is immutable once published, so it can be cached forever; only `channel.json` an
 
 ## `channel.json`
 
-Written by `patchsync publish` / `promote` / `rollback` (`PatchSync.CLI/Cdn/ChannelJson.cs`). The SDK reads only
-`current.version` (required) and `channelId` (optional) and ignores everything else (`ChannelInfo.Parse`), so the
-CLI may add fields freely. The version must be one valid path segment, so it can only address `versions/{version}/`.
+Written by `patchsync publish` and `rollback` (`PatchSync.CLI/Cdn/ChannelJson.cs`; `promote` only stages a version
+locally, and the following `publish` writes channel.json). The SDK reads four fields, all required, and ignores
+everything else (`ChannelParser.Parse`), so the CLI may add fields freely:
+
+| Field | Rule |
+|---|---|
+| `channelId` | 1 to 128 printable ASCII characters, no space, `/` or `\`. Compared with `ExpectedChannelId` when set. |
+| `sequence` | int64, at least 1. Each write uses max(the target's current value, the workspace's record) + 1. |
+| `current.version` | One valid path segment, so it can only address `versions/{version}/`. |
+| `current.manifestSha256` | 64 lowercase hex digits: SHA-256 of the exact `manifest.json` bytes of that version. |
+
+```json
+{"schemaVersion":1,"channelId":"prod","sequence":3,"current":{"version":"1.2.0","manifestUrl":"versions/1.2.0/manifest.json",
+ "manifestSha256":"<64 hex>","publishedAt":"...","size":123,"fileCount":4},"available":[...],"updatedAt":"..."}
+```
 
 ## `manifest.json`
 
@@ -82,8 +94,14 @@ signature verifies against a trusted key. Two entries let an old key endorse a n
 
 ## Client state
 
-Everything the SDK keeps lives in `{installRoot}/.patchsync/` (`InstallLayout`): `lock`, `state.json` (last committed
-release and the hashes it installed), `chunkcache.bin`, `staging/` and `journal.json`. Every file there is
+Everything the SDK keeps lives in `{installRoot}/.patchsync/` (`InstallLayout`): `lock`, `state.json`, `chunkcache.bin`,
+`staging/` and `journal.json`.
+
+`state.json` (`InstallState`, `Format` 2) holds the last committed `Version`, its `ManifestSha256`, `UpdatedUtc`,
+`ManagedFiles`, `OriginalHashes` (the hash each file had when installed), and `ChannelId` + `ChannelSequence`: the
+channel and highest `channel.json` sequence the install was updated from. Both are null until a release loaded from
+`channel.json` is installed, set together, and kept when a release loaded by version is installed. Patch and repair
+refuse a release of the same channel with a lower sequence. Any other `Format` is ignored (treated as absent). Every file there is
 untrusted input too: an oversized, corrupt or unknown-version state or journal is treated as absent, with a warning.
 
 ## Compatibility rules

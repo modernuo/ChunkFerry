@@ -13,4 +13,16 @@ public sealed record LoadedRelease(ReleaseManifest Manifest, ChunkTable Chunks, 
     /// verified release.
     /// </summary>
     internal bool Authenticated { get; init; }
+
+    /// <summary>
+    /// The channel whose <c>channel.json</c> named this release (<see cref="Client.PatchSyncClient.GetCurrentReleaseAsync"/>);
+    /// null for a release loaded by version.
+    /// </summary>
+    public string? ChannelId { get; internal init; }
+
+    /// <summary>
+    /// The <c>sequence</c> of that <c>channel.json</c>; null for a release loaded by version. Patch and repair refuse a
+    /// sequence lower than the one the install recorded for the same channel.
+    /// </summary>
+    public long? ChannelSequence { get; internal init; }
 }

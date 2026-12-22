@@ -95,7 +95,8 @@ public static class TuiForms
                 new("install", "Install folder", FieldKind.Text),
                 new("version", "Version", FieldKind.Text, Hint: "empty: channel.json's current version"),
                 new("trustedKeys", "Trusted public keys", FieldKind.Text, Hint: $"key files, separated by '{ListSeparator}'"),
-                new("insecure", "Skip signature check (insecure)", FieldKind.Toggle),
+                new("allowUnsigned", "Allow unsigned releases (insecure)", FieldKind.Toggle),
+                new("channelId", "Expected channel id", FieldKind.Text, Hint: "optional, for example prod"),
                 new("multiRange", "CDN supports multi-range", FieldKind.Toggle),
                 new("restoreModified", "Repair: restore player-edited files", FieldKind.Toggle),
             ]),
@@ -146,7 +147,8 @@ public static class TuiForms
             FormKind.Sign => new SignCommand(new SignRequest(Text("path"), List(Text("keys")), On("add"))),
             FormKind.PlayerTools => new PlayerCommand(PlayerActionOf(form["action"].Value),
                 new PlayerRequest(Text("url"), Text("install"), Optional("version"), List(Text("trustedKeys")),
-                    InsecureNoVerify: On("insecure"), MultiRange: On("multiRange"), RestoreModified: On("restoreModified"))),
+                    AllowUnsigned: On("allowUnsigned"), MultiRange: On("multiRange"), RestoreModified: On("restoreModified"),
+                    ExpectedChannelId: Optional("channelId"))),
             _ => throw new ArgumentOutOfRangeException(nameof(form), form.Kind, null),
         };
     }

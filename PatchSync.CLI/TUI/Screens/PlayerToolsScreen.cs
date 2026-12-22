@@ -22,8 +22,8 @@ public sealed class PlayerToolsScreen : IScreen
         {
             rows.Add(new Markup($"[dim]Channel:[/] {TuiText.Safe(form["url"].Text)}"));
             rows.Add(new Markup($"[dim]Install:[/] {TuiText.Safe(form["install"].Text)}"));
-            rows.Add(new Markup(form["insecure"].On ? "[red]Signature check disabled (insecure)[/]"
-                : string.IsNullOrWhiteSpace(form["trustedKeys"].Text) ? "[yellow]No trusted key: releases are used unverified[/]"
+            rows.Add(new Markup(form["allowUnsigned"].On ? "[red]Signature check disabled (insecure)[/]"
+                : string.IsNullOrWhiteSpace(form["trustedKeys"].Text) ? "[yellow]No trusted key: add one, or allow unsigned releases[/]"
                 : $"[dim]Trusted keys:[/] {TuiText.Safe(form["trustedKeys"].Text)}"));
         }
         else

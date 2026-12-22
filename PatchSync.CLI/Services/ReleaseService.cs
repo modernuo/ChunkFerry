@@ -368,6 +368,7 @@ public sealed class ReleaseService : IReleaseService
             await manager.SaveVersionMetadataAsync(channel, version, metadata, ct);
 
             var uploaded = new List<UploadedObject>();
+            long channelSequence = 0;
             try
             {
                 p?.Report(new OwnerProgress("publish", "bytes", 0, totalBytes, null));
@@ -384,7 +385,13 @@ public sealed class ReleaseService : IReleaseService
                     ct: ct);
 
                 if (!r.SkipChannelJson)
-                    await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, version, metadata, signing, UtcNow, ct);
+                {
+                    var manifestBytes = await File.ReadAllBytesAsync(Path.Combine(versionPath, ReleaseLayout.ManifestFileName), ct);
+                    var lastSequence = (await manager.LoadChannelStateAsync(channel, ct))?.ChannelJsonSequence ?? 0;
+                    channelSequence = await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, version,
+                        ChannelPublisher.ManifestSha256(manifestBytes), lastSequence, metadata.Input.TotalSize,
+                        metadata.Input.FileCount, signing, UtcNow, ct);
+                }
             }
             catch (Exception ex)
             {
@@ -410,7 +417,7 @@ public sealed class ReleaseService : IReleaseService
                 warnings.AddRange(await PurgeChannelJsonAsync(profile, channelJsonPath));
 
             await RecordPublishAsync(manager, channel, channelConfig, version, metadata, versionPath, uploaded, manifestUrl,
-                live: !r.SkipChannelJson);
+                live: !r.SkipChannelJson, channelSequence);
 
             return ServiceResult<PublishResult>.Success(new PublishResult(
                 uploaded.Count(u => !u.Skipped),
@@ -438,7 +445,8 @@ public sealed class ReleaseService : IReleaseService
     /// Staged and pending until a publish writes channel.json.
     /// </summary>
     private async Task RecordPublishAsync(WorkspaceManager manager, string channel, ChannelConfig channelConfig, string version,
-        VersionMetadata metadata, string versionPath, List<UploadedObject> uploaded, string? manifestUrl, bool live)
+        VersionMetadata metadata, string versionPath, List<UploadedObject> uploaded, string? manifestUrl, bool live,
+        long channelSequence)
     {
         // Past the point of no return: the target is updated, so the local record is written even if cancelled now.
         var ct = CancellationToken.None;
@@ -486,6 +494,7 @@ public sealed class ReleaseService : IReleaseService
         history.Status = VersionStatus.Live;
         history.PublishedAt = now;
         state.Current = new CurrentVersionInfo { Version = version, PublishedAt = now, ManifestUrl = manifestUrl };
+        state.ChannelJsonSequence = channelSequence;
         await manager.SaveChannelStateAsync(channel, state, ct);
 
         var workspaceState = await manager.LoadStateAsync(ct);
@@ -891,10 +900,16 @@ public sealed class ReleaseService : IReleaseService
             var channelPrefix = ChannelPublisher.RemotePrefix(channel, channelConfig);
             var remotePath = ChannelPublisher.VersionPath(channelPrefix, to);
             var manifestPath = ChannelPublisher.Join(remotePath, ReleaseLayout.ManifestFileName);
+            string manifestSha256;
             try
             {
                 var checkError = await CheckRollbackTargetAsync(target, channel, to, manifestPath, signing, ct);
                 if (checkError is not null) return checkError with { Warnings = warnings };
+                // channel.json binds the manifest bytes clients will fetch, so hash the remote copy.
+                if (await target.ReadAsync(manifestPath, ReleaseUploadPlan.MaxManifestSize, ct) is not { } remoteManifest)
+                    return ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "rollback.notOnRemote",
+                        $"{channel}/{to} is not on the remote any more ({manifestPath} is missing).") with { Warnings = warnings };
+                manifestSha256 = ChannelPublisher.ManifestSha256(remoteManifest);
             }
             catch (Exception ex) when (IsStorageFailure(ex, ct))
             {
@@ -908,10 +923,12 @@ public sealed class ReleaseService : IReleaseService
             var now = UtcNow;
             var rerunHint = $"re-run: patchsync rollback --to {to}; until channel.json is replaced clients keep {from} " +
                             "(or refuse a channel.json whose .sig no longer matches)";
+            long channelSequence;
             try
             {
-                await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, to,
-                    metadata?.Input.TotalSize ?? entry.TotalSize, metadata?.Input.FileCount ?? entry.FileCount, signing, now, ct);
+                channelSequence = await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, to, manifestSha256,
+                    state.ChannelJsonSequence, metadata?.Input.TotalSize ?? entry.TotalSize,
+                    metadata?.Input.FileCount ?? entry.FileCount, signing, now, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -930,7 +947,8 @@ public sealed class ReleaseService : IReleaseService
 
             try
             {
-                await RecordRollbackAsync(manager, channel, from, to, metadata, ManifestUrl(profile, sink, remotePath), now);
+                await RecordRollbackAsync(manager, channel, from, to, metadata, ManifestUrl(profile, sink, remotePath), now,
+                    channelSequence);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -1019,7 +1037,7 @@ public sealed class ReleaseService : IReleaseService
     /// re-run of <c>rollback --to</c> takes the full path again and rewrites all of them (<c>rollback.stateNotRecorded</c>).
     /// </remarks>
     private static async Task RecordRollbackAsync(WorkspaceManager manager, string channel, string from, string to,
-        VersionMetadata? metadata, string? manifestUrl, DateTime now)
+        VersionMetadata? metadata, string? manifestUrl, DateTime now, long channelSequence)
     {
         var ct = CancellationToken.None;
         if (metadata is not null)
@@ -1046,6 +1064,7 @@ public sealed class ReleaseService : IReleaseService
             else if (h.Status == VersionStatus.Live) h.Status = VersionStatus.Superseded;
         }
         state.Current = new CurrentVersionInfo { Version = to, PublishedAt = now, ManifestUrl = metadata?.Publish?.ManifestUrl ?? manifestUrl };
+        state.ChannelJsonSequence = channelSequence;
         await manager.SaveChannelStateAsync(channel, state, ct);
 
         var workspaceState = await manager.LoadStateAsync(ct);
