@@ -3,7 +3,12 @@ using PatchSync.Common.Hashing;
 
 namespace PatchSync.Common.Release;
 
-/// <summary>Reads and writes the binary <c>chunks.bin</c> (little-endian, see P3 plan Task 1).</summary>
+/// <summary>Reads and writes the binary <c>chunks.bin</c>.</summary>
+/// <remarks>
+/// Little-endian. Header (24 bytes): <c>"PSCT"</c>, version u16 at 4, chunk count u32 at 8, file count u32 at 12,
+/// total refs u32 at 16. Then 56-byte records: SHA-256, bundle u32, offset u64, compressed length u32, length u32,
+/// transform u8. Then per file: ref count u32 followed by that many chunk indices (u32).
+/// </remarks>
 public static class ChunkTableFormat
 {
     public const int RecordSize = 56;

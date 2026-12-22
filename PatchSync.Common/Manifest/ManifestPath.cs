@@ -16,8 +16,8 @@ public sealed class UnsafeManifestPathException : FormatException
 }
 
 /// <summary>
-/// Validates and resolves manifest-relative paths (DECISIONS D7). A manifest with any violating
-/// path is rejected as a whole, before any file I/O.
+/// Validates and resolves manifest-relative paths. A manifest with any invalid path is rejected as a whole,
+/// before any file I/O.
 /// </summary>
 public static class ManifestPath
 {

@@ -33,14 +33,12 @@ internal sealed record ChunkedFileTable(
     private const int SizesPerRead = 16 * 1024;
 
     /// <summary>
-    /// Reads the table of <paramref name="file"/> (readable and seekable; repositioned). The file header is not checked.
-    /// Returns false with a reason when a field is out of bounds or the frames do not fit in the file; never throws for
-    /// data reasons. Bytes after the last frame are allowed (the plugin chunks them as a gap).
+    /// Reads the table of a readable, seekable <paramref name="file"/> (repositioned); false with a reason when a field is
+    /// out of bounds or the frames do not fit. Never throws for bad data. Bytes after the last frame are allowed.
     /// </summary>
     /// <remarks>
-    /// Every bound is checked before it is used: the size table must fit in the file before it is allocated (so memory
-    /// is at most the table's own length), and the running frame total is checked against the file length while the
-    /// table is read, so a crafted table cannot make the reader do more than one pass over its own bytes.
+    /// The size table must fit in the file before it is allocated, and the running frame total is checked against the
+    /// file length while reading, so a crafted table costs at most one pass over its own bytes.
     /// </remarks>
     public static bool TryRead(Stream file, out ChunkedFileTable? table, out string? reason)
     {

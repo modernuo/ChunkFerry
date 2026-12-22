@@ -5,13 +5,11 @@ using System.Runtime.InteropServices;
 namespace PatchSync.Common.Hashing;
 
 /// <summary>
-/// A 256-bit (32-byte) hash value that can be used as a dictionary key.
-/// Optimized for fast equality comparison and hashing.
+/// A 32-byte hash value with cheap equality, usable as a dictionary key.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly struct Hash256 : IEquatable<Hash256>
 {
-    // Store as 4 ulongs for fast comparison
     private readonly ulong _a;
     private readonly ulong _b;
     private readonly ulong _c;
@@ -31,7 +29,7 @@ public readonly struct Hash256 : IEquatable<Hash256>
     public Hash256(byte[] bytes) : this(bytes.AsSpan()) { }
 
     /// <summary>
-    /// Creates a Hash256 from a hex string.
+    /// Parses a 64-character hex string.
     /// </summary>
     public static Hash256 FromHexString(string hex)
     {
@@ -79,7 +77,7 @@ public readonly struct Hash256 : IEquatable<Hash256>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override int GetHashCode()
     {
-        // Use first 4 bytes as hash code (good distribution for SHA256)
+        // Hash bytes are uniformly distributed, so any 4 of them are a good hash code.
         return (int)_a;
     }
 
@@ -89,7 +87,7 @@ public readonly struct Hash256 : IEquatable<Hash256>
     public static bool operator !=(Hash256 left, Hash256 right) => !left.Equals(right);
 
     /// <summary>
-    /// Empty/default hash (all zeros).
+    /// All-zero hash.
     /// </summary>
     public static readonly Hash256 Empty = default;
 }

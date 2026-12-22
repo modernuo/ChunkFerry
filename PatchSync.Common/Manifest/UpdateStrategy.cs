@@ -9,40 +9,32 @@ namespace PatchSync.Common.Manifest;
 public enum UpdateStrategy
 {
     /// <summary>
-    /// Use delta patching with CDC signatures.
-    /// Best for large files that change partially between versions.
+    /// Delta-patch from CDC chunks; for large files that change partially.
     /// </summary>
     Delta,
 
     /// <summary>
-    /// Always download compressed file (no delta).
-    /// Best for compressed media (mp3, ogg, mp4) where delta is useless.
+    /// Always download the whole compressed file; for media where deltas do not help.
     /// </summary>
     AlwaysCompressed,
 
     /// <summary>
-    /// Download full file if hash doesn't match.
-    /// Best for small files where delta overhead isn't worth it.
+    /// Download the whole file when its hash differs; for small files.
     /// </summary>
     HashCheck,
 
     /// <summary>
-    /// Never update this file (user-modifiable).
-    /// File is created on first install but never overwritten.
+    /// Create on first install, never overwrite (user-modifiable).
     /// </summary>
     CreateOnly,
 
     /// <summary>
-    /// Delete this file if it exists.
-    /// Used for removing files from previous versions.
+    /// Delete the file if it exists.
     /// </summary>
     Delete,
 
     /// <summary>
-    /// Update only if the local file matches the original hash from install.
-    /// If the user has modified the file (hash differs from BaseHash),
-    /// preserve their changes and skip the update.
-    /// Requires BaseHash to be set in the ManifestFile.
+    /// Update only if the local file still matches BaseHash; user edits are kept.
     /// </summary>
     UpdateIfNotModified
 }

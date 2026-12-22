@@ -6,8 +6,7 @@ namespace PatchSync.Formats.UoPack;
 public static class UoPackPresets
 {
     /// <summary>
-    /// A pack install: exactly the files the release lists. Every pack file is listed; overrides and player state live
-    /// elsewhere and are never touched.
+    /// Exactly the files the release lists; overrides and player state live elsewhere and are never touched.
     /// </summary>
     public static ManagedSet Pack => ManagedSet.Exact;
 }

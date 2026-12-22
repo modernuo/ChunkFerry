@@ -39,14 +39,10 @@ internal sealed record RecordStoreTable(uint SlotCount, uint RecordCount, long P
     private const int RecordsPerRead = 2048;
 
     /// <summary>
-    /// Reads the store tables of <paramref name="file"/> (readable and seekable; repositioned). The file header and the
-    /// slots are not checked: only the records locate payloads. Returns false with a reason when a count, extent or
-    /// codec breaks pack-format.md's rules; never throws for data reasons.
+    /// Reads the store tables of a readable, seekable <paramref name="file"/> (repositioned); false with a reason when a
+    /// count, extent or codec is invalid. Never throws for bad data. The header and slots are not checked.
     /// </summary>
-    /// <remarks>
-    /// The counts are bounded and the tables must fit in the file before anything is allocated, so memory is at most
-    /// the record table's own length and the work one pass over it.
-    /// </remarks>
+    /// <remarks>Counts are bounded and the tables must fit in the file before anything is allocated.</remarks>
     public static bool TryRead(Stream file, out RecordStoreTable? table, out string? reason)
     {
         ArgumentNullException.ThrowIfNull(file);

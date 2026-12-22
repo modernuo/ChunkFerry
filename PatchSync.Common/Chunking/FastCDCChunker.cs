@@ -4,13 +4,8 @@ using System.Security.Cryptography;
 namespace PatchSync.Common.Chunking;
 
 /// <summary>
-/// FastCDC content-defined chunking implementation.
-/// Port of https://github.com/jotfs/fastcdc-go
-///
-/// FastCDC uses a Gear hash with normalized chunking to produce uniform
-/// chunk size distribution around the target average size.
-///
-/// Paper: https://www.usenix.org/system/files/conference/atc16/atc16-paper-xia.pdf
+/// FastCDC (Gear hash with normalized chunking), a port of https://github.com/jotfs/fastcdc-go; boundaries must
+/// match it byte for byte.
 /// </summary>
 public sealed class FastCDCChunker : IChunker
 {
@@ -21,9 +16,8 @@ public sealed class FastCDCChunker : IChunker
     public IEnumerable<ChunkBoundary> Chunk(Stream input, ChunkingOptions options) => ChunkCore(input, options, null);
 
     /// <summary>
-    /// <see cref="Chunk(Stream, ChunkingOptions)"/> using <paramref name="buffer"/> as its working buffer, so a caller
-    /// chunking many ranges (format gaps) allocates it once. The output is identical; only the first
-    /// <c>2 × MaxSize</c> bytes of the buffer are used, and it must not be touched until the enumeration ends.
+    /// <see cref="Chunk(Stream, ChunkingOptions)"/> with a caller-owned working buffer, reusable across calls. Output is
+    /// identical; the first <c>2 × MaxSize</c> bytes are used and must not be touched until enumeration ends.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="buffer"/> is shorter than <c>2 × MaxSize</c>.</exception>
     public IEnumerable<ChunkBoundary> Chunk(Stream input, ChunkingOptions options, byte[] buffer)
@@ -40,8 +34,7 @@ public sealed class FastCDCChunker : IChunker
     {
         options.Validate();
 
-        // Calculate masks for normalized chunking
-        // Must match fastcdc-go: bits = round(log2(avgSize))
+        // Must match fastcdc-go: bits = round(log2(avgSize)).
         int bits = (int)Math.Round(Math.Log2(options.AverageSize));
         int smallBits = bits + options.Normalization;
         int largeBits = bits - options.Normalization;
@@ -49,12 +42,10 @@ public sealed class FastCDCChunker : IChunker
         ulong maskS = (1UL << smallBits) - 1; // Strict mask (below average)
         ulong maskL = (1UL << largeBits) - 1; // Loose mask (above average)
 
-        // Buffer size needs to be at least maxSize to ensure we can always
-        // find a boundary. Using 2x maxSize allows efficient buffer reuse.
         int bufferSize = options.MaxSize * 2;
         buffer ??= new byte[bufferSize];
-        int dataStart = 0;  // Start of valid data in buffer
-        int dataEnd = 0;    // End of valid data in buffer (exclusive)
+        int dataStart = 0;
+        int dataEnd = 0;    // exclusive
         long streamOffset = 0;
         bool eof = false;
 
@@ -62,10 +53,8 @@ public sealed class FastCDCChunker : IChunker
         {
             int available = dataEnd - dataStart;
 
-            // Fill buffer if we don't have enough data for a max-size chunk
             if (available < options.MaxSize && !eof)
             {
-                // Compact buffer: move remaining data to start
                 if (dataStart > 0 && available > 0)
                 {
                     Buffer.BlockCopy(buffer, dataStart, buffer, 0, available);
@@ -73,8 +62,7 @@ public sealed class FastCDCChunker : IChunker
                 dataStart = 0;
                 dataEnd = available;
 
-                // Fill the buffer completely (or up to the end of the stream): cut points must depend only on the
-                // bytes, never on how many bytes one Read happens to return.
+                // Fill completely: cut points must not depend on how many bytes one Read returns.
                 while (dataEnd < bufferSize)
                 {
                     int bytesRead = input.Read(buffer, dataEnd, bufferSize - dataEnd);
@@ -93,11 +81,9 @@ public sealed class FastCDCChunker : IChunker
                 yield break;
             }
 
-            // Find next chunk boundary using Span for zero-copy
             ReadOnlySpan<byte> data = buffer.AsSpan(dataStart, available);
             int chunkLength = FindBoundary(data, options.MinSize, options.AverageSize, options.MaxSize, maskS, maskL);
 
-            // One-shot SHA-256: no hash object to allocate per call.
             byte[] hash = SHA256.HashData(buffer.AsSpan(dataStart, chunkLength));
 
             yield return new ChunkBoundary(streamOffset, chunkLength, hash);
@@ -107,9 +93,6 @@ public sealed class FastCDCChunker : IChunker
         }
     }
 
-    /// <summary>
-    /// Finds the next chunk boundary in the data using FastCDC algorithm.
-    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int FindBoundary(
         ReadOnlySpan<byte> data,
@@ -121,7 +104,6 @@ public sealed class FastCDCChunker : IChunker
     {
         int length = data.Length;
 
-        // If data is smaller than min size, return all of it
         if (length <= minSize)
         {
             return length;
@@ -130,8 +112,7 @@ public sealed class FastCDCChunker : IChunker
         int n = Math.Min(length, maxSize);
         ulong fingerprint = 0;
 
-        // Phase 1: From minSize to avgSize, use strict mask (harder to find boundary)
-        // This prevents too many small chunks
+        // Strict mask below the average size, loose mask above it.
         int normEnd = Math.Min(n, avgSize);
         for (int i = minSize; i < normEnd; i++)
         {
@@ -142,8 +123,6 @@ public sealed class FastCDCChunker : IChunker
             }
         }
 
-        // Phase 2: From avgSize to maxSize, use loose mask (easier to find boundary)
-        // This prevents too many large chunks
         for (int i = normEnd; i < n; i++)
         {
             fingerprint = (fingerprint << 1) + GearTable[data[i]];
@@ -153,14 +132,10 @@ public sealed class FastCDCChunker : IChunker
             }
         }
 
-        // No boundary found, force split at max size (or end of data)
         return n;
     }
 
-    /// <summary>
-    /// Gear hash lookup table - 256 random 64-bit values.
-    /// MUST match fastcdc-go exactly for compatible chunk boundaries.
-    /// </summary>
+    // Gear table: must match fastcdc-go exactly.
     private static readonly ulong[] GearTable =
     [
         0xe80e8d55032474b3, 0x11b25b61f5924e15, 0x03aa5bd82a9eb669, 0xc45a153ef107a38c,

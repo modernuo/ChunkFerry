@@ -6,8 +6,9 @@ namespace PatchSync.Common.Release;
 /// <summary>
 /// Case-insensitive glob over '/'-separated, ManifestPath-normalized relative paths (managed-set rules).
 /// '*' = any run inside one segment, '?' = one character, a '**' segment = whole segments (zero or more; one or more
-/// when last). A pattern without '/' floats (matches at any depth); a leading '/' anchors. Matching is a memoized
-/// segment DP, O(pattern segments x path segments) plus a bounded per-segment wildcard match: no regex, no exponential backtracking. Characters compare like OrdinalIgnoreCase (by rune).
+/// when last). A pattern without '/' matches at any depth; a leading '/' anchors. Matching is a segment DP,
+/// O(pattern segments x path segments), with no regex or exponential backtracking. Characters compare like
+/// OrdinalIgnoreCase (by rune).
 /// </summary>
 public sealed class GlobPattern
 {

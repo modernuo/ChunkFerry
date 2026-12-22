@@ -52,9 +52,9 @@ public static class SignatureEnvelope
     }
 
     /// <summary>
-    /// Parses an envelope. Throws <see cref="ManifestSignatureException"/> with <see cref="SignatureFailure.Malformed"/>
-    /// when the input is over <see cref="MaxBytes"/>, not a JSON array, empty, over <see cref="MaxEntries"/> entries, or
-    /// has an entry with a missing or null field. Unknown <c>alg</c> values are not an error.
+    /// Parses an envelope; unknown <c>alg</c> values are not an error. Throws <see cref="ManifestSignatureException"/>
+    /// (<see cref="SignatureFailure.Malformed"/>) for input over <see cref="MaxBytes"/>, not a JSON array, with 0 or
+    /// more than <see cref="MaxEntries"/> entries, or with a missing field.
     /// </summary>
     public static IReadOnlyList<SignatureEntry> Parse(ReadOnlySpan<byte> json)
     {

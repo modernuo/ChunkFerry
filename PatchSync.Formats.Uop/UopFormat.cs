@@ -4,14 +4,13 @@ using PatchSync.SDK.Formats;
 namespace PatchSync.Formats.Uop;
 
 /// <summary>
-/// Format plugin <c>uop-v1</c> for vanilla Ultima Online <c>.uop</c> (MYP) containers. Each entry's bytes (per-entry
-/// header plus stored data) are one unit, so an unchanged entry is copied from the local file even when the tables and
-/// the entries around it moved; the header, block tables and gaps are chunked content-defined.
+/// Format plugin <c>uop-v1</c> for Ultima Online <c>.uop</c> (MYP) containers. Each entry (per-entry header plus stored
+/// data) is one unit, so an unchanged entry is reused even when its neighbours moved; the header, block tables and gaps
+/// are chunked content-defined.
 /// </summary>
 /// <remarks>
-/// The tiling is a wire format: it must never change under this id. A file that is not a well-formed UOP container, or
-/// whose entries overlap the header, a block table or each other (identical ranges count once), is chunked exactly
-/// like a plain file.
+/// The tiling is a wire format: changing it needs a new format id. A malformed container, or one whose entries overlap
+/// the header, a block table or each other (identical ranges count once), is chunked like a plain file.
 /// </remarks>
 public sealed class UopFormat : IFormatPlugin
 {

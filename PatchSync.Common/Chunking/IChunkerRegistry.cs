@@ -6,43 +6,38 @@ namespace PatchSync.Common.Chunking;
 public interface IChunkerRegistry
 {
     /// <summary>
-    /// List of algorithm IDs supported by this registry.
+    /// Algorithm ids this registry supports.
     /// </summary>
     IReadOnlyList<string> SupportedAlgorithms { get; }
 
     /// <summary>
-    /// Attempts to get a chunker by its algorithm ID.
+    /// Looks up a chunker by algorithm id (e.g. "fastcdc-v1").
     /// </summary>
-    /// <param name="algorithmId">The algorithm identifier (e.g., "fastcdc-v1").</param>
-    /// <param name="chunker">The chunker instance if found.</param>
-    /// <returns>True if the algorithm is supported; false otherwise.</returns>
     bool TryGetChunker(string algorithmId, out IChunker? chunker);
 }
 
 /// <summary>
-/// Default implementation of <see cref="IChunkerRegistry"/>.
-/// AOT-compatible: uses static registration, no reflection.
+/// Default <see cref="IChunkerRegistry"/>; static registration, no reflection (AOT-safe).
 /// </summary>
 public sealed class ChunkerRegistry : IChunkerRegistry
 {
     private readonly Dictionary<string, Func<IChunker>> _factories;
 
     /// <summary>
-    /// Default registry with all built-in chunking algorithms.
+    /// Registry with the built-in algorithms.
     /// </summary>
     public static ChunkerRegistry Default { get; } = new();
 
     /// <summary>
-    /// Creates a registry with the default set of chunkers.
+    /// Creates a registry with the built-in algorithms.
     /// </summary>
     public ChunkerRegistry() : this(GetDefaultFactories())
     {
     }
 
     /// <summary>
-    /// Creates a registry with custom chunker factories.
+    /// Creates a registry from algorithm-id to factory mappings.
     /// </summary>
-    /// <param name="factories">Dictionary mapping algorithm IDs to factory functions.</param>
     public ChunkerRegistry(Dictionary<string, Func<IChunker>> factories)
     {
         _factories = factories ?? throw new ArgumentNullException(nameof(factories));
@@ -64,10 +59,8 @@ public sealed class ChunkerRegistry : IChunkerRegistry
     }
 
     /// <summary>
-    /// Registers an additional chunker factory.
+    /// Registers or replaces a chunker factory.
     /// </summary>
-    /// <param name="algorithmId">The algorithm identifier.</param>
-    /// <param name="factory">Factory function to create the chunker.</param>
     public void Register(string algorithmId, Func<IChunker> factory)
     {
         _factories[algorithmId] = factory;

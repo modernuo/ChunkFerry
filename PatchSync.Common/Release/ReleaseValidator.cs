@@ -97,7 +97,7 @@ public static class ReleaseValidator
         foreach (var f in manifest.Files)
             if (f.Size < 0) throw new InvalidReleaseException($"File '{f.Path}' has a negative size.");
 
-        // D7: in rules mode every listed file, Delete entries included, must be inside the managed set.
+        // In rules mode every listed file, Delete entries included, must be inside the managed set.
         var scope = ManagedScope.Create(manifest);
         if (scope.Mode == ManagedMode.Rules)
         {

@@ -1,8 +1,8 @@
 namespace PatchSync.Common.Signing;
 
 /// <summary>
-/// A public key the client trusts to sign releases. The algorithm is a property of the key, so callers never handle
-/// algorithm-specific types. v1 accepts ECDSA P-256 only (<c>ecdsa-p256-sha256</c>).
+/// A public key the client trusts to sign releases; the algorithm is a property of the key. Only ECDSA P-256
+/// (<c>ecdsa-p256-sha256</c>) is accepted.
 /// </summary>
 public sealed class TrustedKey
 {
