@@ -4,6 +4,8 @@ namespace PatchSync.Tests.Install;
 
 public class InstallStateTests : IDisposable
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ps-state-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
@@ -26,8 +28,8 @@ public class InstallStateTests : IDisposable
     public async Task State_RoundTrips()
     {
         var s = Sample();
-        await s.SaveAsync(_root, default);
-        var (loaded, warning) = await InstallState.LoadAsync(_root, default);
+        await s.SaveAsync(_root, Ct);
+        var (loaded, warning) = await InstallState.LoadAsync(_root, Ct);
         Assert.Null(warning);
         Assert.Equal(s.Version, loaded.Version);
         Assert.Equal(s.ManifestSha256, loaded.ManifestSha256);
@@ -43,9 +45,9 @@ public class InstallStateTests : IDisposable
     public async Task State_WithoutOriginalHashes_LoadsWithEmptyBases(string content)
     {
         Directory.CreateDirectory(InstallLayout.StateDir(_root));
-        await File.WriteAllTextAsync(InstallLayout.StatePath(_root), content);
+        await File.WriteAllTextAsync(InstallLayout.StatePath(_root), content, Ct);
 
-        var (state, warning) = await InstallState.LoadAsync(_root, default);
+        var (state, warning) = await InstallState.LoadAsync(_root, Ct);
 
         Assert.Null(warning);
         Assert.Equal("1.0.0", state.Version);
@@ -57,7 +59,7 @@ public class InstallStateTests : IDisposable
     [Fact]
     public async Task State_Missing_ReturnsEmpty()
     {
-        var (state, warning) = await InstallState.LoadAsync(_root, default);
+        var (state, warning) = await InstallState.LoadAsync(_root, Ct);
         Assert.Null(warning);
         Assert.Null(state.Version);
         Assert.Empty(state.ManagedFiles);
@@ -80,8 +82,8 @@ public class InstallStateTests : IDisposable
     public async Task State_Corrupt_ReturnsEmptyWithWarning(string content)
     {
         Directory.CreateDirectory(InstallLayout.StateDir(_root));
-        await File.WriteAllTextAsync(InstallLayout.StatePath(_root), content);
-        var (state, warning) = await InstallState.LoadAsync(_root, default);
+        await File.WriteAllTextAsync(InstallLayout.StatePath(_root), content, Ct);
+        var (state, warning) = await InstallState.LoadAsync(_root, Ct);
         Assert.NotNull(warning);
         Assert.Null(state.Version);
         Assert.Empty(state.ManagedFiles);
@@ -92,9 +94,9 @@ public class InstallStateTests : IDisposable
     {
         Directory.CreateDirectory(InstallLayout.StateDir(_root));
         await File.WriteAllTextAsync(InstallLayout.StatePath(_root),
-            "{\"Format\":2,\"Version\":\"x\",\"ManagedFiles\":[\"a.bin\",\"b.ini\"],\"OriginalHashes\":{\"b.ini\":null}}");
+            "{\"Format\":2,\"Version\":\"x\",\"ManagedFiles\":[\"a.bin\",\"b.ini\"],\"OriginalHashes\":{\"b.ini\":null}}", Ct);
 
-        var (state, warning) = await InstallState.LoadAsync(_root, default);
+        var (state, warning) = await InstallState.LoadAsync(_root, Ct);
 
         Assert.NotNull(warning);
         Assert.Null(state.Version);
@@ -112,7 +114,7 @@ public class InstallStateTests : IDisposable
             fs.SetLength(InstallState.MaxStateBytes + 1);
         }
 
-        var (state, warning) = await InstallState.LoadAsync(_root, default);
+        var (state, warning) = await InstallState.LoadAsync(_root, Ct);
 
         Assert.Contains("oversized", warning);
         Assert.Null(state.Version);
@@ -123,19 +125,19 @@ public class InstallStateTests : IDisposable
     {
         Directory.CreateDirectory(InstallLayout.StateDir(_root));
         var tmp = InstallLayout.StatePath(_root) + ".tmp";
-        await File.WriteAllTextAsync(tmp, "{ half written");
+        await File.WriteAllTextAsync(tmp, "{ half written", Ct);
 
-        var (before, w1) = await InstallState.LoadAsync(_root, default);
+        var (before, w1) = await InstallState.LoadAsync(_root, Ct);
         Assert.Null(w1);
         Assert.Null(before.Version);
 
-        await Sample().SaveAsync(_root, default);
+        await Sample().SaveAsync(_root, Ct);
         Assert.False(File.Exists(tmp));
-        var (after, w2) = await InstallState.LoadAsync(_root, default);
+        var (after, w2) = await InstallState.LoadAsync(_root, Ct);
         Assert.Null(w2);
         Assert.Equal("1.2.3", after.Version);
 
-        await (Sample() with { Version = "2" }).SaveAsync(_root, default);
-        Assert.Equal("2", (await InstallState.LoadAsync(_root, default)).State.Version);
+        await (Sample() with { Version = "2" }).SaveAsync(_root, Ct);
+        Assert.Equal("2", (await InstallState.LoadAsync(_root, Ct)).State.Version);
     }
 }

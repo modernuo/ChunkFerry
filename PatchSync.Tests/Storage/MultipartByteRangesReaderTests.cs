@@ -7,6 +7,8 @@ namespace PatchSync.Tests.Storage;
 
 public class MultipartByteRangesReaderTests
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private static byte[] Body(string boundary, string preamble, params (long From, long To, byte[] Data)[] parts)
     {
         using var ms = new MemoryStream();
@@ -31,7 +33,7 @@ public class MultipartByteRangesReaderTests
         var b = Bytes(3, 100);
         using var stream = new MemoryStream(Body("B", "", (500, 504, a), (10, 12, b)));
 
-        var parts = await RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 1000));
+        var parts = await RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 1000, Ct));
 
         Assert.Equal(2, parts.Count);
         Assert.Equal(500L, parts[0].Offset);
@@ -47,7 +49,7 @@ public class MultipartByteRangesReaderTests
         var a = Bytes(4, 7);
         using var stream = new MemoryStream(Body("sep=ar:ator", "\r\nthis is a preamble\r\n", (0, 3, a)));
 
-        var parts = await RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "sep=ar:ator", 100));
+        var parts = await RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "sep=ar:ator", 100, Ct));
 
         var part = Assert.Single(parts);
         Assert.Equal(0L, part.Offset);
@@ -61,7 +63,7 @@ public class MultipartByteRangesReaderTests
         using var stream = new MemoryStream(Encoding.ASCII.GetBytes(text));
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 100)));
+            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 100, Ct)));
     }
 
     [Fact]
@@ -70,7 +72,7 @@ public class MultipartByteRangesReaderTests
         using var stream = new MemoryStream(Body("B", "", (0, 4, Bytes(5, 1)), (10, 14, Bytes(5, 1))));
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 9)));
+            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 9, Ct)));
     }
 
     [Fact]
@@ -80,7 +82,7 @@ public class MultipartByteRangesReaderTests
         using var stream = new MemoryStream(full, 0, full.Length - 20); // cut inside the body
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 100)));
+            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 100, Ct)));
     }
 
     [Fact]
@@ -90,7 +92,7 @@ public class MultipartByteRangesReaderTests
         using var stream = new MemoryStream(full, 0, full.Length - "--B--\r\n".Length);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 100)));
+            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 100, Ct)));
     }
 
     [Theory]
@@ -103,7 +105,7 @@ public class MultipartByteRangesReaderTests
         using var stream = new MemoryStream(Encoding.ASCII.GetBytes(text));
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 100)));
+            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 100, Ct)));
     }
 
     [Fact]
@@ -112,7 +114,7 @@ public class MultipartByteRangesReaderTests
         var data = Encoding.ASCII.GetBytes("xx\r\n--B\r\nContent-Range: bytes 0-1/9\r\n\r\n--B--\r\nyy");
         using var stream = new MemoryStream(Body("B", "", (0, data.Length - 1, data), (100, 101, Bytes(2, 3))));
 
-        var parts = await RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 1000));
+        var parts = await RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 1000, Ct));
 
         Assert.Equal(2, parts.Count);
         Assert.Equal(data, parts[0].Data);
@@ -126,7 +128,7 @@ public class MultipartByteRangesReaderTests
         using var stream = new MemoryStream(Encoding.ASCII.GetBytes(text));
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 100)));
+            () => RangePartCollector.CollectAsync(MultipartByteRangesReader.ReadAsync(stream, "B", 100, Ct)));
     }
 
     [Fact]
@@ -137,13 +139,13 @@ public class MultipartByteRangesReaderTests
         using var stream = new MemoryStream(Body("B", "", (0, 4999, a), (6000, 6003, b)));
 
         var seen = new List<long>();
-        await foreach (var part in MultipartByteRangesReader.ReadAsync(stream, "B", 10000))
+        await foreach (var part in MultipartByteRangesReader.ReadAsync(stream, "B", 10000, Ct))
         {
             seen.Add(part.Offset);
             if (part.Offset == 6000)
             {
                 var buf = new byte[4];
-                await part.Body.ReadExactlyAsync(buf);
+                await part.Body.ReadExactlyAsync(buf, Ct);
                 Assert.Equal(b, buf);
             }
         }
@@ -159,11 +161,11 @@ public class MultipartByteRangesReaderTests
         var source = new GeneratedBodyStream("B", size);
         long consumed = 0;
 
-        await foreach (var part in MultipartByteRangesReader.ReadAsync(source, "B", size))
+        await foreach (var part in MultipartByteRangesReader.ReadAsync(source, "B", size, Ct))
         {
             var buf = new byte[64 * 1024];
             int n;
-            while ((n = await part.Body.ReadAsync(buf)) > 0)
+            while ((n = await part.Body.ReadAsync(buf, Ct)) > 0)
             {
                 consumed += n;
                 Assert.True(source.Produced - consumed < 1024 * 1024, "reader ran far ahead of the consumer");

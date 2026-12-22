@@ -7,6 +7,8 @@ namespace PatchSync.Tests.Storage;
 
 public sealed class HttpRedirectTests
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private static readonly byte[] Data = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray();
 
     private static ScriptedResponse ServeRange(string? range)
@@ -72,7 +74,7 @@ public sealed class HttpRedirectTests
         self = origin;
         using var provider = Provider(origin.BaseUrl);
 
-        var ex = await Assert.ThrowsAnyAsync<HttpRequestException>(() => provider.GetAsync("f.bin"));
+        var ex = await Assert.ThrowsAnyAsync<HttpRequestException>(() => provider.GetAsync("f.bin", Ct));
 
         Assert.IsType<RedirectRefusedException>(ex);
         Assert.Equal(HttpStorageProvider.MaxRedirects + 1, origin.Paths.Count);
@@ -94,7 +96,7 @@ public sealed class HttpRedirectTests
         using var client = new HttpClient(new DowngradingHandler()) { BaseAddress = new Uri("https://cdn.test/") };
         using var provider = new HttpStorageProvider(client);
 
-        var ex = await Assert.ThrowsAnyAsync<HttpRequestException>(() => provider.GetAsync("f.bin"));
+        var ex = await Assert.ThrowsAnyAsync<HttpRequestException>(() => provider.GetAsync("f.bin", Ct));
 
         Assert.IsType<RedirectRefusedException>(ex);
     }
