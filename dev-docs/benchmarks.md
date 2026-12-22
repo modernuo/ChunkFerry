@@ -12,47 +12,32 @@ host): *wire* is the bundle bytes the patch downloads, which a CI test checks eq
 *File-level* is the whole-file baseline (Σ sizes of changed or new files). Plain and plugin numbers are always
 compared at the same compression level.
 
-> **Stale:** the pack rows below were measured on classic-1.0 → classic-1.6 and include packs in a format the
-> plugin no longer reads. Regenerate on the current packs (classic-1.6 → classic-1.7 → classic-1.7.1) before 1.0.
-
 ## Environment
 
 | | |
 |---|---|
-| Date (UTC) | 2026-12-07 19:50 |
-| Machine | Microsoft Windows 10.0.26300 X64, .NET 11.0.0 |
+| Date (UTC) | 2026-12-22 06:12 |
+| Machine | Microsoft Windows 10.0.26300 X64, .NET 11.0.1 |
 | Cores | 24 |
 | zstd level | level 19 (every build, plain and plugin) |
 | Chunking | fastcdc-v1, 16/64/256 KiB (min/avg/max) |
-| Commit | ab83e4d |
+| Commit | 218b301 |
 
-All builds use zstd level 19; plain and plugin are compared at the same level, so the plugin/plain ratio is a like-for-like comparison. Cross-check: the plain classic-1.2 → classic-1.3 wire size is 67.1 MB, against the 85 MB whole-install delta in design.md (whole-install matching), an earlier FastCDC chunk-index measurement of the same upgrade (not this pipeline: no bundle compression or range overhead).
+All builds use zstd level 19; plain and plugin are compared at the same level, so the plugin/plain ratio is a like-for-like comparison.
 
 ## Pack upgrades
 
 | Upgrade | Mode | Shipped | File-level | Wire | From local | Requests | chunks.bin | Chunks | Build | Index + plan |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| classic-1.0 → classic-1.1 | plain | 949.9 MB | 4.31 MB (0.5%) | 1.50 MB (0.2%) | 558.9 kB | 8 | 864.4 kB | 14,206 | 11.4 s | 0.7 s |
-| classic-1.0 → classic-1.1 | uopack-v1 | 949.9 MB | 4.31 MB (0.5%) | 1.50 MB (0.2%) | 558.9 kB | 8 | 864.4 kB | 14,206 | 10.0 s | 0.6 s |
-| classic-1.1 → classic-1.2 | plain | 1,226.7 MB | 277.3 MB (22.6%) | 235.6 MB (19.2%) | 10.5 MB | 10 | 1.08 MB | 17,760 | 14.0 s | 0.6 s |
-| classic-1.1 → classic-1.2 | uopack-v1 | 1,226.7 MB | 277.3 MB (22.6%) | 235.6 MB (19.2%) | 10.5 MB | 10 | 1.08 MB | 17,760 | 13.1 s | 0.6 s |
-| classic-1.2 → classic-1.3 | plain | 1,221.7 MB | 699.0 MB (57.2%) | 67.1 MB (5.5%) | 608.9 MB | 7 | 1.07 MB | 17,670 | 13.3 s | 0.9 s |
-| classic-1.2 → classic-1.3 | uopack-v1 | 1,221.7 MB | 699.0 MB (57.2%) | 67.1 MB (5.5%) | 608.9 MB | 7 | 1.07 MB | 17,670 | 12.9 s | 0.9 s |
-| classic-1.3 → classic-1.4 | plain | 1,221.7 MB | 478.7 kB (0.04%) | 107.1 kB (0.01%) | 267.4 kB | 2 | 1.07 MB | 17,671 | 13.3 s | 0.9 s |
-| classic-1.3 → classic-1.4 | uopack-v1 | 1,221.7 MB | 478.7 kB (0.04%) | 107.1 kB (0.01%) | 267.4 kB | 2 | 1.07 MB | 17,671 | 13.1 s | 0.9 s |
-| classic-1.4 → classic-1.5 | plain | 1,231.9 MB | 10.7 MB (0.9%) | 9.97 MB (0.8%) | 223.2 kB | 5 | 1.08 MB | 17,825 | 13.2 s | 0.9 s |
-| classic-1.4 → classic-1.5 | uopack-v1 | 1,231.9 MB | 10.7 MB (0.9%) | 9.97 MB (0.8%) | 223.2 kB | 5 | 1.08 MB | 17,825 | 13.3 s | 0.9 s |
-| classic-1.5 → classic-1.6 | plain | 1,166.4 MB | 815.2 MB (69.9%) | 805.0 MB (69.0%) | 6.88 MB | 34 | 1.03 MB | 17,023 | 12.0 s | 0.9 s |
-| classic-1.5 → classic-1.6 | uopack-v1 | 1,166.4 MB | 815.2 MB (69.9%) | 805.2 MB (69.0%) | 6.92 MB | 35 | 713.5 kB | 11,510 | 14.6 s | 1.0 s |
+| classic-1.6 → classic-1.7 | plain | 1,149.1 MB | 3.09 MB (0.3%) | 2.65 MB (0.2%) | 297.4 kB | 3 | 1.02 MB | 16,815 | 24.9 s | 1.7 s |
+| classic-1.6 → classic-1.7 | uopack-v1 | 1,149.1 MB | 3.09 MB (0.3%) | 2.65 MB (0.2%) | 297.4 kB | 3 | 712.3 kB | 11,492 | 29.6 s | 2.1 s |
+| classic-1.7 → classic-1.7.1 | plain | 1,149.1 MB | 2.98 MB (0.3%) | 103.2 kB (0.01%) | 890.6 kB | 3 | 1.02 MB | 16,813 | 25.6 s | 1.6 s |
+| classic-1.7 → classic-1.7.1 | uopack-v1 | 1,149.1 MB | 2.98 MB (0.3%) | 103.2 kB (0.01%) | 890.6 kB | 3 | 712.2 kB | 11,490 | 27.0 s | 1.5 s |
 
 | Upgrade | Plain wire | Plugin | Plugin wire | Plugin / plain | Plugin ≤ plain |
 |---|---:|---|---:|---:|---|
-| classic-1.0 → classic-1.1 | 1.50 MB | uopack-v1 | 1.50 MB | 1.0000 | yes |
-| classic-1.1 → classic-1.2 | 235.6 MB | uopack-v1 | 235.6 MB | 1.0000 | yes |
-| classic-1.2 → classic-1.3 | 67.1 MB | uopack-v1 | 67.1 MB | 1.0000 | yes |
-| classic-1.3 → classic-1.4 | 107.1 kB | uopack-v1 | 107.1 kB | 1.0000 | yes |
-| classic-1.4 → classic-1.5 | 9.97 MB | uopack-v1 | 9.97 MB | 1.0000 | yes |
-| classic-1.5 → classic-1.6 | 805.0 MB | uopack-v1 | 805.2 MB | 1.0003 | **no** |
+| classic-1.6 → classic-1.7 | 2.65 MB | uopack-v1 | 2.65 MB | 1.0003 | **no** |
+| classic-1.7 → classic-1.7.1 | 103.2 kB | uopack-v1 | 103.2 kB | 1.0000 | yes |
 
 ### D9 diagnostics (uopack-v1)
 
@@ -64,25 +49,24 @@ version has no units (an unknown kind or codec, or a Kind 0 file that is not a r
 
 | Upgrade | Units | Reused | D9.3 decoded-same / stored-different | D9.2 frame cascades | Opaque files | Opaque reasons |
 |---|---:|---:|---:|---:|---:|---|
-| classic-1.0 → classic-1.1 | 0 | 0 (–) | 0 | 0 | 3,000 | new: Brotli file (kind 2, pre-1.6 pack). (2,687 files)<br>new: Brotli file (kind 1, pre-1.6 pack). (297 files)<br>new: A Kind 0 file that is not a record store has no units. (13 files)<br>new: Brotli record (pre-1.6 pack) (3 files) |
-| classic-1.1 → classic-1.2 | 0 | 0 (–) | 0 | 0 | 3,000 | new: Brotli file (kind 2, pre-1.6 pack). (2,687 files)<br>new: Brotli file (kind 1, pre-1.6 pack). (297 files)<br>new: A Kind 0 file that is not a record store has no units. (13 files)<br>new: Brotli record (pre-1.6 pack) (3 files) |
-| classic-1.2 → classic-1.3 | 0 | 0 (–) | 0 | 0 | 2,980 | new: Brotli file (kind 2, pre-1.6 pack). (2,667 files)<br>new: Brotli file (kind 1, pre-1.6 pack). (297 files)<br>new: A Kind 0 file that is not a record store has no units. (13 files)<br>new: Brotli record (pre-1.6 pack) (3 files) |
-| classic-1.3 → classic-1.4 | 0 | 0 (–) | 0 | 0 | 2,981 | new: Brotli file (kind 2, pre-1.6 pack). (2,667 files)<br>new: Brotli file (kind 1, pre-1.6 pack). (297 files)<br>new: A Kind 0 file that is not a record store has no units. (14 files)<br>new: Brotli record (pre-1.6 pack) (3 files) |
-| classic-1.4 → classic-1.5 | 0 | 0 (–) | 0 | 0 | 2,984 | new: Brotli file (kind 2, pre-1.6 pack). (2,667 files)<br>new: Brotli file (kind 1, pre-1.6 pack). (297 files)<br>new: A Kind 0 file that is not a record store has no units. (15 files)<br>new: Brotli record (pre-1.6 pack) (5 files) |
-| classic-1.5 → classic-1.6 | 10,368 | 0 (0.00%) | 0 | 0 | 2,984 | old: Brotli file (kind 2, pre-1.6 pack). (2,667 files)<br>old: Brotli file (kind 1, pre-1.6 pack). (297 files)<br>new: A Kind 0 file that is not a record store has no units. (15 files)<br>old: Brotli record (pre-1.6 pack) (5 files) |
+| classic-1.6 → classic-1.7 | 10,354 | 10,256 (99.1%) | 0 | 0 | 15 | new: A Kind 0 file that is not a record store has no units. (15 files) |
+| classic-1.7 → classic-1.7.1 | 10,354 | 10,354 (100.0%) | 0 | 0 | 15 | new: A Kind 0 file that is not a record store has no units. (15 files) |
 
 ## UOP containers
 
-**No real UOP pair.** Only one Ultima Online client was available (`PATCHSYNC_UO_CLIENT`; no `PATCHSYNC_UO_CLIENT_OLD`), so the real UOP rows are skipped. The rows below are **synthetic**: a pair of three `.uop` files from the T3 generator (`SyntheticUop`, 120 entries of 24 KiB each, 100 per block), where v2 rewrites two entries of the first file with different lengths and inserts one entry into the second. They show the container delta mechanism, not real-data savings.
+Real pair: `PATCHSYNC_UO_CLIENT_OLD` (uo-client-old) → `PATCHSYNC_UO_CLIENT` (uo-client), managed preset vanilla-uo.
 
 | Upgrade | Mode | Shipped | File-level | Wire | From local | Requests | chunks.bin | Chunks | Build | Index + plan |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| synthetic-uop-1 → synthetic-uop-2 | plain | 8.90 MB | 5.95 MB (66.8%) | 1.02 MB (11.4%) | 4.92 MB | 6 | 7.5 kB | 124 | 0.1 s | 0.0 s |
-| synthetic-uop-1 → synthetic-uop-2 | uop-v1 | 8.90 MB | 5.95 MB (66.8%) | 85.7 kB (1.0%) | 5.85 MB | 7 | 22.1 kB | 367 | 0.1 s | 0.0 s |
-| synthetic-uop-1 → synthetic-uop-2 | alt:uncompressed-entries-as-gaps | 8.90 MB | 5.95 MB (66.8%) | 85.7 kB (1.0%) | 5.85 MB | 7 | 22.1 kB | 367 | 0.1 s | 0.0 s |
+| uo-client-old → uo-client | plain | 2,770.4 MB | 1,704.7 MB (61.5%) | 710.1 MB (25.6%) | 856.1 MB | 358 | 1.85 MB | 30,679 | 88.8 s | 1.8 s |
+| uo-client-old → uo-client | uop-v1 | 2,770.4 MB | 1,704.7 MB (61.5%) | 741.0 MB (26.7%) | 839.7 MB | 169 | 1.78 MB | 29,535 | 104.6 s | 1.8 s |
+| synthetic-uop-1 → synthetic-uop-2 | plain | 8.90 MB | 5.95 MB (66.8%) | 1.02 MB (11.4%) | 4.92 MB | 6 | 7.5 kB | 124 | 0.2 s | 0.0 s |
+| synthetic-uop-1 → synthetic-uop-2 | uop-v1 | 8.90 MB | 5.95 MB (66.8%) | 85.7 kB (1.0%) | 5.85 MB | 7 | 22.1 kB | 367 | 0.2 s | 0.0 s |
+| synthetic-uop-1 → synthetic-uop-2 | alt:uncompressed-entries-as-gaps | 8.90 MB | 5.95 MB (66.8%) | 85.7 kB (1.0%) | 5.85 MB | 7 | 22.1 kB | 367 | 0.2 s | 0.0 s |
 
 | Upgrade | Plain wire | Plugin | Plugin wire | Plugin / plain | Plugin ≤ plain |
 |---|---:|---|---:|---:|---|
+| uo-client-old → uo-client | 710.1 MB | uop-v1 | 741.0 MB | 1.0435 | **no** |
 | synthetic-uop-1 → synthetic-uop-2 | 1.02 MB | uop-v1 | 85.7 kB | 0.0841 | yes |
 | synthetic-uop-1 → synthetic-uop-2 | 1.02 MB | alt:uncompressed-entries-as-gaps | 85.7 kB | 0.0841 | yes |
 
@@ -96,20 +80,20 @@ as FastCDC gaps), measured for the decision and never shipped.
 
 | File | Entries | Rewritten | Grown | Added |
 |---|---:|---:|---:|---:|
-| artLegacyMUL.uop | 39,386 | 1,202 | 181 | 197 |
-| gumpartLegacyMUL.uop | 4,456 | 129 | 17 | 22 |
+| artLegacyMUL.uop | 43,949 | 1,333 | 202 | 220 |
+| gumpartLegacyMUL.uop | 5,617 | 163 | 26 | 28 |
 | map2LegacyMUL.uop | 15 | 1 | 0 | 1 |
 
 | Upgrade | Mode | Shipped | File-level | Wire | From local | Requests | chunks.bin | Chunks | Build | Index + plan |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| uop-edit-1 → uop-edit-2 | plain | 299.4 MB | 299.4 MB (100.0%) | 57.6 MB (19.2%) | 191.8 MB | 255 | 194.8 kB | 3,244 | 7.7 s | 0.4 s |
-| uop-edit-1 → uop-edit-2 | uop-v1 | 299.4 MB | 299.4 MB (100.0%) | 54.1 MB (18.1%) | 208.6 MB | 256 | 321.7 kB | 5,358 | 7.7 s | 0.3 s |
-| uop-edit-1 → uop-edit-2 | alt:uncompressed-entries-as-gaps | 299.4 MB | 299.4 MB (100.0%) | 57.6 MB (19.2%) | 191.8 MB | 255 | 194.8 kB | 3,244 | 7.7 s | 0.5 s |
+| uop-edit-1 → uop-edit-2 | plain | 253.6 MB | 253.6 MB (100.0%) | 70.6 MB (27.8%) | 140.6 MB | 269 | 191.3 kB | 3,187 | 9.0 s | 1.0 s |
+| uop-edit-1 → uop-edit-2 | uop-v1 | 253.6 MB | 253.6 MB (100.0%) | 64.6 MB (25.5%) | 157.3 MB | 276 | 309.1 kB | 5,143 | 10.4 s | 0.5 s |
+| uop-edit-1 → uop-edit-2 | alt:uncompressed-entries-as-gaps | 253.6 MB | 253.6 MB (100.0%) | 66.0 MB (26.0%) | 146.4 MB | 268 | 199.7 kB | 3,327 | 9.6 s | 0.9 s |
 
 | Upgrade | Plain wire | Plugin | Plugin wire | Plugin / plain | Plugin ≤ plain |
 |---|---:|---|---:|---:|---|
-| uop-edit-1 → uop-edit-2 | 57.6 MB | uop-v1 | 54.1 MB | 0.9394 | yes |
-| uop-edit-1 → uop-edit-2 | 57.6 MB | alt:uncompressed-entries-as-gaps | 57.6 MB | 1.0000 | yes |
+| uop-edit-1 → uop-edit-2 | 70.6 MB | uop-v1 | 64.6 MB | 0.9149 | yes |
+| uop-edit-1 → uop-edit-2 | 70.6 MB | alt:uncompressed-entries-as-gaps | 66.0 MB | 0.9345 | yes |
 
 ## First-index cost
 
@@ -120,8 +104,8 @@ second pass over format files is extra I/O, up to the size of those files.
 
 | Install | Mode | Files | Bytes | Time | MB/s |
 |---|---|---:|---:|---:|---:|
-| classic-1.6 | plain | 3,007 | 1,166.4 MB | 0.9 s | 1,305 |
-| classic-1.6 | uopack-v1 | 3,007 | 1,166.4 MB | 0.9 s | 1,276 |
+| classic-1.7.1 | plain | 2,993 | 1,149.1 MB | 1.8 s | 631 |
+| classic-1.7.1 | uopack-v1 | 2,993 | 1,149.1 MB | 2.1 s | 544 |
 
 ## Release criterion 5
 
@@ -132,22 +116,15 @@ rejected designs measured for the record and are not judged.
 
 Plugin delta vs plain delta, per upgrade:
 
-- classic-1.0 → classic-1.1: plugin ≤ plain (uopack-v1 1.50 MB vs plain 1.50 MB, 1.0000); rule holds.
-- classic-1.1 → classic-1.2: plugin ≤ plain (uopack-v1 235.6 MB vs plain 235.6 MB, 1.0000); rule holds.
-- classic-1.2 → classic-1.3: plugin ≤ plain (uopack-v1 67.1 MB vs plain 67.1 MB, 1.0000); rule holds.
-- classic-1.3 → classic-1.4: plugin ≤ plain (uopack-v1 107.1 kB vs plain 107.1 kB, 1.0000); rule holds.
-- classic-1.4 → classic-1.5: plugin ≤ plain (uopack-v1 9.97 MB vs plain 9.97 MB, 1.0000); rule holds.
-- classic-1.5 → classic-1.6: plugin > plain (uopack-v1 805.2 MB vs plain 805.0 MB, 1.0003; +203,172 bytes, from local 6.92 MB vs 6.88 MB); rule **fails**.
+- classic-1.6 → classic-1.7: plugin > plain (uopack-v1 2.65 MB vs plain 2.65 MB, 1.0003; +728 bytes, from local 297.4 kB vs 297.4 kB); rule **fails**.
+- classic-1.7 → classic-1.7.1: plugin ≤ plain (uopack-v1 103.2 kB vs plain 103.2 kB, 1.0000); rule holds.
+- uo-client-old → uo-client: plugin > plain (uop-v1 741.0 MB vs plain 710.1 MB, 1.0435; +30,912,991 bytes, from local 839.7 MB vs 856.1 MB); rule **fails**.
 - synthetic-uop-1 → synthetic-uop-2: plugin ≤ plain (uop-v1 85.7 kB vs plain 1.02 MB, 0.0841), synthetic data; rule holds.
-- uop-edit-1 → uop-edit-2: plugin ≤ plain (uop-v1 54.1 MB vs plain 57.6 MB, 0.9394), real files with synthetic edits; rule holds.
+- uop-edit-1 → uop-edit-2: plugin ≤ plain (uop-v1 64.6 MB vs plain 70.6 MB, 0.9149), real files with synthetic edits; rule holds.
 
 The rule **fails** on at least one upgrade above.
 
 D9 violations found (for the converter issue):
 
 - None in the compared units.
-
-**UOP half: no real client upgrade.** The UOP rows are synthetic files or real files with synthetic edits; they show
-the container mechanism on real entry data, not the savings of a real client upgrade. A real UOP pair needs two
-client versions (`PATCHSYNC_UO_CLIENT_OLD` and `PATCHSYNC_UO_CLIENT`).
 
