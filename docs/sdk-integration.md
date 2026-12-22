@@ -18,8 +18,8 @@ dotnet add package PatchSync.Formats.UoPack    # ModernUO client packs
 - **`PatchSync.SDK`**: the client (`PatchSyncClient`), the storage providers (`HttpStorageProvider`,
   `LocalStorageProvider`) and the plugin registry (`FormatRegistry`). It brings in `PatchSync.Common` (release
   manifest, hashing, signing primitives such as `TrustedKey`). This is all a launcher needs to patch correctly.
-- **`PatchSync.Formats.Uop`**: the `uop-v1` format plugin (`UopFormat`) for vanilla UO `.uop` containers. Each entry
-  of a container is one unit, so an entry that did not change is copied from the player's own file even when the
+- **`PatchSync.Formats.Uop`**: the `uop-v1` format plugin (`UopFormat`) for vanilla UO `.uop` containers. Each
+  entry's stored data is one unit, so an entry whose data did not change is copied from the player's own file even when the
   entries around it moved.
 - **`PatchSync.Formats.UoPack`**: the `uopack-v1` format plugin (`UoPackFormat`) for ModernUO client packs. Each
   compressed frame (atlas pages, map regions) and each compressed record payload (gumps, fonts, cliloc, ...) is one

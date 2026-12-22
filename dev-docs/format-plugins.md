@@ -55,10 +55,16 @@ stored-bytes match proves that copying it verbatim reproduces the published file
 | | `uop-v1` | `uopack-v1` |
 |---|---|---|
 | Detect | path ends in `.uop` and the head starts with `MYP\0` | a known pack magic, version 1, reserved = 0, and Kind 3, or Kind 0 with a record-store magic |
-| Units | every non-empty entry (header + stored bytes); compressed entries atomic, uncompressed splittable | each Kind 3 zstd frame, and each compressed record-store payload; raw payloads are left as FastCDC gaps |
+| Units | each entry's stored bytes, splittable; the per-entry header is a gap, or its own unit in a file with more than two headers per `MinSize` bytes | each Kind 3 zstd frame, and each compressed record-store payload; raw payloads are left as FastCDC gaps |
 | Opaque when | entries overlap the header, a block table or each other; block-chain bounds exceeded | payloads overlap other than identically; an unknown record codec |
 
 A pack file of any other kind or version is built without a format and patched as a plain file.
+
+`uop-v1` keeps the per-entry header out of the data unit because it holds metadata (a FILETIME in the 12-byte
+headers) that the client's packer rewrites on every build even when the data is identical; on the
+7.0.114.0 → 7.0.118.46 client update every entry of `gumpartLegacyMUL.uop` and `tileart.uop` changed only there. Where
+headers are sparse, each is a gap, so every entry's data is its own piece; where they are dense (`artLegacyMUL.uop`,
+`tileart.uop`), each header is a unit grouped with its small neighbours, so the chunk count stays bounded.
 
 ## Degrading, never failing
 

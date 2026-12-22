@@ -121,8 +121,9 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 
 #### Format plugins
 
-- `PatchSync.Formats.Uop` (`uop-v1`, `UopFormat`): each entry of a vanilla UO `.uop` container is a unit, so
-  unchanged entries are copied from the player's own file even when the entries around them moved.
+- `PatchSync.Formats.Uop` (`uop-v1`, `UopFormat`): the stored data of each entry of a vanilla UO `.uop`
+  container is a unit (per-entry headers, which a repack rewrites, are kept apart), so unchanged entries are copied
+  from the player's own file even when the entries around them moved.
 - `PatchSync.Formats.UoPack` (`uopack-v1`, `UoPackFormat`): ModernUO client packs; each Kind 3 zstd frame and each
   compressed record-store record is a unit.
 - Installed files are always byte-identical to the published ones. A launcher without a plugin still installs

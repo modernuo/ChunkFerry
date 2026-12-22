@@ -241,7 +241,7 @@ public sealed class BenchmarkMethodologyTests : IDisposable
         Assert.Contains("classic-1.0 → classic-1.1: plugin ≤ plain", criterion);
         Assert.Contains("classic-1.1 → classic-1.2: plugin > plain", criterion);
         // The second pair's violations are listed.
-        Assert.Contains("classic-1.1 → classic-1.2: 3 units decoded-same/stored-different (D9.3), 1 file with a frame cascade (D9.2)", criterion);
+        Assert.Contains("classic-1.1 → classic-1.2: 3 units decoded-same/stored-different (rule 3), 1 file with a frame cascade (rule 2)", criterion);
         Assert.DoesNotContain("classic-1.0 → classic-1.1: 0 units", criterion);
     }
 

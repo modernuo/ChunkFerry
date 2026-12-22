@@ -67,16 +67,16 @@ public static class SyntheticUop
         return ms.ToArray();
     }
 
-    /// <summary>The bytes of the entry's unit (per-entry header + stored bytes) as <see cref="Build"/> laid them out.</summary>
-    public static byte[] UnitBytes(byte[] file, int index, int blockCapacity = 100)
+    /// <summary>The entry's stored bytes (its unit, without the per-entry header) as <see cref="Build"/> laid them out.</summary>
+    public static byte[] DataBytes(byte[] file, int index, int blockCapacity = 100)
     {
         var block = (long)FirstBlock;
         for (var b = 0; b < index / blockCapacity; b++)
             block = BinaryPrimitives.ReadInt64LittleEndian(file.AsSpan((int)block + 4));
         var slot = file.AsSpan((int)block + 12 + SlotSize * (index % blockCapacity), SlotSize);
         var offset = (int)BinaryPrimitives.ReadInt64LittleEndian(slot);
-        var length = BinaryPrimitives.ReadInt32LittleEndian(slot[8..]) + BinaryPrimitives.ReadInt32LittleEndian(slot[12..]);
-        return file.AsSpan(offset, length).ToArray();
+        var header = BinaryPrimitives.ReadInt32LittleEndian(slot[8..]);
+        return file.AsSpan(offset + header, BinaryPrimitives.ReadInt32LittleEndian(slot[12..])).ToArray();
     }
 
     /// <summary><paramref name="count"/> random entries of <paramref name="length"/> bytes with seeded contents.</summary>

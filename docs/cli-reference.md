@@ -245,7 +245,7 @@ configured (`signing.keyPath`, `--key` or `PATCHSYNC_SIGNING_KEY`); without one 
 
 Format detection is always on: a file that a format plugin recognises from its path and first 64 bytes is chunked on
 its container's unit boundaries and records the format id in the manifest. The CLI registers `uop-v1` (vanilla UO
-`.uop` containers: one unit per entry) and `uopack-v1` (ModernUO client packs: Kind 3 zstd frames and compressed
+`.uop` containers: one unit per entry's stored data) and `uopack-v1` (ModernUO client packs: Kind 3 zstd frames and compressed
 record-store records). A recognised file whose structure the plugin cannot use (for example a pack file of an unknown kind) is
 chunked exactly like any other file. A recognised file the plugin cannot read (a truncated or corrupt container) is
 built as a plain file with warning `build.formatFallback`; the build still succeeds.

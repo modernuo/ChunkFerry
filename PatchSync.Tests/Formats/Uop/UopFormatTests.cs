@@ -65,7 +65,7 @@ public sealed class UopFormatTests
     }
 
     [Fact]
-    public void Units_AreEntryRanges_TablesAreGaps()
+    public void Units_AreEntryData_HeadersAndTablesAreGaps()
     {
         var entries = SyntheticUop.RandomEntries(6, 600, seed: 3, headerLength: 12);
         var file = SyntheticUop.Build(entries, blockCapacity: 4);
@@ -75,19 +75,52 @@ public sealed class UopFormatTests
         AssertTiles(file, chunks);
         for (var i = 0; i < entries.Count; i++)
         {
-            var unit = SyntheticUop.UnitBytes(file, i, blockCapacity: 4);
-            Assert.Equal(12 + 600, unit.Length);
-            // Each 612-byte unit (MinSize 256 <= length <= MaxSize 1024) is exactly one chunk.
+            var unit = SyntheticUop.DataBytes(file, i, blockCapacity: 4);
+            Assert.Equal(600, unit.Length);
+            // Each 600-byte data unit (MinSize 256 <= length <= MaxSize 1024) is exactly one chunk.
             Assert.Single(chunks, c => c.Hash.AsSpan().SequenceEqual(SHA256.HashData(unit)));
         }
-        // The bytes before the first unit (header, padding, first table) are chunked as a gap, ending at the unit.
-        var firstUnitOffset = FirstBlock(file) + 12 + 34 * 4;
-        Assert.Contains(chunks, c => c.End == firstUnitOffset);
-        Assert.Contains(chunks, c => c.Offset == firstUnitOffset && c.Length == 612);
+        // The header, padding, first table and first entry header are one gap, ending at the first data unit.
+        var firstData = FirstBlock(file) + 12 + 34 * 4 + 12;
+        Assert.Contains(chunks, c => c.End == firstData);
+        Assert.Contains(chunks, c => c.Offset == firstData && c.Length == 600);
+        // The second entry header is a 12-byte chunk between two data units.
+        Assert.Contains(chunks, c => c.Offset == firstData + 600 && c.Length == 12);
     }
 
     [Fact]
-    public void UncompressedLargeEntry_IsCdcSplit()
+    public void HeaderOnlyChange_ReusesEveryDataUnit()
+    {
+        // A repack rewrites every per-entry header (a timestamp) and leaves the stored data byte-identical.
+        var entries = SyntheticUop.RandomEntries(40, 200, seed: 5, headerLength: 12);
+        var v1 = SyntheticUop.Build(entries, seed: 1);
+        var v2 = SyntheticUop.Build(entries, seed: 2);
+        Assert.Equal(v1.Length, v2.Length);
+
+        static long NewBytes(List<ChunkBoundary> before, List<ChunkBoundary> after)
+        {
+            var known = before.Select(c => Convert.ToHexString(c.Hash)).ToHashSet();
+            return after.Where(c => !known.Contains(Convert.ToHexString(c.Hash))).Sum(c => (long)c.Length);
+        }
+
+        var before = Chunks(v1);
+        var after = Chunks(v2);
+        var plugin = NewBytes(before, after);
+        var plain = NewBytes(Plain(v1), Plain(v2));
+
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var data = SHA256.HashData(SyntheticUop.DataBytes(v2, i));
+            Assert.Contains(before, c => c.Hash.AsSpan().SequenceEqual(data));
+            Assert.Contains(after, c => c.Hash.AsSpan().SequenceEqual(data));
+        }
+        // New bytes: 39 headers between data units, plus the chunks of the leading gap that hold header 0.
+        Assert.InRange(plugin, 40 * 12, 39 * 12 + 2 * Small.MaxSize);
+        Assert.True(plugin < plain / 4, $"plugin {plugin} vs plain {plain}");
+    }
+
+    [Fact]
+    public void LargeEntries_AreCdcSplit_CompressedOrNot()
     {
         var big = TestTrees.Random(20_000, 5);
         var compressed = TestTrees.Random(20_000, 6);
@@ -102,11 +135,12 @@ public sealed class UopFormatTests
         var chunks = Chunks(file, largeOptions);
 
         AssertTiles(file, chunks);
-        var inBig = chunks.Where(c => c.Offset >= bigOffset && c.End <= bigOffset + big.Length).ToList();
-        Assert.True(inBig.Count > 1, "the uncompressed entry is split");
-        Assert.Equal(big.Length, inBig.Sum(c => (long)c.Length));
-        // The compressed entry (> MaxSize, not splittable) stays one chunk.
-        Assert.Single(chunks, c => c.Offset == bigOffset + big.Length && c.Length == compressed.Length);
+        foreach (var (start, length) in new[] { (bigOffset, big.Length), (bigOffset + big.Length, compressed.Length) })
+        {
+            var inside = chunks.Where(c => c.Offset >= start && c.End <= start + length).ToList();
+            Assert.True(inside.Count > 1, $"the entry at {start} is split");
+            Assert.Equal(length, inside.Sum(c => (long)c.Length));
+        }
     }
 
     [Fact]
@@ -123,6 +157,21 @@ public sealed class UopFormatTests
     }
 
     [Fact]
+    public void DenseHeaders_AreUnitsGroupedWithData()
+    {
+        // More than two headers per MinSize bytes: headers join the small-unit groups instead of each being a gap.
+        var file = SyntheticUop.Build(SyntheticUop.RandomEntries(5000, 40, seed: 12, headerLength: 12));
+        Assert.True(UopLayoutReader.TryRead(new MemoryStream(file, writable: false), out var layout, out _));
+
+        var units = UopFormat.Units(layout!, Small)!;
+        var chunks = Chunks(file);
+
+        Assert.Equal(10_000, units.Count);
+        AssertTiles(file, chunks);
+        Assert.True(chunks.Count < 5000 / 4, $"{chunks.Count} chunks: headers and small entries are not grouped");
+    }
+
+    [Fact]
     public void DuplicateIdenticalEntryRanges_CountOnce()
     {
         var file = SyntheticUop.Build(SyntheticUop.RandomEntries(3, 600, seed: 4));
@@ -133,7 +182,7 @@ public sealed class UopFormatTests
         var chunks = Chunks(file);
 
         AssertTiles(file, chunks);
-        Assert.Single(chunks, c => c.Hash.AsSpan().SequenceEqual(SHA256.HashData(SyntheticUop.UnitBytes(file, 1))));
+        Assert.Single(chunks, c => c.Hash.AsSpan().SequenceEqual(SHA256.HashData(SyntheticUop.DataBytes(file, 1))));
     }
 
     public static TheoryData<string> CorruptCases =>

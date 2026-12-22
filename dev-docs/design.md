@@ -100,7 +100,7 @@ whole manifest.
 
 ### Format plugins
 
-A plugin recognises one container format and cuts its files on unit boundaries (UOP entries, pack zstd frames and
+A plugin recognises one container format and cuts its files on unit boundaries (UOP entry data, pack zstd frames and
 compressed records), so an unchanged unit is copied from the local file and a changed one is downloaded as the
 server's stored bytes. Fetch, staging and commit stay the plain engine's; the installed file is byte-identical to
 the published one and verified by its SHA-256. Format ids (`uop-v1`, `uopack-v1`) and their tiling are frozen

@@ -65,7 +65,7 @@ public static class BenchmarkReport
         md.AppendLine("## Pack upgrades");
         md.AppendLine();
         WriteRows(md, packRows, "No pack rows (PATCHSYNC_UO_PACKS not set).");
-        md.AppendLine("### D9 diagnostics (uopack-v1)");
+        md.AppendLine("### Converter diagnostics (uopack-v1)");
         md.AppendLine();
         WriteDiagnostics(md, packRows);
 
@@ -153,12 +153,12 @@ public static class BenchmarkReport
             return;
         }
         md.AppendLine("Units are Kind 3 frames and distinct compressed record payloads of the new version's structured files, compared with the");
-        md.AppendLine("file at the same path in the old version. *Reused* = stored SHA-256 present in the old file. D9.3 = decoded bytes");
-        md.AppendLine("present in the old file but stored bytes not (a non-deterministic or re-tuned encoder). D9.2 = Kind 3 files where");
+        md.AppendLine("file at the same path in the old version. *Reused* = stored SHA-256 present in the old file. *Rule 3* = decoded bytes");
+        md.AppendLine("present in the old file but stored bytes not (a non-deterministic or re-tuned encoder). *Rule 2* = Kind 3 files where");
         md.AppendLine("every frame after the first changed one also changed (≥ 2 such frames). *Opaque* = pack files whose old or new");
         md.AppendLine("version has no units (an unknown kind or codec, or a Kind 0 file that is not a record store), so nothing is compared there.");
         md.AppendLine();
-        md.AppendLine("| Upgrade | Units | Reused | D9.3 decoded-same / stored-different | D9.2 frame cascades | Opaque files | Opaque reasons |");
+        md.AppendLine("| Upgrade | Units | Reused | Decoded-same / stored-different (rule 3) | Frame cascades (rule 2) | Opaque files | Opaque reasons |");
         md.AppendLine("|---|---:|---:|---:|---:|---:|---|");
         foreach (var r in withUnits)
         {
@@ -205,15 +205,15 @@ public static class BenchmarkReport
 
         var diagnosed = packRows.Where(r => r.Units is not null).ToArray();
         var violations = diagnosed.Where(r => r.Units!.DecodedSameStoredDifferent > 0 || r.Units.FilesWithFrameCascade > 0).ToArray();
-        md.AppendLine("D9 violations found (for the converter issue):");
+        md.AppendLine("Converter rule violations (design.md, Converter requirements):");
         md.AppendLine();
         if (violations.Length == 0)
             md.AppendLine(diagnosed.Length == 0 ? "- None measured (no pack diagnostics)." : "- None in the compared units.");
         foreach (var r in violations)
         {
             var u = r.Units!;
-            md.AppendLine($"- {Pair(r)}: {u.DecodedSameStoredDifferent:N0} units decoded-same/stored-different (D9.3), " +
-                          $"{u.FilesWithFrameCascade:N0} {(u.FilesWithFrameCascade == 1 ? "file" : "files")} with a frame cascade (D9.2).");
+            md.AppendLine($"- {Pair(r)}: {u.DecodedSameStoredDifferent:N0} units decoded-same/stored-different (rule 3), " +
+                          $"{u.FilesWithFrameCascade:N0} {(u.FilesWithFrameCascade == 1 ? "file" : "files")} with a frame cascade (rule 2).");
         }
         md.AppendLine();
 
