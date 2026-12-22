@@ -3,6 +3,7 @@ using PatchSync.Common.Release;
 using PatchSync.SDK.Engine;
 using PatchSync.SDK.Index;
 using PatchSync.SDK.Install;
+using PatchSync.SDK.Internal;
 using PatchSync.SDK.Planning;
 
 namespace PatchSync.SDK.Commit;
@@ -229,6 +230,11 @@ internal static class JournalReplayer
             hook?.At(FaultPoints.Move);
         }
 
+        // The moves and deletes must be durable before the state records the new version and the journal goes.
+        if (!OperatingSystem.IsWindows())
+            DirectorySync.FlushAll(journal.Deletes.Concat(journal.Moves.Select(m => m.To))
+                .Select(p => Path.GetDirectoryName(ManifestPath.Resolve(installRoot, p))!));
+
         // A move that was not committed must not leave its target's base hash behind: the bytes it describes are not
         // on disk. Without a base the file is staged if missing and kept (no-base-hash) if present.
         var state = inconsistent.Count == 0 ? journal.State : journal.State with
@@ -237,6 +243,7 @@ internal static class JournalReplayer
             OriginalHashes = WithoutKeys(journal.State.OriginalHashes, inconsistent),
         };
         await state.SaveAsync(installRoot, CancellationToken.None).ConfigureAwait(false);
+        DirectorySync.Flush(InstallLayout.StateDir(installRoot));
         hook?.At(FaultPoints.StateSaved);
 
         Finish(installRoot, cache, hook, warnings, time);

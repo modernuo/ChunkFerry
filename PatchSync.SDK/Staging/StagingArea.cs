@@ -11,6 +11,7 @@ using PatchSync.Common.Hashing;
 using PatchSync.Common.Release;
 using PatchSync.SDK.Index;
 using PatchSync.SDK.Install;
+using PatchSync.SDK.Internal;
 using PatchSync.SDK.Planning;
 using PatchSync.SDK.Release;
 using FaultPoints = PatchSync.SDK.Engine.FaultPoints;
@@ -712,6 +713,7 @@ internal sealed class StagingArea : IAsyncDisposable
             stream.Flush(true);
         }
         File.Move(tmp, path, overwrite: true);
+        DirectorySync.Flush(dir);
     }
 
     private readonly record struct SlotRecord(int FileIndex, int SlotIndex);

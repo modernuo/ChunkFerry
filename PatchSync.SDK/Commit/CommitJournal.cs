@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using PatchSync.Common.Manifest;
 using PatchSync.Common.Release;
 using PatchSync.SDK.Install;
+using PatchSync.SDK.Internal;
 
 namespace PatchSync.SDK.Commit;
 
@@ -41,7 +42,8 @@ internal static partial class CommitJournalStore
 
     /// <summary>
     /// Writes the journal atomically: tmp file, <c>Flush(true)</c>, then <see cref="File.Move(string, string, bool)"/>
-    /// over <c>journal.json</c>. Once this returns, the commit is decided and replay will finish it.
+    /// over <c>journal.json</c> and a directory fsync on POSIX. Once this returns, the commit is decided and replay will
+    /// finish it.
     /// </summary>
     /// <remarks>
     /// Precondition (the caller guarantees it): every staged file named by a move has passed its whole-file SHA-256
@@ -67,6 +69,7 @@ internal static partial class CommitJournalStore
         }
         ct.ThrowIfCancellationRequested();
         File.Move(tmp, path, overwrite: true);
+        DirectorySync.Flush(InstallLayout.StateDir(installRoot));
     }
 
     /// <summary>

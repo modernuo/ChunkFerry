@@ -18,6 +18,8 @@ types are not covered, and the `patchsync` CLI's assemblies are an application, 
 - A download that stalls mid-body no longer hangs the patch: `HttpStorageProvider.IdleTimeout` (default 30 s) bounds
   the wait for headers and for each body read, and a stall is retried as a timeout.
 - Redirects follow an explicit policy: at most five hops, same scheme or `http` to `https`; `https` to `http` is refused.
+- On Linux and macOS the commit journal, the committed renames, the install state and the staging marker are made
+  durable with a directory fsync.
 
 ## [1.0.0] - 2026-12-07
 
