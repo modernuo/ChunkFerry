@@ -12,6 +12,8 @@ namespace PatchSync.Tests.Storage;
 
 public sealed class HttpIdleTimeoutTests : IDisposable
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private static readonly TimeSpan ShortIdle = TimeSpan.FromMilliseconds(300);
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ps-idle-" + Guid.NewGuid().ToString("N"));
     private readonly byte[] _data;
@@ -49,8 +51,8 @@ public sealed class HttpIdleTimeoutTests : IDisposable
         var cdn = new FakeCdn(_root, CdnRangeMode.SingleRange) { Faults = (_, _) => new CdnFault.StallAfter(100) };
         using var provider = InProcess(cdn, ShortIdle);
 
-        await using var body = await provider.GetRangeAsync("f.bin", 0, 1_000);
-        var ex = await Record.ExceptionAsync(() => ReadAllAsync(body));
+        await using var body = await provider.GetRangeAsync("f.bin", 0, 1_000, Ct);
+        var ex = await Record.ExceptionAsync(() => ReadAllAsync(body, Ct));
 
         AssertIdleTimeout(ex!);
     }
@@ -65,8 +67,8 @@ public sealed class HttpIdleTimeoutTests : IDisposable
         var sw = Stopwatch.StartNew();
         var ex = await Record.ExceptionAsync(async () =>
         {
-            await using var body = await provider.GetAsync("f.bin");
-            await ReadAllAsync(body);
+            await using var body = await provider.GetAsync("f.bin", Ct);
+            await ReadAllAsync(body, Ct);
         });
 
         AssertIdleTimeout(ex!);
@@ -80,7 +82,7 @@ public sealed class HttpIdleTimeoutTests : IDisposable
         using var provider = InProcess(cdn, ShortIdle, multi: true);
 
         var ex = await Record.ExceptionAsync(() =>
-            RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", [new ByteRange(0, 100), new ByteRange(2_000, 500)])));
+            RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", [new ByteRange(0, 100), new ByteRange(2_000, 500)], Ct)));
 
         AssertIdleTimeout(ex!);
     }
@@ -91,7 +93,7 @@ public sealed class HttpIdleTimeoutTests : IDisposable
         using var provider = new HttpStorageProvider(
             new HttpClient(new HangingHandler()) { BaseAddress = new Uri("http://cdn.test/") }) { IdleTimeout = ShortIdle };
 
-        var ex = await Record.ExceptionAsync(() => provider.GetRangeAsync("f.bin", 0, 10));
+        var ex = await Record.ExceptionAsync(() => provider.GetRangeAsync("f.bin", 0, 10, Ct));
 
         AssertIdleTimeout(ex!);
     }
@@ -104,8 +106,8 @@ public sealed class HttpIdleTimeoutTests : IDisposable
         await using var host = new LoopbackCdnHost(cdn);
         using var provider = new HttpStorageProvider(host.BaseUrl) { IdleTimeout = ShortIdle };
 
-        await using var body = await provider.GetAsync("f.bin");
-        Assert.Equal(_data, await ReadAllAsync(body));
+        await using var body = await provider.GetAsync("f.bin", Ct);
+        Assert.Equal(_data, await ReadAllAsync(body, Ct));
     }
 
     [Fact]

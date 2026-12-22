@@ -27,7 +27,6 @@ public sealed class GlobPatternTests
     [InlineData("art?.uop", "art1.uop", true)]
     [InlineData("art?.uop", "art12.uop", false)]
     [InlineData("art?.uop", "art/.uop", false)]
-    // Rows carried over from the old ReleaseBuilder.Glob_Semantics test.
     [InlineData("*.log", "a.log", true)]
     [InlineData("*.log", "x/y/A.LOG", true)]
     [InlineData("*.log", "x/a.logx", false)]

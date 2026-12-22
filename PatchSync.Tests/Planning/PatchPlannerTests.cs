@@ -123,7 +123,7 @@ public sealed class PatchPlannerTests : IDisposable
     [Fact]
     public async Task Plan_RenamedFile_AllLocal_ZeroFetch()
     {
-        // Rename reuse goes through the tombstone (plan decisions d and e): the old path is listed, so it is indexed.
+        // Rename reuse goes through the tombstone: the old path is listed, so it is indexed.
         var content = TestTrees.Random(30_000, 4);
         _fx.Tree.Add("b/a2.bin", content);
         _fx.Tree.Add("a.bin", content);
@@ -145,7 +145,7 @@ public sealed class PatchPlannerTests : IDisposable
     public async Task Plan_RenamedFile_NoTombstone_OldPathNotRead()
     {
         // Exact mode without a tombstone: a.bin is no longer in the managed set, so it is never read, even though the
-        // previous install managed it (plan decision d). Everything is fetched.
+        // previous install managed it. Everything is fetched.
         var content = TestTrees.Random(30_000, 4);
         _fx.Tree.Add("b/a2.bin", content);
         var release = await Release("2.0.0");

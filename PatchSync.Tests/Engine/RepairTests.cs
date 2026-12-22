@@ -15,8 +15,8 @@ using PatchSync.Tests.Infrastructure;
 namespace PatchSync.Tests.Engine;
 
 /// <summary>
-/// Criterion 4 (plan decision g): repair restores every managed file to the manifest state and leaves unmanaged files
-/// (overrides, player config) byte-identical. Unmanaged sentinels are held open exclusively while repair runs (decision i).
+/// Repair restores every managed file to the manifest state and leaves unmanaged files
+/// (overrides, player config) byte-identical. Unmanaged sentinels are held open exclusively while repair runs.
 /// </summary>
 public sealed class RepairTests : IDisposable
 {
@@ -28,7 +28,7 @@ public sealed class RepairTests : IDisposable
 
     private readonly ReleaseFixture _fx = new();
 
-    // An hour ahead: cache entries written at install are not racy, so a patch trusts them (decision g's contrast).
+    // An hour ahead: cache entries written at install are not racy, so a patch trusts them.
     private readonly ManualTimeProvider _time = new(DateTimeOffset.UtcNow.AddHours(1));
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -245,7 +245,7 @@ public sealed class RepairTests : IDisposable
         var edited = TestTrees.Random(2_500, 21);
         File.WriteAllBytes(Full(user), edited);
 
-        // Kept even with RestoreModified: CreateOnly content is the player's once created (F24).
+        // Kept even with RestoreModified: CreateOnly content is the player's once created.
         var kept = await client.RepairAsync(Install, release, new RepairOptions { RestoreModified = true }, ct: Ct);
 
         Assert.Equal([user], kept.Kept);

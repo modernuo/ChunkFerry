@@ -6,9 +6,11 @@ using PatchSync.Tests.Infrastructure;
 
 namespace PatchSync.Tests.Engine;
 
-/// <summary>Release criterion 2 (chunk/file half): tampered CDN content is never committed.</summary>
+/// <summary>Tampered CDN chunks and files are never committed.</summary>
 public sealed class TamperTests
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     [Fact]
     public async Task CorruptBundleByte_PatchFails_NoFileTouched_NoJournal()
     {
@@ -45,7 +47,7 @@ public sealed class TamperTests
         var client = new PatchSyncClient(s.Fx.Storage, // not disposed: the fixture owns the storage
             new PatchClientOptions { RequireSignature = false, Retry = EngineScenario.NoDelayRetry });
 
-        await Assert.ThrowsAsync<InvalidReleaseException>(() => client.GetReleaseAsync(EngineScenario.V2));
+        await Assert.ThrowsAsync<InvalidReleaseException>(() => client.GetReleaseAsync(EngineScenario.V2, ct: Ct));
 
         Assert.Equal(0, s.BundleRequests(EngineScenario.V2));
         // Not transient: loaded once, not retried.

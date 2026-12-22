@@ -7,7 +7,7 @@ using PatchSync.Tests.Infrastructure;
 
 namespace PatchSync.Tests.Fetch;
 
-/// <summary>Release criterion 6 (fresh install): build, plan every chunk, fetch, reassemble byte for byte.</summary>
+/// <summary>Fresh install: build, plan every chunk, fetch, reassemble byte for byte.</summary>
 public sealed class FreshInstallEndToEndTests
 {
     private sealed class DictionarySink : IChunkSink

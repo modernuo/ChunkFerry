@@ -13,7 +13,7 @@ using PatchSync.Tests.Infrastructure;
 
 namespace PatchSync.Tests.Engine;
 
-/// <summary>P6 T2: a format-aware client reuses unchanged units of its local format files and fetches only changed ones.</summary>
+/// <summary>A format-aware client reuses unchanged units of its local format files and fetches only changed ones.</summary>
 public sealed class FormatDeltaEndToEndTests : IDisposable
 {
     private const string V1 = "1.0.0";
@@ -130,7 +130,7 @@ public sealed class FormatDeltaEndToEndTests : IDisposable
     [Fact]
     public async Task EndToEnd_UnitFromTombstonedFile_ReusedFromLocal()
     {
-        // F8: a tombstone has Format = null in the manifest; its format is detected from its head, so its units are reused.
+        // A tombstone has Format = null in the manifest; its format is detected from its head, so its units are reused.
         var r1 = await ReleaseAsync(V1, new() { ["x.tu"] = TestUnitsFormat.Create([A, B]) });
         await Engine().PatchAsync(Install, r1, null, None);
         var v2 = new Dictionary<string, byte[]> { ["y.tu"] = TestUnitsFormat.Create([B, E]) };

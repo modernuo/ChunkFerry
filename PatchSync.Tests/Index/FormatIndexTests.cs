@@ -11,9 +11,11 @@ using PatchSync.Tests.Infrastructure;
 
 namespace PatchSync.Tests.Index;
 
-/// <summary>P6 T2: the local index tiles format files the way the release's plugin does, and the cache keys on the format.</summary>
+/// <summary>The local index tiles format files the way the release's plugin does, and the cache keys on the format.</summary>
 public sealed class FormatIndexTests : IDisposable
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private static readonly ChunkingParameters Params = ChunkingParameters.From("fastcdc-v1", ReleaseFixture.SmallChunks);
     private static readonly FormatRegistry Formats = FormatRegistry.Empty.Add(new TestUnitsFormat());
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ps-fidx-" + Guid.NewGuid().ToString("N"));
@@ -81,7 +83,7 @@ public sealed class FormatIndexTests : IDisposable
         var expected = PluginTiling(data);
         AssertTilingsDiffer(expected, PlainTiling(data));
 
-        var index = await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], NewCache());
+        var index = await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], NewCache(), ct: Ct);
 
         AssertIndexed(index, "pack.tu", expected);
         Assert.Equal(new Hash256(System.Security.Cryptography.SHA256.HashData(data)), index.Files.Single().FileHash);
@@ -97,7 +99,7 @@ public sealed class FormatIndexTests : IDisposable
 
         var index = await Build(
             [new IndexSource("gone.tu", null, DetectFormat: true), new IndexSource("plain.bin", null, DetectFormat: true)],
-            NewCache());
+            NewCache(), ct: Ct);
 
         AssertIndexed(index, "gone.tu", PluginTiling(data));
         AssertIndexed(index, "plain.bin", PlainTiling(TestTrees.Random(9000, 3)));
@@ -110,7 +112,7 @@ public sealed class FormatIndexTests : IDisposable
         var data = UnitsFile(3);
         Write("listed.tu", data);
 
-        var index = await Build([new IndexSource("listed.tu", null, false)], NewCache());
+        var index = await Build([new IndexSource("listed.tu", null, false)], NewCache(), ct: Ct);
 
         AssertIndexed(index, "listed.tu", PlainTiling(data));
     }
@@ -121,7 +123,7 @@ public sealed class FormatIndexTests : IDisposable
         var data = UnitsFile(4);
         Write("pack.tu", data);
 
-        var index = await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], NewCache(), FormatRegistry.Empty);
+        var index = await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], NewCache(), FormatRegistry.Empty, ct: Ct);
 
         AssertIndexed(index, "pack.tu", PlainTiling(data));
     }
@@ -134,21 +136,21 @@ public sealed class FormatIndexTests : IDisposable
         var cache = NewCache();
 
         // Cached as plain, requested as test-units: re-tiled with the plugin.
-        await Build([new IndexSource("pack.tu", null, false)], cache);
+        await Build([new IndexSource("pack.tu", null, false)], cache, ct: Ct);
         var second = new SyncProgress();
-        var index = await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], cache, progress: second);
+        var index = await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], cache, progress: second, ct: Ct);
         Assert.Equal(0, second.Last.CacheHits);
         Assert.Equal(data.Length, second.Last.BytesHashed);
         AssertIndexed(index, "pack.tu", PluginTiling(data));
 
         // Now cached as test-units: a hit for test-units, a miss for plain.
         var third = new SyncProgress();
-        await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], cache, progress: third);
+        await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], cache, progress: third, ct: Ct);
         Assert.Equal(1, third.Last.CacheHits);
         Assert.Equal(0, third.Last.BytesHashed);
 
         var fourth = new SyncProgress();
-        index = await Build([new IndexSource("pack.tu", null, false)], cache, progress: fourth);
+        index = await Build([new IndexSource("pack.tu", null, false)], cache, progress: fourth, ct: Ct);
         Assert.Equal(0, fourth.Last.CacheHits);
         AssertIndexed(index, "pack.tu", PlainTiling(data));
     }
@@ -159,7 +161,7 @@ public sealed class FormatIndexTests : IDisposable
         var data = UnitsFile(6);
         Write("pack.tu", data);
         var cache = NewCache();
-        await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], cache);
+        await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], cache, ct: Ct);
         var path = Path.Combine(_root, "cc.bin");
         cache.Save(path, DateTime.UtcNow);
 
@@ -235,7 +237,7 @@ public sealed class FormatIndexTests : IDisposable
         var broken = FormatRegistry.Empty.Add(new BrokenFormat(mode));
         var cache = NewCache();
 
-        var index = await Build([new IndexSource("pack.tu", BrokenFormat.Id, false)], cache, broken);
+        var index = await Build([new IndexSource("pack.tu", BrokenFormat.Id, false)], cache, broken, ct: Ct);
 
         AssertIndexed(index, "pack.tu", PlainTiling(data));
         var warning = Assert.Single(index.Warnings);
@@ -254,7 +256,7 @@ public sealed class FormatIndexTests : IDisposable
         Write("gone.tu", data);
         var broken = FormatRegistry.Empty.Add(new BrokenFormat(mode));
 
-        var index = await Build([new IndexSource("gone.tu", null, DetectFormat: true)], NewCache(), broken);
+        var index = await Build([new IndexSource("gone.tu", null, DetectFormat: true)], NewCache(), broken, ct: Ct);
 
         AssertIndexed(index, "gone.tu", PlainTiling(data));
         Assert.Equal(PatchWarningCodes.FormatPluginFailed, Assert.Single(index.Warnings).Code);
@@ -300,7 +302,7 @@ public sealed class FormatIndexTests : IDisposable
         var truncated = data[..(data.Length - 2048 - 1500)]; // mid last unit
         Write("pack.tu", truncated);
 
-        var index = await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], NewCache());
+        var index = await Build([new IndexSource("pack.tu", TestUnitsFormat.Id, false)], NewCache(), ct: Ct);
 
         AssertIndexed(index, "pack.tu", PlainTiling(truncated));
         Assert.Empty(index.Warnings);

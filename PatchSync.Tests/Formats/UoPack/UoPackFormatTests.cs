@@ -178,7 +178,7 @@ public sealed class UoPackFormatTests
         var sharedStored = SyntheticPack.Stored(records[1]);
 
         // The raw payloads are gaps; the shared compressed payload is one unit for its three ids.
-        Assert.Equal(1, Analyze(file).Units.Count);
+        Assert.Single(Analyze(file).Units);
         Assert.Single(Chunks(file), c => Convert.ToHexString(c.Hash) == Hash(sharedStored));
 
         // A raw record row with the same payload range as the compressed one (a converter sharing identical content):

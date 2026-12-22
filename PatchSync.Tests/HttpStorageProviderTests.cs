@@ -8,6 +8,8 @@ namespace PatchSync.Tests;
 
 public class HttpStorageProviderTests
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         public List<HttpRequestMessage> Requests { get; } = new();
@@ -46,7 +48,7 @@ public class HttpStorageProviderTests
         var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[100]) });
         using var provider = Create(handler);
 
-        await Assert.ThrowsAsync<RangeNotSatisfiedException>(() => provider.GetRangeAsync("f.bin", 10, 10));
+        await Assert.ThrowsAsync<RangeNotSatisfiedException>(() => provider.GetRangeAsync("f.bin", 10, 10, Ct));
     }
 
     [Fact]
@@ -55,7 +57,7 @@ public class HttpStorageProviderTests
         var handler = new FakeHandler(_ => Partial(new byte[10], 0, 9, 100));
         using var provider = Create(handler);
 
-        await Assert.ThrowsAsync<RangeNotSatisfiedException>(() => provider.GetRangeAsync("f.bin", 10, 10));
+        await Assert.ThrowsAsync<RangeNotSatisfiedException>(() => provider.GetRangeAsync("f.bin", 10, 10, Ct));
     }
 
     [Fact]
@@ -64,7 +66,7 @@ public class HttpStorageProviderTests
         var handler = new FakeHandler(_ => Partial(new byte[5], 10, 19, 100));
         using var provider = Create(handler);
 
-        await Assert.ThrowsAsync<RangeNotSatisfiedException>(() => provider.GetRangeAsync("f.bin", 10, 10));
+        await Assert.ThrowsAsync<RangeNotSatisfiedException>(() => provider.GetRangeAsync("f.bin", 10, 10, Ct));
     }
 
     [Fact]
@@ -74,9 +76,9 @@ public class HttpStorageProviderTests
         var handler = new FakeHandler(_ => Partial(body, 10, 19, 100));
         using var provider = Create(handler);
 
-        await using var stream = await provider.GetRangeAsync("f.bin", 10, 10);
+        await using var stream = await provider.GetRangeAsync("f.bin", 10, 10, Ct);
         using var ms = new MemoryStream();
-        await stream.CopyToAsync(ms);
+        await stream.CopyToAsync(ms, Ct);
 
         Assert.Equal(body, ms.ToArray());
         var request = Assert.Single(handler.Requests);
@@ -92,7 +94,7 @@ public class HttpStorageProviderTests
         using var provider = Create(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", new[] { new ByteRange(0, 10), new ByteRange(20, 10) })));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", new[] { new ByteRange(0, 10), new ByteRange(20, 10) }, Ct)));
     }
 
     [Theory]
@@ -103,8 +105,8 @@ public class HttpStorageProviderTests
         var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[1]) });
         using var provider = Create(handler, baseUrl);
 
-        (await provider.GetAsync("manifest.json")).Dispose();
-        (await provider.GetAsync("/manifest.json")).Dispose();
+        (await provider.GetAsync("manifest.json", Ct)).Dispose();
+        (await provider.GetAsync("/manifest.json", Ct)).Dispose();
 
         Assert.Equal("https://cdn/x/sig-1.6/", provider.BaseUrl.ToString());
         Assert.All(handler.Requests, r => Assert.Equal("https://cdn/x/sig-1.6/manifest.json", r.RequestUri!.ToString()));
@@ -117,7 +119,7 @@ public class HttpStorageProviderTests
         var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
         using var provider = Create(handler);
 
-        var stream = await provider.GetAsync("manifest.json");
+        var stream = await provider.GetAsync("manifest.json", Ct);
         Assert.False(content.Disposed);
         await stream.DisposeAsync();
 
@@ -131,7 +133,7 @@ public class HttpStorageProviderTests
         var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
         using var provider = Create(handler);
 
-        await Assert.ThrowsAsync<RangeNotSatisfiedException>(() => provider.GetRangeAsync("f.bin", 0, 4));
+        await Assert.ThrowsAsync<RangeNotSatisfiedException>(() => provider.GetRangeAsync("f.bin", 0, 4, Ct));
 
         Assert.True(content.Disposed);
     }
@@ -176,7 +178,7 @@ public class HttpStorageProviderTests
             (0, 3, null, new byte[] { 1, 2, 3, 4 })));
         using var provider = CreateMulti(handler);
 
-        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges));
+        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct));
 
         Assert.Single(handler.Requests);
         Assert.Equal(20L, parts[0].Offset);
@@ -192,7 +194,7 @@ public class HttpStorageProviderTests
         var handler = new FakeHandler(_ => Multipart((0, 23, null, merged)));
         using var provider = CreateMulti(handler);
 
-        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges));
+        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct));
 
         var part = Assert.Single(parts);
         Assert.Equal(merged, part.Data);
@@ -207,7 +209,7 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct)));
     }
 
     [Fact]
@@ -217,7 +219,7 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct)));
     }
 
     [Fact]
@@ -229,7 +231,7 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct)));
     }
 
     [Fact]
@@ -241,7 +243,7 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct)));
     }
 
     [Fact]
@@ -251,7 +253,7 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct)));
         Assert.Single(handler.Requests);
     }
 
@@ -262,7 +264,7 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct)));
     }
 
     [Fact]
@@ -277,7 +279,7 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct)));
     }
 
     [Fact]
@@ -290,7 +292,7 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct)));
     }
 
     [Fact]
@@ -300,7 +302,7 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct)));
     }
 
     [Fact]
@@ -313,7 +315,7 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct)));
     }
 
     [Fact]
@@ -325,7 +327,7 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", TwoRanges, Ct)));
     }
 
     [Fact]
@@ -340,19 +342,19 @@ public class HttpStorageProviderTests
         using var provider = CreateMulti(handler);
 
         await Assert.ThrowsAnyAsync<IOException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", new[] { new ByteRange(0, 4), new ByteRange(2, 2) })));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", new[] { new ByteRange(0, 4), new ByteRange(2, 2) }, Ct)));
     }
 
     [Fact]
     public async Task GetRanges_AbandoningEnumeration_DisposesTheResponse()
     {
         var source = Multipart((0, 3, null, new byte[4]), (20, 23, null, new byte[4]));
-        var content = new TrackingContent(await source.Content.ReadAsByteArrayAsync());
+        var content = new TrackingContent(await source.Content.ReadAsByteArrayAsync(Ct));
         foreach (var h in source.Content.Headers) content.Headers.TryAddWithoutValidation(h.Key, h.Value);
         var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = content });
         using var provider = CreateMulti(handler);
 
-        await using (var e = provider.GetRangesAsync("f.bin", TwoRanges).GetAsyncEnumerator())
+        await using (var e = provider.GetRangesAsync("f.bin", TwoRanges, Ct).GetAsyncEnumerator(Ct))
         {
             Assert.True(await e.MoveNextAsync());
             Assert.False(content.Disposed);
@@ -372,7 +374,7 @@ public class HttpStorageProviderTests
         });
         using var provider = Create(handler);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => provider.GetAsync("manifest.json"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => provider.GetAsync("manifest.json", Ct));
     }
 
     [Fact]
@@ -386,7 +388,7 @@ public class HttpStorageProviderTests
         });
         using var provider = Create(handler);
 
-        (await provider.GetAsync("manifest.json")).Dispose();
+        (await provider.GetAsync("manifest.json", Ct)).Dispose();
     }
 
     [Fact]
@@ -400,7 +402,7 @@ public class HttpStorageProviderTests
         });
         using var provider = Create(handler);
 
-        await Assert.ThrowsAsync<RangeNotSatisfiedException>(() => provider.GetRangeAsync("f.bin", 10, 10));
+        await Assert.ThrowsAsync<RangeNotSatisfiedException>(() => provider.GetRangeAsync("f.bin", 10, 10, Ct));
     }
 
     [Theory]
@@ -417,7 +419,7 @@ public class HttpStorageProviderTests
         var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[1]) });
         using var provider = Create(handler);
 
-        await Assert.ThrowsAnyAsync<FormatException>(() => provider.GetAsync(path));
+        await Assert.ThrowsAnyAsync<FormatException>(() => provider.GetAsync(path, Ct));
         Assert.Empty(handler.Requests);
     }
 
@@ -427,7 +429,7 @@ public class HttpStorageProviderTests
         var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[1]) });
         using var provider = Create(handler);
 
-        (await provider.GetAsync("/dir/my file+1.bin")).Dispose();
+        (await provider.GetAsync("/dir/my file+1.bin", Ct)).Dispose();
 
         var uri = Assert.Single(handler.Requests).RequestUri!;
         Assert.Equal("https://cdn/x/dir/my%20file%2B1.bin", uri.AbsoluteUri);

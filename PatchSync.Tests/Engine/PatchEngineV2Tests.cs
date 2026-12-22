@@ -203,7 +203,7 @@ public sealed class PatchEngineV2Tests
 
         Assert.Equal(requests, s.Fx.Cdn.Requests.Count);
         Assert.NotEmpty(indexing);
-        // Every listed path is indexed, the tombstones included (plan decision d).
+        // Every listed path is indexed, the tombstones included.
         Assert.Equal(s.R2.Manifest.Files.Count, indexing.Max(p => p.FilesComplete));
         Assert.All(indexing, p => Assert.Equal(0, p.BytesHashed));
     }

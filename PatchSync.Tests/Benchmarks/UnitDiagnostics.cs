@@ -9,17 +9,17 @@ using PatchSync.Formats.UoPack;
 namespace PatchSync.Tests.Benchmarks;
 
 /// <summary>
-/// The D9 diagnostics of one pack upgrade, over the pack files (a known <c>FileHeader</c> magic) among the compared paths.
+/// Unit diagnostics of one pack upgrade, over the pack files (a known <c>FileHeader</c> magic) among the compared paths.
 /// "The old file" is the file at the same path in the old version.
 /// </summary>
 /// <param name="Units">Units of the new files that <see cref="UoPackFormat.Analyze"/> structures (Kind 3 frames, distinct compressed record payloads).</param>
 /// <param name="UnitsReused">Of those, units whose stored SHA-256 is in the old file's stored set (copied verbatim by the client).</param>
 /// <param name="DecodedSameStoredDifferent">
-/// D9.3 violations: new units whose decoded SHA-256 is in the old file's decoded set but whose stored SHA-256 is not in
+/// New units whose decoded SHA-256 is in the old file's decoded set but whose stored SHA-256 is not in
 /// its stored set (same content, different encoding, so fetched although unchanged).
 /// </param>
 /// <param name="FilesWithFrameCascade">
-/// D9.2 violations: Kind 3 files where every frame after the first changed frame also changed (compared by position,
+/// Kind 3 files where every frame after the first changed frame also changed (compared by position,
 /// decoded), with at least two such frames.
 /// </param>
 /// <param name="OpaqueFiles">Pack files whose new or old version is opaque (no units to compare).</param>
@@ -29,7 +29,7 @@ public sealed record UnitDiff(
     IReadOnlyList<string> OpaqueReasons);
 
 /// <summary>
-/// Compares the units of two pack versions (the D9 diagnostics). Decodes Kind 3 frames and codec-2 records with
+/// Compares the units of two pack versions. Decodes Kind 3 frames and codec-2 records with
 /// <see cref="ZstandardDecoder"/> to get the decoded identity, which the plugin itself never computes.
 /// Test-only: it trusts the pack (a frame that fails to decode simply has no decoded identity).
 /// </summary>
@@ -94,7 +94,7 @@ public static class UnitDiagnostics
         return new FileResult(true, next.Units.Length, reused, decodedSame, cascade, reason);
     }
 
-    /// <summary>D9.2: from the first frame whose decoded bytes changed, every later frame (by position) changed too, and there are at least two of them.</summary>
+    /// <summary>From the first frame whose decoded bytes changed, every later frame (by position) changed too, and there are at least two of them.</summary>
     private static bool HasCascade(UnitHashes[] old, UnitHashes[] next)
     {
         var common = Math.Min(old.Length, next.Length);

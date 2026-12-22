@@ -7,13 +7,13 @@ namespace PatchSync.Tests.Benchmarks;
 /// <param name="CompressionLevel">zstd level of every build in the run.</param>
 public sealed record BenchmarkEnvironment(DateTime DateUtc, string Machine, int Cores, int CompressionLevel, string? GitCommit);
 
-/// <summary>Writes <c>dev-docs/benchmarks.md</c>: the evidence for release criterion 5.</summary>
+/// <summary>Writes <c>dev-docs/benchmarks.md</c>, the delta benchmark report.</summary>
 public static class BenchmarkReport
 {
     public const string Command =
         "PATCHSYNC_BENCH=1 PATCHSYNC_UO_PACKS=<uo-packs> PATCHSYNC_UO_CLIENT=<uo-client> dotnet test --project PatchSync.Tests --output Minimal -- --filter-class \"*FormatBenchmarkTests\"";
 
-    /// <summary>Mode prefix of a comparison-only plugin (a rejected design measured for the record): left out of criterion 5.</summary>
+    /// <summary>Mode prefix of a comparison-only plugin (measured for comparison): left out of the verdict.</summary>
     public const string AlternativePrefix = "alt:";
 
     /// <param name="notes">Paragraphs about the data, placed after the environment table.</param>

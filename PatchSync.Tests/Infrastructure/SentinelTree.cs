@@ -1,8 +1,8 @@
 namespace PatchSync.Tests.Infrastructure;
 
 /// <summary>
-/// Unmanaged files inside an install (player config, overrides) and one file outside it, for criterion 3/4 proofs
-/// (plan decision i): <see cref="LockAll"/> holds every sentinel open with <see cref="FileShare.None"/>, so any open by
+/// Unmanaged files inside an install (player config, overrides) and one file outside it, for containment and
+/// repair tests: <see cref="LockAll"/> holds every sentinel open with <see cref="FileShare.None"/>, so any open by
 /// the engine fails, and <see cref="AssertUnchanged"/> proves no write (existence, bytes, last write time).
 /// </summary>
 public sealed class SentinelTree

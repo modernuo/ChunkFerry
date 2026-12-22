@@ -12,6 +12,8 @@ namespace PatchSync.Tests.Signing;
 
 public sealed class ClientSignatureTests : IDisposable
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private const string Version = "1.0.0";
     private static readonly byte[] SentinelBytes = "do not touch\n"u8.ToArray();
 
@@ -70,7 +72,7 @@ public sealed class ClientSignatureTests : IDisposable
         await BuildAsync();
         SignFile(ManifestFile, _key);
         using var client = Client();
-        var release = await client.GetReleaseAsync(Version);
+        var release = await client.GetReleaseAsync(Version, ct: Ct);
         Assert.True(release.Authenticated);
         Assert.Equal(Version, release.Manifest.Version);
     }
@@ -131,7 +133,7 @@ public sealed class ClientSignatureTests : IDisposable
             return new CdnFault.Status(System.Net.HttpStatusCode.ServiceUnavailable);
         };
         using var client = Client();
-        Assert.True((await client.GetReleaseAsync(Version)).Authenticated);
+        Assert.True((await client.GetReleaseAsync(Version, ct: Ct)).Authenticated);
         Assert.Equal(2, _fx.Cdn.Requests.Count(r => r.Path.EndsWith(".sig", StringComparison.Ordinal)));
     }
 
@@ -160,7 +162,7 @@ public sealed class ClientSignatureTests : IDisposable
         await BuildAsync();
         SignFile(ManifestFile, _otherKey, _key);
         using var client = Client();
-        Assert.True((await client.GetReleaseAsync(Version)).Authenticated);
+        Assert.True((await client.GetReleaseAsync(Version, ct: Ct)).Authenticated);
     }
 
     [Fact]
@@ -171,7 +173,7 @@ public sealed class ClientSignatureTests : IDisposable
         var unknown = new SignatureEntry("ed25519", good.KeyId, Convert.ToBase64String(new byte[64]));
         File.WriteAllBytes(SigFile, SignatureEnvelope.Serialize([unknown, good]));
         using var client = Client();
-        Assert.True((await client.GetReleaseAsync(Version)).Authenticated);
+        Assert.True((await client.GetReleaseAsync(Version, ct: Ct)).Authenticated);
     }
 
     [Fact]
@@ -181,7 +183,7 @@ public sealed class ClientSignatureTests : IDisposable
         var options = Options([_key.PublicKey], require: false);
         Assert.False(options.RequireSignature);
         using var client = Client(options);
-        var release = await client.GetReleaseAsync(Version);
+        var release = await client.GetReleaseAsync(Version, ct: Ct);
         Assert.False(release.Authenticated);
         Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith(".sig", StringComparison.Ordinal));
     }
@@ -193,7 +195,7 @@ public sealed class ClientSignatureTests : IDisposable
         var options = new PatchClientOptions { RequireSignature = false, Retry = EngineScenario.NoDelayRetry };
         Assert.Same(UnsignedManifestVerifier.Instance, options.ResolveVerifier());
         using var client = Client(options);
-        Assert.False((await client.GetReleaseAsync(Version)).Authenticated);
+        Assert.False((await client.GetReleaseAsync(Version, ct: Ct)).Authenticated);
         Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith(".sig", StringComparison.Ordinal));
     }
 
@@ -234,7 +236,7 @@ public sealed class ClientSignatureTests : IDisposable
         await BuildAsync();
         var recording = new RecordingVerifier();
         using var client = Client(Options([_key.PublicKey], verifier: recording));
-        var release = await client.GetReleaseAsync(Version);
+        var release = await client.GetReleaseAsync(Version, ct: Ct);
         Assert.Equal(1, recording.Calls);
         Assert.False(release.Authenticated);
         Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith(".sig", StringComparison.Ordinal));
@@ -247,7 +249,7 @@ public sealed class ClientSignatureTests : IDisposable
         File.WriteAllText(ManifestFile, "{ not json");
         SignFile(ManifestFile, _key);
         using (var client = Client())
-            await Assert.ThrowsAsync<InvalidReleaseException>(() => client.GetReleaseAsync(Version));
+            await Assert.ThrowsAsync<InvalidReleaseException>(() => client.GetReleaseAsync(Version, ct: Ct));
 
         SignFile(ManifestFile, _otherKey);
         using (var client = Client())
@@ -280,7 +282,7 @@ public sealed class ClientSignatureTests : IDisposable
         }
 
         using var client = Client();
-        var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() => client.GetReleaseAsync(Version));
+        var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() => client.GetReleaseAsync(Version, ct: Ct));
         Assert.Contains("chunks.bin", ex.Message);
     }
 
@@ -346,7 +348,7 @@ public sealed class ClientSignatureTests : IDisposable
         using var client = new PatchSyncClient(_fx.Storage, Options([_key.PublicKey]), engineOptions);
         Assert.True(engineOptions.RequireAuthenticatedRelease);
         var root = NewInstallRootWithSentinel();
-        await Assert.ThrowsAsync<ManifestSignatureException>(() => client.PatchAsync(root, release));
+        await Assert.ThrowsAsync<ManifestSignatureException>(() => client.PatchAsync(root, release, ct: Ct));
         AssertOnlySentinel(root);
     }
 
@@ -356,13 +358,13 @@ public sealed class ClientSignatureTests : IDisposable
         await BuildAsync();
         SignFile(ManifestFile, _key);
         using var client = Client();
-        var release = await client.GetReleaseAsync(Version);
+        var release = await client.GetReleaseAsync(Version, ct: Ct);
         var copy = release with { VersionPrefix = release.VersionPrefix };
         Assert.True(copy.Authenticated);
         var root = NewInstallRootWithSentinel();
-        var result = await client.PatchAsync(root, copy);
+        var result = await client.PatchAsync(root, copy, ct: Ct);
         Assert.True(result.Success);
-        Assert.True((await client.VerifyAsync(root, copy)).Success);
+        Assert.True((await client.VerifyAsync(root, copy, ct: Ct)).Success);
     }
 
     [Fact]
@@ -375,8 +377,8 @@ public sealed class ClientSignatureTests : IDisposable
         var root = NewInstallRootWithSentinel();
 
         using var client = Client(new PatchClientOptions { RequireSignature = false, Retry = EngineScenario.NoDelayRetry, MaxConcurrency = 2 });
-        Assert.True((await client.PatchAsync(root, handBuilt)).Success);
-        Assert.True((await client.VerifyAsync(root, handBuilt)).Success);
+        Assert.True((await client.PatchAsync(root, handBuilt, ct: Ct)).Success);
+        Assert.True((await client.VerifyAsync(root, handBuilt, ct: Ct)).Success);
         var engine = new PatchEngine(_fx.Storage);
         Assert.Equal(0, (await engine.PlanOnlyAsync(root, handBuilt, null, CancellationToken.None)).FilesToUpdate);
     }
@@ -390,19 +392,19 @@ public sealed class ClientSignatureTests : IDisposable
 
         using var client = Client();
         Assert.Equal(SignatureFailure.Missing,
-            (await Assert.ThrowsAsync<ManifestSignatureException>(() => client.GetVerifiedChannelBytesAsync())).Reason);
+            (await Assert.ThrowsAsync<ManifestSignatureException>(() => client.GetVerifiedChannelBytesAsync(ct: Ct))).Reason);
 
         SignFile(channel, _key);
-        Assert.Equal(content, (await client.GetVerifiedChannelBytesAsync()).ToArray());
+        Assert.Equal(content, (await client.GetVerifiedChannelBytesAsync(ct: Ct)).ToArray());
 
         var tampered = (byte[])content.Clone();
         tampered[^3] ^= 0x01;
         File.WriteAllBytes(channel, tampered);
         Assert.Equal(SignatureFailure.Invalid,
-            (await Assert.ThrowsAsync<ManifestSignatureException>(() => client.GetVerifiedChannelBytesAsync())).Reason);
+            (await Assert.ThrowsAsync<ManifestSignatureException>(() => client.GetVerifiedChannelBytesAsync(ct: Ct))).Reason);
 
         using var unverified = Client(new PatchClientOptions { RequireSignature = false, Retry = EngineScenario.NoDelayRetry });
-        Assert.Equal(tampered, (await unverified.GetVerifiedChannelBytesAsync()).ToArray());
+        Assert.Equal(tampered, (await unverified.GetVerifiedChannelBytesAsync(ct: Ct)).ToArray());
     }
 
     [Fact]
@@ -410,7 +412,7 @@ public sealed class ClientSignatureTests : IDisposable
     {
         File.WriteAllBytes(Path.Combine(_fx.CdnRoot, "channel.json"), new byte[VerifiedBlobReader.MaxBlobBytes + 1]);
         using var client = Client(new PatchClientOptions { RequireSignature = false, Retry = EngineScenario.NoDelayRetry });
-        await Assert.ThrowsAsync<InvalidReleaseException>(() => client.GetVerifiedChannelBytesAsync());
+        await Assert.ThrowsAsync<InvalidReleaseException>(() => client.GetVerifiedChannelBytesAsync(ct: Ct));
     }
 
     private sealed class RecordingVerifier : IManifestVerifier

@@ -173,7 +173,7 @@ public sealed class UopFormatTests
     [Fact]
     public void PublicSurface_HasNoStringEntryIdentifiers()
     {
-        // F18: public fields and properties (record members included) of public types; method parameters are out of scope.
+        // Public fields and properties (record members included) of public types; method parameters are out of scope.
         const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
         var assembly = typeof(UopFormat).Assembly;
         var offenders = new List<string>();

@@ -37,7 +37,7 @@ public sealed class PackStructureTests
             Assert.Equal(stores.Contains(field.Name), PackMagic.IsRecordStore(value));
         }
         Assert.Equal(27, typeof(PackMagic).GetFields().Count(f => f.IsLiteral));
-        // Retired magics are not known.
+        // Magics outside the format are not known.
         foreach (var retired in new[] { "HUES", "TLTD", "TLDX" })
             Assert.False(PackMagic.IsKnown(BinaryPrimitives.ReadUInt32LittleEndian(Encoding.ASCII.GetBytes(retired))), retired);
         Assert.False(PackMagic.IsKnown(0));

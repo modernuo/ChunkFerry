@@ -12,8 +12,8 @@ using PatchSync.Tests.Infrastructure;
 namespace PatchSync.Tests.Engine;
 
 /// <summary>
-/// Criterion 3 (D7): no manifest content can cause a read, write or delete outside the install root, or of a path
-/// outside the managed set. Unmanaged sentinels are held open exclusively while the engine runs (plan decision i).
+/// No manifest content can cause a read, write or delete outside the install root, or of a path
+/// outside the managed set. Unmanaged sentinels are held open exclusively while the engine runs.
 /// </summary>
 public sealed class ContainmentTests : IDisposable
 {
@@ -71,8 +71,6 @@ public sealed class ContainmentTests : IDisposable
         Assert.True(InstallPathGuard.IsLink(link), $"{link} was created but is not a link");
     }
 
-    // ---- Index scope (plan decision d) ----
-
     [Fact]
     public async Task IndexScope_ExcludesPreviouslyManagedNowOutOfScope()
     {
@@ -101,8 +99,6 @@ public sealed class ContainmentTests : IDisposable
         var state = new InstallState { ManagedFiles = ["GONE.BIN", "ART.UOP"] };
         Assert.Equal(["art.uop", "gone.bin"], IndexScope.ComputeSources(manifest, ManagedScope.Create(manifest), state).Select(s => s.Path));
     }
-
-    // ---- Unmanaged files are never read or written ----
 
     [Fact]
     public async Task Patch_SentinelsLocked_SucceedsAndUnchanged()
@@ -169,8 +165,6 @@ public sealed class ContainmentTests : IDisposable
         Assert.DoesNotContain("uo.cfg", (await InstallState.LoadAsync(Install, Ct)).State.ManagedFiles);
     }
 
-    // ---- Hostile manifests are rejected before any install I/O ----
-
     public static TheoryData<string, UpdateStrategy> HostilePaths()
     {
         var data = new TheoryData<string, UpdateStrategy>();
@@ -218,8 +212,6 @@ public sealed class ContainmentTests : IDisposable
         sentinels.AssertUnchanged();
     }
 
-    // ---- Deletes: regular files only, never recursive ----
-
     [Fact]
     public async Task Delete_EntryNamingDirectory_SkippedWithWarning()
     {
@@ -243,8 +235,6 @@ public sealed class ContainmentTests : IDisposable
         Assert.True(File.Exists(Full("art.uop")));
         sentinels.AssertUnchanged();
     }
-
-    // ---- Links (plan decision h) ----
 
     [Fact]
     public async Task DirectoryLinkInsideRoot_Refused()

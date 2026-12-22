@@ -13,7 +13,7 @@ using PatchSync.Tests.Infrastructure;
 
 namespace PatchSync.Tests.Formats.Uop;
 
-/// <summary>P6 T3: a client with the UOP plugin reuses unchanged entries of its local .uop files.</summary>
+/// <summary>A client with the UOP plugin reuses unchanged entries of its local .uop files.</summary>
 public sealed class UopDeltaEndToEndTests : IDisposable
 {
     private const string V1 = "1.0.0";

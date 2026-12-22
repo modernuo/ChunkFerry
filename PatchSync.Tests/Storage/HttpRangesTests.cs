@@ -7,6 +7,8 @@ namespace PatchSync.Tests.Storage;
 
 public sealed class HttpRangesTests : IDisposable
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ps-ranges-" + Guid.NewGuid().ToString("N"));
     private readonly byte[] _data;
 
@@ -31,7 +33,7 @@ public sealed class HttpRangesTests : IDisposable
         var cdn = new FakeCdn(_root, CdnRangeMode.SingleRange);
         using var provider = Provider(cdn, multi: false);
 
-        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three));
+        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three, Ct));
 
         Assert.Equal(3, cdn.Requests.Count);
         Assert.Equal(Three.Select(r => r.Offset), parts.Select(p => p.Offset));
@@ -45,7 +47,7 @@ public sealed class HttpRangesTests : IDisposable
         var cdn = new FakeCdn(_root, CdnRangeMode.MultiRange);
         using var provider = Provider(cdn, multi: true);
 
-        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three));
+        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three, Ct));
 
         Assert.Single(cdn.Requests);
         Assert.Equal(3, parts.Count);
@@ -61,7 +63,7 @@ public sealed class HttpRangesTests : IDisposable
         // First two ranges are 500 bytes apart (merged, gap bytes included); the third stays separate.
         var ranges = new ByteRange[] { new(100, 50), new(650, 100), new(150_000, 10) };
 
-        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", ranges));
+        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", ranges, Ct));
 
         Assert.Single(cdn.Requests);
         Assert.Equal(2, parts.Count);
@@ -77,7 +79,7 @@ public sealed class HttpRangesTests : IDisposable
         using var provider = Provider(cdn, multi: true);
         var ranges = new ByteRange[] { new(100, 50), new(650, 100) };
 
-        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", ranges));
+        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", ranges, Ct));
 
         var part = Assert.Single(parts);
         Assert.Equal(100, part.Offset);
@@ -91,7 +93,7 @@ public sealed class HttpRangesTests : IDisposable
         using var provider = Provider(cdn, multi: true);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three, Ct)));
     }
 
     [Fact]
@@ -101,7 +103,7 @@ public sealed class HttpRangesTests : IDisposable
         using var provider = Provider(cdn, multi: true);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three, Ct)));
     }
 
     [Fact]
@@ -113,7 +115,7 @@ public sealed class HttpRangesTests : IDisposable
             new HttpClient(new RewritingHandler(cdn)) { BaseAddress = new Uri("http://cdn.test/") }, supportsMultiRange: true);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three, Ct)));
     }
 
     /// <summary>Asks the fake CDN for a different range than the provider requested.</summary>
@@ -134,7 +136,7 @@ public sealed class HttpRangesTests : IDisposable
         using var provider = Provider(cdn, multi: true);
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three)));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three, Ct)));
     }
 
     [Fact]
@@ -148,10 +150,10 @@ public sealed class HttpRangesTests : IDisposable
         using var provider = new HttpStorageProvider(host.BaseUrl);
 
         // The real SocketsHttpHandler left the response encoded (a decoded one would have no Content-Encoding header).
-        await Assert.ThrowsAsync<InvalidDataException>(() => provider.GetAsync("bundles/b1.bin"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => provider.GetAsync("bundles/b1.bin", Ct));
 
         await Assert.ThrowsAsync<RangeNotSatisfiedException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", [new ByteRange(10, 20)])));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", [new ByteRange(10, 20)], Ct)));
     }
 
     [Fact]
@@ -161,7 +163,7 @@ public sealed class HttpRangesTests : IDisposable
         await using var host = new LoopbackCdnHost(cdn);
         using var provider = new HttpStorageProvider(host.BaseUrl, supportsMultiRange: true);
 
-        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three));
+        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", Three, Ct));
 
         Assert.Equal(3, parts.Count);
         RangePartCollector.AssertCovers(Three, parts, _data);
@@ -177,7 +179,7 @@ public sealed class HttpRangesTests : IDisposable
         using var provider = Provider(cdn, multi: false);
 
         var ex = await Assert.ThrowsAsync<PatchSync.SDK.Net.TransientHttpException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", [new ByteRange(0, 10)])));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("bundles/b1.bin", [new ByteRange(0, 10)], Ct)));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, ex.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(1), ex.RetryAfter);
         Assert.Equal(0, cdn.BytesServed);
@@ -186,6 +188,8 @@ public sealed class HttpRangesTests : IDisposable
 
 public sealed class LocalRangesTests : IDisposable
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ps-localranges-" + Guid.NewGuid().ToString("N"));
 
     public LocalRangesTests() => Directory.CreateDirectory(_root);
@@ -199,11 +203,11 @@ public sealed class LocalRangesTests : IDisposable
         var provider = new LocalStorageProvider(_root);
         ByteRange[] ranges = [new(10, 5), new(900, 100)];
 
-        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", ranges));
+        var parts = await RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", ranges, Ct));
 
         Assert.Equal(data[10..15], parts[0].Data);
         Assert.Equal(data[900..], parts[1].Data);
         await Assert.ThrowsAsync<EndOfStreamException>(
-            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", [new ByteRange(990, 20)])));
+            () => RangePartCollector.CollectAsync(provider.GetRangesAsync("f.bin", [new ByteRange(990, 20)], Ct)));
     }
 }

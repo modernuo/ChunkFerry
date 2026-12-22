@@ -10,7 +10,7 @@ public sealed record UopEditStats(string File, int Entries, int Rewritten, int G
 /// <summary>
 /// Makes a synthetic "next version" of a real UOP container by entry-level edits, then rewrites the whole file the way
 /// a full-rewrite tool does: tables and entries in their original order, so every byte after the first grown entry
-/// moves; added entries go at the end. Used by the I2 benchmark (real files, synthetic edits); the source is only read.
+/// moves; added entries go at the end. Used by the UOP benchmark (real files, synthetic edits); the source is only read.
 /// </summary>
 public static class UopEditor
 {

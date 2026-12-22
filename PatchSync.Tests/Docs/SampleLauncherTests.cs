@@ -77,7 +77,7 @@ public sealed partial class SampleLauncherTests : IDisposable
     {
         await PublishAsync();
 
-        var (code, output) = await RunAsync();
+        var (code, output) = await RunAsync(ct: Ct);
 
         Assert.True(code == 0, output);
         Assert.Contains($"Updated to {Version}", output);
@@ -101,9 +101,9 @@ public sealed partial class SampleLauncherTests : IDisposable
     public async Task SampleLauncher_SecondRun_IsUpToDate()
     {
         await PublishAsync();
-        Assert.Equal(0, (await RunAsync()).ExitCode);
+        Assert.Equal(0, (await RunAsync(ct: Ct)).ExitCode);
 
-        var (code, output) = await RunAsync();
+        var (code, output) = await RunAsync(ct: Ct);
 
         Assert.True(code == 0, output);
         Assert.Contains($"Already up to date ({Version})", output);
@@ -118,7 +118,7 @@ public sealed partial class SampleLauncherTests : IDisposable
         sig[sig.Length / 2] ^= 0x01;
         File.WriteAllBytes(ManifestFile + ".sig", sig);
 
-        var (code, output) = await RunAsync();
+        var (code, output) = await RunAsync(ct: Ct);
 
         Assert.Equal(4, code);
         Assert.Contains("update rejected: signature", output);
@@ -155,7 +155,7 @@ public sealed partial class SampleLauncherTests : IDisposable
         Assert.Contains("cancelled", output);
         Assert.DoesNotContain("Verifying", output); // stopped during the download
 
-        var (rerun, rerunOutput) = await RunAsync();
+        var (rerun, rerunOutput) = await RunAsync(ct: Ct);
 
         Assert.True(rerun == 0, rerunOutput);
         var resumed = long.Parse(ResumedBytes().Match(rerunOutput).Groups[1].Value);
@@ -187,7 +187,7 @@ public sealed partial class SampleLauncherTests : IDisposable
         File.WriteAllText(channel, content);
         Sign(channel);
 
-        var (code, output) = await RunAsync();
+        var (code, output) = await RunAsync(ct: Ct);
 
         Assert.True(code == 4, output);
         Assert.Contains("update rejected: invalid release: channel.json", output);
@@ -202,7 +202,7 @@ public sealed partial class SampleLauncherTests : IDisposable
         File.WriteAllText(channel, Client.ChannelTests.Channel("9.9.9"));
         Sign(channel);
 
-        var (code, output) = await RunAsync();
+        var (code, output) = await RunAsync(ct: Ct);
 
         Assert.True(code == 1, output);
         Assert.Contains("not found:", output);
@@ -217,7 +217,7 @@ public sealed partial class SampleLauncherTests : IDisposable
             channelId: "beta"));
         Sign(channel);
 
-        var (code, output) = await RunAsync();
+        var (code, output) = await RunAsync(ct: Ct);
 
         Assert.True(code == 4, output);
         Assert.Contains("is for channel 'beta'", output);
@@ -227,7 +227,7 @@ public sealed partial class SampleLauncherTests : IDisposable
     [Fact]
     public async Task SampleLauncher_NoChannelAtPath_Returns1()
     {
-        var (code, output) = await RunAsync(); // the CDN root exists but holds no channel.json
+        var (code, output) = await RunAsync(ct: Ct); // the CDN root exists but holds no channel.json
 
         Assert.True(code == 1, output);
         Assert.Contains("not found:", output);

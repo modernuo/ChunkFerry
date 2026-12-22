@@ -225,8 +225,6 @@ public class ReleaseValidatorTests
         Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(
             Manifest([File("a", 0, (UpdateStrategy)999)])));
 
-    // ---- managed set (D7) ----
-
     private static ManagedSet RulesSet(params ManagedRule[] rules) => new() { Mode = ManagedMode.Rules, Rules = rules };
     private static ManagedRule Include(string p, UpdateStrategy? s = null) => new(ManagedRuleKind.Include, p, s);
     private static ManagedRule Exclude(string p, UpdateStrategy? s = null) => new(ManagedRuleKind.Exclude, p, s);
