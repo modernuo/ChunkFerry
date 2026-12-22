@@ -136,7 +136,7 @@ public class SignCommandTests : IDisposable
     }
 
     [Fact]
-    public void SignTree_NoTargets_ReturnsEmpty_AndCommandExits1()
+    public async Task SignTree_NoTargets_ReturnsEmpty_AndCommandExits1()
     {
         using var key = SigningKey.Generate();
         Assert.Empty(ArtifactSigner.SignTree(_dir, [key], add: false));
@@ -144,8 +144,7 @@ public class SignCommandTests : IDisposable
         var keyFile = Path.Combine(_dir, "k.pem");
         SigningKeyStore.Save(keyFile, key, plaintext: true);
         var err = new StringWriter();
-        Assert.Equal(1, TestCli.RunAsync(["sign", _dir, "--key", keyFile], new StringWriter(), err, TestContext.Current.CancellationToken)
-            .GetAwaiter().GetResult());
+        Assert.Equal(1, await TestCli.RunAsync(["sign", _dir, "--key", keyFile], new StringWriter(), err, TestContext.Current.CancellationToken));
         Assert.Contains("No manifest.json or channel.json", err.ToString());
     }
 
@@ -209,7 +208,7 @@ public class SignCommandTests : IDisposable
     }
 
     [Fact]
-    public void Command_RepeatedKeyOptions_SignWithBothAndPrintKeyIdsOnly()
+    public async Task Command_RepeatedKeyOptions_SignWithBothAndPrintKeyIdsOnly()
     {
         var file = WriteManifest();
         using var a = SigningKey.Generate();
@@ -220,8 +219,7 @@ public class SignCommandTests : IDisposable
         SigningKeyStore.Save(kb, b, plaintext: true);
 
         var output = new StringWriter();
-        Assert.Equal(0, TestCli.RunAsync(["sign", "--key", ka, "-k", kb, file], output, new StringWriter(), TestContext.Current.CancellationToken)
-            .GetAwaiter().GetResult());
+        Assert.Equal(0, await TestCli.RunAsync(["sign", "--key", ka, "-k", kb, file], output, new StringWriter(), TestContext.Current.CancellationToken));
         Assert.Contains(a.KeyId, output.ToString());
         Assert.Contains(b.KeyId, output.ToString());
         Assert.DoesNotContain("PRIVATE", output.ToString());

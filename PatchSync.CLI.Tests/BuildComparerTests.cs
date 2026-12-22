@@ -37,7 +37,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Empty(result.NewFiles);
         Assert.Empty(result.ModifiedFiles);
@@ -57,7 +57,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Equal(3, result.NewFiles.Count);
         Assert.Empty(result.ModifiedFiles);
@@ -78,7 +78,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Empty(result.NewFiles);
         Assert.Empty(result.ModifiedFiles);
@@ -99,7 +99,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Empty(result.NewFiles);
         Assert.Single(result.ModifiedFiles);
@@ -130,7 +130,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Single(result.NewFiles);
         Assert.Single(result.ModifiedFiles);
@@ -150,7 +150,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Single(result.ModifiedFiles);
         var modified = result.ModifiedFiles[0];
@@ -168,7 +168,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Single(result.ModifiedFiles);
         var modified = result.ModifiedFiles[0];
@@ -185,7 +185,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Single(result.DeletedFiles);
         Assert.Equal(UpdateStrategy.Delete, result.DeletedFiles[0].SuggestedStrategy);
@@ -202,7 +202,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Equal(3, result.NewFiles.Count);
         Assert.All(result.NewFiles, f => Assert.Equal(UpdateStrategy.AlwaysCompressed, f.SuggestedStrategy));
@@ -218,7 +218,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, result.NewFiles.Count);
         Assert.All(result.NewFiles, f => Assert.Equal(UpdateStrategy.HashCheck, f.SuggestedStrategy));
@@ -233,7 +233,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Single(result.NewFiles);
         Assert.Equal(UpdateStrategy.HashCheck, result.NewFiles[0].SuggestedStrategy);
@@ -249,7 +249,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Single(result.NewFiles);
         Assert.Equal(UpdateStrategy.Delta, result.NewFiles[0].SuggestedStrategy);
@@ -267,7 +267,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Empty(result.NewFiles);
         Assert.Empty(result.DeletedFiles);
@@ -288,7 +288,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Empty(result.NewFiles);
         Assert.Empty(result.DeletedFiles);
@@ -306,7 +306,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer(progress);
 
-        await comparer.CompareAsync(_inputDir, baseManifest);
+        await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.NotEmpty(progressMessages);
     }
@@ -333,7 +333,7 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        var result = await comparer.CompareAsync(_inputDir, baseManifest);
+        var result = await comparer.CompareAsync(_inputDir, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Equal("1.2.3", result.BaseVersion);
         Assert.Equal(buildDate, result.BaseBuiltAt);

@@ -164,10 +164,10 @@ public class WorkspaceTransactionTests : IDisposable
         using var tx = new WorkspaceTransaction();
         var path = Path.Combine(_tempDir, "async.txt");
 
-        await tx.StageAsync(path, "async content");
+        await tx.StageAsync(path, "async content", TestContext.Current.CancellationToken);
         tx.Commit();
 
-        Assert.Equal("async content", await File.ReadAllTextAsync(path));
+        Assert.Equal("async content", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
     }
 
     [Fact]

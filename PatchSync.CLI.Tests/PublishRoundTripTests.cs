@@ -78,9 +78,9 @@ public sealed class PublishRoundTripTests : IDisposable
         // Publish: validate, resume check, upload in order.
         var cdnRoot = Path.Combine(_root, "cdn");
         var target = new DirectoryTarget(cdnRoot);
-        var plan = await ReleaseUploadPlan.CreateValidatedAsync(ws.GetVersionPath("prod", "1.0"), "prod/versions/1.0");
-        plan = await ReleaseUploadPlan.PrepareResumeAsync(plan, target, force: false);
-        await ReleaseUploadPlan.ExecuteAsync(plan, target, force: false);
+        var plan = await ReleaseUploadPlan.CreateValidatedAsync(ws.GetVersionPath("prod", "1.0"), "prod/versions/1.0", TestContext.Current.CancellationToken);
+        plan = await ReleaseUploadPlan.PrepareResumeAsync(plan, target, force: false, TestContext.Current.CancellationToken);
+        await ReleaseUploadPlan.ExecuteAsync(plan, target, force: false, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(plan.Select(i => i.RemotePath), target.Keys);
         var onCdn = Directory.GetFiles(cdnRoot, "*", SearchOption.AllDirectories)

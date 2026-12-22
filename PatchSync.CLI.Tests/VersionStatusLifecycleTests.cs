@@ -42,8 +42,8 @@ public class VersionStatusLifecycleTests : IDisposable
 
         var metadata = CreateVersionMetadata("1.0.0", VersionStatus.Building);
 
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
-        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.0.0");
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
+        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
 
         Assert.NotNull(loaded);
         Assert.Equal(VersionStatus.Building, loaded.Status);
@@ -54,7 +54,7 @@ public class VersionStatusLifecycleTests : IDisposable
     {
         _manager.CreateVersionStructure("prod", "1.0.0");
         var metadata = CreateVersionMetadata("1.0.0", VersionStatus.Building);
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
         metadata.Status = VersionStatus.Staged;
         metadata.Output = new OutputInfo
@@ -62,9 +62,9 @@ public class VersionStatusLifecycleTests : IDisposable
             BundleCount = 100,
             BundleTotalSize = 1024 * 1024
         };
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
-        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.0.0");
+        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
 
         Assert.Equal(VersionStatus.Staged, loaded!.Status);
         Assert.NotNull(loaded.Output);
@@ -76,7 +76,7 @@ public class VersionStatusLifecycleTests : IDisposable
     {
         _manager.CreateVersionStructure("prod", "1.0.0");
         var metadata = CreateVersionMetadata("1.0.0", VersionStatus.Staged);
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
         metadata.Status = VersionStatus.Publishing;
         metadata.Publish = new PublishInfo
@@ -84,9 +84,9 @@ public class VersionStatusLifecycleTests : IDisposable
             Profile = "prod-cdn",
             LastUploadAt = DateTime.UtcNow
         };
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
-        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.0.0");
+        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
 
         Assert.Equal(VersionStatus.Publishing, loaded!.Status);
         Assert.NotNull(loaded.Publish);
@@ -99,12 +99,12 @@ public class VersionStatusLifecycleTests : IDisposable
         _manager.CreateVersionStructure("prod", "1.0.0");
         var metadata = CreateVersionMetadata("1.0.0", VersionStatus.Publishing);
         metadata.Publish = new PublishInfo { Profile = "prod-cdn", LastUploadAt = DateTime.UtcNow };
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
         metadata.Status = VersionStatus.Live;
         metadata.Publish!.PublishedAt = DateTime.UtcNow;
         metadata.Publish.ManifestUrl = "https://cdn.example.com/prod/1.0.0/manifest.json";
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
         var channelState = new ChannelState
         {
@@ -117,10 +117,10 @@ public class VersionStatusLifecycleTests : IDisposable
                 ManifestUrl = metadata.Publish.ManifestUrl
             }
         };
-        await _manager.SaveChannelStateAsync("prod", channelState);
+        await _manager.SaveChannelStateAsync("prod", channelState, TestContext.Current.CancellationToken);
 
-        var loadedMetadata = await _manager.LoadVersionMetadataAsync("prod", "1.0.0");
-        var loadedState = await _manager.LoadChannelStateAsync("prod");
+        var loadedMetadata = await _manager.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
+        var loadedState = await _manager.LoadChannelStateAsync("prod", TestContext.Current.CancellationToken);
 
         Assert.Equal(VersionStatus.Live, loadedMetadata!.Status);
         Assert.NotNull(loadedMetadata.Publish!.PublishedAt);
@@ -134,14 +134,14 @@ public class VersionStatusLifecycleTests : IDisposable
         _manager.CreateVersionStructure("prod", "1.1.0");
 
         var v1Metadata = CreateVersionMetadata("1.0.0", VersionStatus.Live);
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", v1Metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", v1Metadata, TestContext.Current.CancellationToken);
 
         // 1.1.0 goes live, 1.0.0 becomes superseded.
         var v2Metadata = CreateVersionMetadata("1.1.0", VersionStatus.Live);
-        await _manager.SaveVersionMetadataAsync("prod", "1.1.0", v2Metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.1.0", v2Metadata, TestContext.Current.CancellationToken);
 
         v1Metadata.Status = VersionStatus.Superseded;
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", v1Metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", v1Metadata, TestContext.Current.CancellationToken);
 
         var channelState = new ChannelState
         {
@@ -171,11 +171,11 @@ public class VersionStatusLifecycleTests : IDisposable
             ],
             RollbackAvailable = ["1.0.0"]
         };
-        await _manager.SaveChannelStateAsync("prod", channelState);
+        await _manager.SaveChannelStateAsync("prod", channelState, TestContext.Current.CancellationToken);
 
-        var loaded100 = await _manager.LoadVersionMetadataAsync("prod", "1.0.0");
-        var loaded110 = await _manager.LoadVersionMetadataAsync("prod", "1.1.0");
-        var state = await _manager.LoadChannelStateAsync("prod");
+        var loaded100 = await _manager.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
+        var loaded110 = await _manager.LoadVersionMetadataAsync("prod", "1.1.0", TestContext.Current.CancellationToken);
+        var state = await _manager.LoadChannelStateAsync("prod", TestContext.Current.CancellationToken);
 
         Assert.Equal(VersionStatus.Superseded, loaded100!.Status);
         Assert.Equal(VersionStatus.Live, loaded110!.Status);
@@ -188,13 +188,13 @@ public class VersionStatusLifecycleTests : IDisposable
     {
         _manager.CreateVersionStructure("prod", "1.0.0");
         var metadata = CreateVersionMetadata("1.0.0", VersionStatus.Superseded);
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
         // Archived after too many newer versions.
         metadata.Status = VersionStatus.Archived;
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
-        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.0.0");
+        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
 
         Assert.Equal(VersionStatus.Archived, loaded!.Status);
     }
@@ -204,12 +204,12 @@ public class VersionStatusLifecycleTests : IDisposable
     {
         _manager.CreateVersionStructure("prod", "1.0.0");
         var metadata = CreateVersionMetadata("1.0.0", VersionStatus.Building);
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
         metadata.Status = VersionStatus.Failed;
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
-        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.0.0");
+        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
 
         Assert.Equal(VersionStatus.Failed, loaded!.Status);
     }
@@ -244,8 +244,8 @@ public class VersionStatusLifecycleTests : IDisposable
             RollbackAvailable = ["1.1.0", "1.0.0"]
         };
 
-        await _manager.SaveChannelStateAsync("prod", channelState);
-        var loaded = await _manager.LoadChannelStateAsync("prod");
+        await _manager.SaveChannelStateAsync("prod", channelState, TestContext.Current.CancellationToken);
+        var loaded = await _manager.LoadChannelStateAsync("prod", TestContext.Current.CancellationToken);
 
         Assert.Equal(3, loaded!.History.Count);
         Assert.Equal("1.2.0", loaded.Current!.Version);
@@ -269,8 +269,8 @@ public class VersionStatusLifecycleTests : IDisposable
             ]
         };
 
-        await _manager.SaveStateAsync(state);
-        var loaded = await _manager.LoadStateAsync();
+        await _manager.SaveStateAsync(state, TestContext.Current.CancellationToken);
+        var loaded = await _manager.LoadStateAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, loaded.PendingPublish.Count);
         Assert.Contains(loaded.PendingPublish, p => p.Channel == "prod" && p.Version == "1.0.0");
@@ -311,8 +311,8 @@ public class VersionStatusLifecycleTests : IDisposable
             ]
         };
 
-        await _manager.SaveStateAsync(state);
-        var loaded = await _manager.LoadStateAsync();
+        await _manager.SaveStateAsync(state, TestContext.Current.CancellationToken);
+        var loaded = await _manager.LoadStateAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(3, loaded.RecentOperations.Count);
         Assert.Contains(loaded.RecentOperations, o => o.Type == "build" && o.Status == "failed");
@@ -337,8 +337,8 @@ public class VersionStatusLifecycleTests : IDisposable
             ]
         };
 
-        await _manager.SaveStateAsync(state);
-        var loaded = await _manager.LoadStateAsync();
+        await _manager.SaveStateAsync(state, TestContext.Current.CancellationToken);
+        var loaded = await _manager.LoadStateAsync(TestContext.Current.CancellationToken);
 
         Assert.Single(loaded.ActiveBuilds);
         Assert.Equal("prod", loaded.ActiveBuilds[0].Channel);
@@ -361,8 +361,8 @@ public class VersionStatusLifecycleTests : IDisposable
             EstimatedDeltaDownload = 50 * 1024 * 1024
         };
 
-        await _manager.SaveVersionMetadataAsync("prod", "1.1.0", metadata);
-        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.1.0");
+        await _manager.SaveVersionMetadataAsync("prod", "1.1.0", metadata, TestContext.Current.CancellationToken);
+        var loaded = await _manager.LoadVersionMetadataAsync("prod", "1.1.0", TestContext.Current.CancellationToken);
 
         Assert.NotNull(loaded!.Comparison);
         Assert.Equal("1.0.0", loaded.Comparison.PreviousVersion);
@@ -378,10 +378,10 @@ public class VersionStatusLifecycleTests : IDisposable
     {
         _manager.CreateVersionStructure("prod", "1.0.0");
         var metadata = CreateVersionMetadata("1.0.0", VersionStatus.Live);
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
         var metadataPath = Path.Combine(_manager.GetVersionPath("prod", "1.0.0"), "version.json");
-        var json = await File.ReadAllTextAsync(metadataPath);
+        var json = await File.ReadAllTextAsync(metadataPath, TestContext.Current.CancellationToken);
 
         Assert.Contains("\"status\": \"live\"", json);
         Assert.DoesNotContain("\"status\": 3", json); // not a number
@@ -398,11 +398,11 @@ public class VersionStatusLifecycleTests : IDisposable
         var prodMetadata = CreateVersionMetadata("1.0.0", VersionStatus.Live);
         var betaMetadata = CreateVersionMetadata("2.0.0-beta.1", VersionStatus.Staged);
 
-        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", prodMetadata);
-        await _manager.SaveVersionMetadataAsync("beta", "2.0.0-beta.1", betaMetadata);
+        await _manager.SaveVersionMetadataAsync("prod", "1.0.0", prodMetadata, TestContext.Current.CancellationToken);
+        await _manager.SaveVersionMetadataAsync("beta", "2.0.0-beta.1", betaMetadata, TestContext.Current.CancellationToken);
 
-        var loadedProd = await _manager.LoadVersionMetadataAsync("prod", "1.0.0");
-        var loadedBeta = await _manager.LoadVersionMetadataAsync("beta", "2.0.0-beta.1");
+        var loadedProd = await _manager.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
+        var loadedBeta = await _manager.LoadVersionMetadataAsync("beta", "2.0.0-beta.1", TestContext.Current.CancellationToken);
 
         Assert.Equal(VersionStatus.Live, loadedProd!.Status);
         Assert.Equal(VersionStatus.Staged, loadedBeta!.Status);

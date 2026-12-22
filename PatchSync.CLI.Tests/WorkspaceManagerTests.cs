@@ -45,7 +45,7 @@ public class WorkspaceManagerTests : IDisposable
         var manager = WorkspaceManager.ForPath(_tempDir);
         var config = CreateSampleConfig();
 
-        await manager.SaveConfigAsync(config);
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
 
         Assert.True(File.Exists(manager.ConfigPath));
         Assert.True(manager.Exists);
@@ -56,9 +56,9 @@ public class WorkspaceManagerTests : IDisposable
     {
         var manager = WorkspaceManager.ForPath(_tempDir);
         var config = CreateSampleConfig();
-        await manager.SaveConfigAsync(config);
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
 
-        var loaded = await manager.LoadConfigAsync();
+        var loaded = await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(config.Project.Name, loaded.Project.Name);
         Assert.Equal(config.Project.Id, loaded.Project.Id);
@@ -70,7 +70,7 @@ public class WorkspaceManagerTests : IDisposable
     {
         var manager = WorkspaceManager.ForPath(_tempDir);
 
-        await Assert.ThrowsAsync<WorkspaceException>(() => manager.LoadConfigAsync());
+        await Assert.ThrowsAsync<WorkspaceException>(() => manager.LoadConfigAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -170,8 +170,8 @@ public class WorkspaceManagerTests : IDisposable
             }
         };
 
-        await manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
-        var loaded = await manager.LoadVersionMetadataAsync("prod", "1.0.0");
+        await manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
+        var loaded = await manager.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
 
         Assert.NotNull(loaded);
         Assert.Equal("1.0.0", loaded.Version);
@@ -213,8 +213,8 @@ public class WorkspaceManagerTests : IDisposable
             RollbackAvailable = ["0.9.0"]
         };
 
-        await manager.SaveChannelStateAsync("prod", state);
-        var loaded = await manager.LoadChannelStateAsync("prod");
+        await manager.SaveChannelStateAsync("prod", state, TestContext.Current.CancellationToken);
+        var loaded = await manager.LoadChannelStateAsync("prod", TestContext.Current.CancellationToken);
 
         Assert.NotNull(loaded);
         Assert.Equal("prod", loaded.ChannelId);
@@ -253,8 +253,8 @@ public class WorkspaceManagerTests : IDisposable
             ]
         };
 
-        await manager.SaveStateAsync(state);
-        var loaded = await manager.LoadStateAsync();
+        await manager.SaveStateAsync(state, TestContext.Current.CancellationToken);
+        var loaded = await manager.LoadStateAsync(TestContext.Current.CancellationToken);
 
         Assert.Single(loaded.PendingPublish);
         Assert.Single(loaded.RecentOperations);
@@ -267,8 +267,8 @@ public class WorkspaceManagerTests : IDisposable
     {
         var manager = WorkspaceManager.ForPath(_tempDir);
         var config = CreateSampleConfig();
-        await manager.SaveConfigAsync(config);
-        await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
 
         Assert.True(manager.ValidateVersionPattern("prod", "1.0.0"));
         Assert.True(manager.ValidateVersionPattern("prod", "2.5.10"));
@@ -280,8 +280,8 @@ public class WorkspaceManagerTests : IDisposable
     {
         var manager = WorkspaceManager.ForPath(_tempDir);
         var config = CreateSampleConfig();
-        await manager.SaveConfigAsync(config);
-        await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
 
         Assert.False(manager.ValidateVersionPattern("prod", "1.0.0-beta.1")); // beta format on prod
         Assert.False(manager.ValidateVersionPattern("prod", "v1.0.0")); // has v prefix
@@ -293,8 +293,8 @@ public class WorkspaceManagerTests : IDisposable
     {
         var manager = WorkspaceManager.ForPath(_tempDir);
         var config = CreateSampleConfig();
-        await manager.SaveConfigAsync(config);
-        await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
 
         var defaultChannel = manager.GetDefaultChannelId();
 
@@ -306,8 +306,8 @@ public class WorkspaceManagerTests : IDisposable
     {
         var manager = WorkspaceManager.ForPath(_tempDir);
         var config = CreateSampleConfig();
-        await manager.SaveConfigAsync(config);
-        await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
 
         var profile = manager.GetPublishProfile("prod");
 
@@ -389,12 +389,12 @@ public class WorkspaceManagerTests : IDisposable
         var manager = WorkspaceManager.ForPath(_tempDir);
         manager.CreateDirectoryStructure();
 
-        await manager.CreateGitIgnoreAsync();
+        await manager.CreateGitIgnoreAsync(TestContext.Current.CancellationToken);
 
         var gitignorePath = Path.Combine(_tempDir, ".gitignore");
         Assert.True(File.Exists(gitignorePath));
 
-        var content = await File.ReadAllTextAsync(gitignorePath);
+        var content = await File.ReadAllTextAsync(gitignorePath, TestContext.Current.CancellationToken);
         Assert.Contains(".patchsync/", content);
     }
 

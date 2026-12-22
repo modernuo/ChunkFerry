@@ -52,14 +52,14 @@ public class PromoteCommandTests : IDisposable
         await SetupSourceVersionAsync("beta", "1.0.0-beta.1");
         var targetPath = _workspace.GetVersionPath("prod", "1.0.0");
         CopyDirectory(_workspace.GetVersionPath("beta", "1.0.0-beta.1"), targetPath);
-        var chunksBefore = await File.ReadAllBytesAsync(Path.Combine(targetPath, "chunks.bin"));
+        var chunksBefore = await File.ReadAllBytesAsync(Path.Combine(targetPath, "chunks.bin"), TestContext.Current.CancellationToken);
 
-        await ReleaseService.UpdateManifestVersionAsync(_workspace.GetManifestPath("prod", "1.0.0"), "1.0.0");
+        await ReleaseService.UpdateManifestVersionAsync(_workspace.GetManifestPath("prod", "1.0.0"), "1.0.0", TestContext.Current.CancellationToken);
 
         // Version changed, chunks.bin byte-identical, and the loader's size/SHA-256 pin still holds
         var loaded = await ReleaseTestHelper.LoadAsync(targetPath);
         Assert.Equal("1.0.0", loaded.Manifest.Version);
-        Assert.Equal(chunksBefore, await File.ReadAllBytesAsync(Path.Combine(targetPath, "chunks.bin")));
+        Assert.Equal(chunksBefore, await File.ReadAllBytesAsync(Path.Combine(targetPath, "chunks.bin"), TestContext.Current.CancellationToken));
         Assert.Equal(3, loaded.Manifest.Files.Count);
     }
 
@@ -71,7 +71,7 @@ public class PromoteCommandTests : IDisposable
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.0.0");
 
-        var sourceMetadata = await _workspace.LoadVersionMetadataAsync("beta", "1.0.0-beta.1");
+        var sourceMetadata = await _workspace.LoadVersionMetadataAsync("beta", "1.0.0-beta.1", TestContext.Current.CancellationToken);
 
         var targetMetadata = new VersionMetadata
         {
@@ -91,9 +91,9 @@ public class PromoteCommandTests : IDisposable
             }
         };
 
-        await _workspace.SaveVersionMetadataAsync("prod", "1.0.0", targetMetadata);
+        await _workspace.SaveVersionMetadataAsync("prod", "1.0.0", targetMetadata, TestContext.Current.CancellationToken);
 
-        var savedMetadata = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0");
+        var savedMetadata = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
         Assert.NotNull(savedMetadata?.PromotedFrom);
         Assert.Equal("beta", savedMetadata.PromotedFrom.SourceChannel);
         Assert.Equal("1.0.0-beta.1", savedMetadata.PromotedFrom.SourceVersion);
@@ -108,7 +108,7 @@ public class PromoteCommandTests : IDisposable
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.0.0");
 
-        var sourceMetadata = await _workspace.LoadVersionMetadataAsync("beta", "1.0.0-beta.1");
+        var sourceMetadata = await _workspace.LoadVersionMetadataAsync("beta", "1.0.0-beta.1", TestContext.Current.CancellationToken);
 
         var targetMetadata = new VersionMetadata
         {
@@ -127,9 +127,9 @@ public class PromoteCommandTests : IDisposable
             Chunking = sourceMetadata.Chunking
         };
 
-        await _workspace.SaveVersionMetadataAsync("prod", "1.0.0", targetMetadata);
+        await _workspace.SaveVersionMetadataAsync("prod", "1.0.0", targetMetadata, TestContext.Current.CancellationToken);
 
-        var savedMetadata = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0");
+        var savedMetadata = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
         Assert.Equal(originalBuildTime, savedMetadata!.Build.BuiltAt);
     }
 
@@ -141,7 +141,7 @@ public class PromoteCommandTests : IDisposable
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.0.0");
 
-        var sourceMetadata = await _workspace.LoadVersionMetadataAsync("beta", "1.0.0-beta.1");
+        var sourceMetadata = await _workspace.LoadVersionMetadataAsync("beta", "1.0.0-beta.1", TestContext.Current.CancellationToken);
 
         var channelState = new ChannelState
         {
@@ -160,9 +160,9 @@ public class PromoteCommandTests : IDisposable
             ]
         };
 
-        await _workspace.SaveChannelStateAsync("prod", channelState);
+        await _workspace.SaveChannelStateAsync("prod", channelState, TestContext.Current.CancellationToken);
 
-        var savedState = await _workspace.LoadChannelStateAsync("prod");
+        var savedState = await _workspace.LoadChannelStateAsync("prod", TestContext.Current.CancellationToken);
         Assert.NotNull(savedState);
         Assert.Single(savedState.History);
         Assert.Equal("1.0.0", savedState.History[0].Version);
@@ -178,7 +178,7 @@ public class PromoteCommandTests : IDisposable
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.0.0-beta.1");
 
-        var sourceMetadata = await _workspace.LoadVersionMetadataAsync("beta", "1.0.0-beta.1");
+        var sourceMetadata = await _workspace.LoadVersionMetadataAsync("beta", "1.0.0-beta.1", TestContext.Current.CancellationToken);
 
         var targetMetadata = new VersionMetadata
         {
@@ -198,10 +198,10 @@ public class PromoteCommandTests : IDisposable
             }
         };
 
-        await _workspace.SaveVersionMetadataAsync("prod", "1.0.0-beta.1", targetMetadata);
+        await _workspace.SaveVersionMetadataAsync("prod", "1.0.0-beta.1", targetMetadata, TestContext.Current.CancellationToken);
 
         Assert.True(_workspace.VersionExists("prod", "1.0.0-beta.1"));
-        var savedMetadata = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0-beta.1");
+        var savedMetadata = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0-beta.1", TestContext.Current.CancellationToken);
         Assert.Equal("prod", savedMetadata!.Channel);
     }
 
@@ -230,8 +230,8 @@ public class PromoteCommandTests : IDisposable
 
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "2.0.0");
-        await _workspace.SaveVersionMetadataAsync("prod", "2.0.0", metadata);
-        var loaded = await _workspace.LoadVersionMetadataAsync("prod", "2.0.0");
+        await _workspace.SaveVersionMetadataAsync("prod", "2.0.0", metadata, TestContext.Current.CancellationToken);
+        var loaded = await _workspace.LoadVersionMetadataAsync("prod", "2.0.0", TestContext.Current.CancellationToken);
 
         Assert.NotNull(loaded?.PromotedFrom);
         Assert.Equal("beta", loaded.PromotedFrom.SourceChannel);
@@ -263,8 +263,8 @@ public class PromoteCommandTests : IDisposable
 
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.6.0");
-        await _workspace.SaveVersionMetadataAsync("prod", "1.6.0", metadata);
-        var loaded = await _workspace.LoadVersionMetadataAsync("prod", "1.6.0");
+        await _workspace.SaveVersionMetadataAsync("prod", "1.6.0", metadata, TestContext.Current.CancellationToken);
+        var loaded = await _workspace.LoadVersionMetadataAsync("prod", "1.6.0", TestContext.Current.CancellationToken);
 
         Assert.NotNull(loaded?.BasedOn);
         Assert.Equal("prod", loaded.BasedOn.Channel);
@@ -304,8 +304,8 @@ public class PromoteCommandTests : IDisposable
 
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.0.0");
-        await _workspace.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
-        var loaded = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0");
+        await _workspace.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
+        var loaded = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
 
         Assert.NotNull(loaded?.FileOverrides);
         Assert.Equal(2, loaded.FileOverrides.Count);
@@ -336,8 +336,8 @@ public class PromoteCommandTests : IDisposable
 
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.1.0");
-        await _workspace.SaveVersionMetadataAsync("prod", "1.1.0", metadata);
-        var loaded = await _workspace.LoadVersionMetadataAsync("prod", "1.1.0");
+        await _workspace.SaveVersionMetadataAsync("prod", "1.1.0", metadata, TestContext.Current.CancellationToken);
+        var loaded = await _workspace.LoadVersionMetadataAsync("prod", "1.1.0", TestContext.Current.CancellationToken);
 
         Assert.NotNull(loaded?.Comparison);
         Assert.Equal(5, loaded.Comparison.NewFiles);

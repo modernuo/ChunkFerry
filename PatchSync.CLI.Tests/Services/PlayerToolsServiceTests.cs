@@ -382,7 +382,8 @@ public sealed class PlayerToolsServiceTests : IDisposable
                 ("a.bin", Files[0].Data), ("settings.ini", System.Text.Encoding.UTF8.GetBytes(settings)));
             await ReleaseTestHelper.BuildAsync(ws, "prod", version, input);
             var edit = await new PatchSync.CLI.Build.FileOperationsService(ws)
-                .SetStrategyAsync("prod", version, "settings.ini", UpdateStrategy.UpdateIfNotModified);
+                .SetStrategyAsync("prod", version, "settings.ini", UpdateStrategy.UpdateIfNotModified,
+                    cancellationToken: TestContext.Current.CancellationToken);
             Assert.True(edit.Success, edit.Message);
             var versionDir = ws.GetVersionPath("prod", version);
             foreach (var file in Directory.GetFiles(versionDir, "*", SearchOption.AllDirectories))
@@ -591,12 +592,12 @@ public sealed class PlayerToolsServiceTests : IDisposable
     [Fact]
     public void MapFailure_FilesInUseAndPendingCommit_ClearMessages()
     {
-        var inUse = PlayerToolsService.MapFailure(new InstallFilesInUseException(["client.exe", "art.uop"]), "patch", default).Error;
+        var inUse = PlayerToolsService.MapFailure(new InstallFilesInUseException(["client.exe", "art.uop"]), "patch", TestContext.Current.CancellationToken).Error;
         Assert.Contains("client.exe, art.uop", inUse.Message);
         Assert.Contains("nothing was changed", inUse.Hint);
 
         var pending = PlayerToolsService.MapFailure(
-            new PendingCommitException(new IOException("sharing violation on art.uop")), "patch", default).Error;
+            new PendingCommitException(new IOException("sharing violation on art.uop")), "patch", TestContext.Current.CancellationToken).Error;
         Assert.Contains("half-applied", pending.Message);
         Assert.Contains("sharing violation on art.uop", pending.Message);
         Assert.Contains("run again", pending.Hint);
@@ -605,11 +606,11 @@ public sealed class PlayerToolsServiceTests : IDisposable
     [Fact]
     public void MapFailure_PathConflict_DuringCommit_DoesNotClaimNothingChanged()
     {
-        var before = PlayerToolsService.MapFailure(new InstallPathConflictException("a/b", "a", "Blocked."), "patch", default).Error;
+        var before = PlayerToolsService.MapFailure(new InstallPathConflictException("a/b", "a", "Blocked."), "patch", TestContext.Current.CancellationToken).Error;
         Assert.Contains("nothing else was changed", before.Hint);
 
         var during = PlayerToolsService.MapFailure(
-            new InstallPathConflictException("a/b", "a", "Blocked.") { DuringCommit = true }, "patch", default).Error;
+            new InstallPathConflictException("a/b", "a", "Blocked.") { DuringCommit = true }, "patch", TestContext.Current.CancellationToken).Error;
         Assert.DoesNotContain("nothing else was changed", during.Hint);
         Assert.Contains("half-applied", during.Message);
     }

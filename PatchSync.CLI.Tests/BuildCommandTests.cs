@@ -77,9 +77,9 @@ public sealed class BuildCommandTests : IDisposable
         Assert.Equal(loaded.Manifest.ChunkTable.ChunkCount, meta.Chunking.TotalChunks);
 
         // Workspace bookkeeping.
-        var reloaded = await workspace.LoadVersionMetadataAsync("prod", "1.0.0");
+        var reloaded = await workspace.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
         Assert.Equal(VersionStatus.Staged, reloaded!.Status);
-        Assert.Contains((await workspace.LoadStateAsync()).PendingPublish, p => p.Channel == "prod" && p.Version == "1.0.0");
+        Assert.Contains((await workspace.LoadStateAsync(TestContext.Current.CancellationToken)).PendingPublish, p => p.Channel == "prod" && p.Version == "1.0.0");
     }
 
     [Fact]
@@ -185,9 +185,9 @@ public sealed class BuildCommandTests : IDisposable
     public async Task WorkspaceBuild_VanillaPreset_WritesRulesToManifest()
     {
         var workspace = await ReleaseTestHelper.InitWorkspaceAsync(Path.Combine(_root, "ws"), "prod");
-        var config = await workspace.LoadConfigAsync();
+        var config = await workspace.LoadConfigAsync(TestContext.Current.CancellationToken);
         config.Defaults!.Managed = new ManagedConfig { Preset = "vanilla-uo" };
-        await workspace.SaveConfigAsync(config);
+        await workspace.SaveConfigAsync(config, TestContext.Current.CancellationToken);
         var input = Source(
             ("client.exe", ReleaseTestHelper.Random(2000, 1)),
             ("uo.cfg", "player"u8.ToArray()),
@@ -304,7 +304,7 @@ public sealed class BuildCommandTests : IDisposable
             ("change.bin", ReleaseTestHelper.Random(100_000, 66)),
             ("added.bin", ReleaseTestHelper.Random(100_000, 8)));
 
-        var result = await new BuildComparer().CompareAsync(v2, baseManifest);
+        var result = await new BuildComparer().CompareAsync(v2, baseManifest, TestContext.Current.CancellationToken);
 
         Assert.Equal("1.0.0", result.BaseVersion);
         Assert.Equal(["added.bin"], result.NewFiles.Select(f => f.Path));

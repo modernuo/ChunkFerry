@@ -82,8 +82,8 @@ public class InitCommandTests : IDisposable
             }
         };
 
-        await manager.SaveConfigAsync(config);
-        var loaded = await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        var loaded = await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, loaded.SchemaVersion);
         Assert.Equal("Test Project", loaded.Project.Name);
@@ -108,11 +108,11 @@ public class InitCommandTests : IDisposable
             {
                 ChannelId = channel,
                 DisplayName = char.ToUpper(channel[0]) + channel[1..]
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
-        var prodState = await manager.LoadChannelStateAsync("prod");
-        var betaState = await manager.LoadChannelStateAsync("beta");
+        var prodState = await manager.LoadChannelStateAsync("prod", TestContext.Current.CancellationToken);
+        var betaState = await manager.LoadChannelStateAsync("beta", TestContext.Current.CancellationToken);
 
         Assert.NotNull(prodState);
         Assert.Equal("prod", prodState.ChannelId);
@@ -132,8 +132,8 @@ public class InitCommandTests : IDisposable
         var manager = WorkspaceManager.ForPath(workspacePath);
         manager.CreateDirectoryStructure();
 
-        await manager.SaveStateAsync(new WorkspaceState());
-        var state = await manager.LoadStateAsync();
+        await manager.SaveStateAsync(new WorkspaceState(), TestContext.Current.CancellationToken);
+        var state = await manager.LoadStateAsync(TestContext.Current.CancellationToken);
 
         Assert.Empty(state.PendingPublish);
         Assert.Empty(state.RecentOperations);
@@ -148,11 +148,11 @@ public class InitCommandTests : IDisposable
         var manager = WorkspaceManager.ForPath(workspacePath);
         manager.CreateDirectoryStructure();
 
-        await manager.CreateGitIgnoreAsync();
+        await manager.CreateGitIgnoreAsync(TestContext.Current.CancellationToken);
 
         var gitignorePath = Path.Combine(workspacePath, ".gitignore");
         Assert.True(File.Exists(gitignorePath));
-        var content = await File.ReadAllTextAsync(gitignorePath);
+        var content = await File.ReadAllTextAsync(gitignorePath, TestContext.Current.CancellationToken);
         Assert.Contains(".patchsync/", content);
     }
 
@@ -193,8 +193,8 @@ public class InitCommandTests : IDisposable
             }
         };
 
-        await manager.SaveConfigAsync(config);
-        await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
 
         Assert.True(manager.ValidateVersionPattern("prod", "1.0.0"));
         Assert.True(manager.ValidateVersionPattern("prod", "2.5.10"));
@@ -240,8 +240,8 @@ public class InitCommandTests : IDisposable
             }
         };
 
-        await manager.SaveConfigAsync(config);
-        await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
         var profile = manager.GetPublishProfile("prod");
 
         Assert.NotNull(profile);
@@ -271,8 +271,8 @@ public class InitCommandTests : IDisposable
             }
         };
 
-        await manager.SaveConfigAsync(config);
-        await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
         var defaultChannel = manager.GetDefaultChannelId();
 
         Assert.Equal("prod", defaultChannel);
@@ -296,10 +296,10 @@ public class InitCommandTests : IDisposable
             }
         };
 
-        await manager.SaveConfigAsync(config);
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
 
         // camelCase, indented.
-        var json = await File.ReadAllTextAsync(manager.ConfigPath);
+        var json = await File.ReadAllTextAsync(manager.ConfigPath, TestContext.Current.CancellationToken);
         Assert.Contains("\"schemaVersion\"", json);
         Assert.Contains("\"project\"", json);
         Assert.Contains("\"name\"", json);
@@ -372,12 +372,12 @@ public class InitCommandTests : IDisposable
             {
                 ChannelId = channel,
                 DisplayName = config.Channels[channel].DisplayName
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
-        await manager.SaveConfigAsync(config);
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
 
-        var loaded = await manager.LoadConfigAsync();
+        var loaded = await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(4, loaded.Channels.Count);
         Assert.True(loaded.Channels["prod"].IsDefault);
@@ -386,7 +386,7 @@ public class InitCommandTests : IDisposable
         foreach (var channel in channels)
         {
             Assert.True(Directory.Exists(manager.GetChannelPath(channel)));
-            var state = await manager.LoadChannelStateAsync(channel);
+            var state = await manager.LoadChannelStateAsync(channel, TestContext.Current.CancellationToken);
             Assert.NotNull(state);
             Assert.Equal(channel, state.ChannelId);
         }
