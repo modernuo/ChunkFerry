@@ -27,7 +27,8 @@ public sealed class CommandParsingTests
 
         Assert.Equal(cli.CurrentDirectory, ((StatusRequest)cli.Services.Requests[0]).WorkspacePath);
         Assert.Equal(Path.Combine(cli.CurrentDirectory, "other"), ((StatusRequest)cli.Services.Requests[1]).WorkspacePath);
-        Assert.Equal(Path.GetFullPath("/abs/ws"), ((StatusRequest)cli.Services.Requests[2]).WorkspacePath);
+        // Rooted paths resolve against the CLI's current directory (its drive on Windows), not the test process's.
+        Assert.Equal(Path.GetFullPath("/abs/ws", cli.CurrentDirectory), ((StatusRequest)cli.Services.Requests[2]).WorkspacePath);
     }
 
     [Fact]

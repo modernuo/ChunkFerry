@@ -83,11 +83,27 @@ public class KeygenCommandTests : IDisposable
         using var old = SigningKey.Generate();
         SigningKeyStore.Save(path, old, plaintext: true);
         var before = File.ReadAllBytes(path);
-        // Target is held open without sharing, so the final move fails.
-        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        using var fresh = SigningKey.Generate();
+        if (OperatingSystem.IsWindows())
         {
-            using var fresh = SigningKey.Generate();
-            Assert.ThrowsAny<Exception>(() => SigningKeyStore.Save(path, fresh, plaintext: true, overwrite: true));
+            // Target is held open without sharing, so the final move fails.
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.ThrowsAny<Exception>(() => SigningKeyStore.Save(path, fresh, plaintext: true, overwrite: true));
+        }
+        else
+        {
+            // POSIX renames ignore open handles; a read-only directory makes the write fail instead.
+            var mode = File.GetUnixFileMode(_dir);
+            File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            try
+            {
+                if (Environment.UserName == "root") Assert.Skip("root ignores directory permissions");
+                Assert.ThrowsAny<Exception>(() => SigningKeyStore.Save(path, fresh, plaintext: true, overwrite: true));
+            }
+            finally
+            {
+                File.SetUnixFileMode(_dir, mode);
+            }
         }
         Assert.Equal(before, File.ReadAllBytes(path));
         Assert.Equal(["f.key"], Directory.GetFiles(_dir).Select(Path.GetFileName).Where(n => n!.StartsWith("f.key") || n.StartsWith(".f.key")));
