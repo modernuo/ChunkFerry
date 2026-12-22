@@ -112,7 +112,7 @@ public sealed class ReleaseUploadPlanSigningTests : IDisposable
         foreach (var item in plan)
             target.Remote[item.RemotePath] = new byte[new FileInfo(item.LocalPath).Length];
 
-        var results = await ReleaseUploadPlan.ExecuteAsync(plan, target, force: false);
+        var results = await ReleaseUploadPlan.ExecuteAsync(plan, target, force: false, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(["p/manifest.json", "p/manifest.json.sig"], target.Log.Select(e => e.Path));
         Assert.All(results.Where(r => r.Item.RemotePath.Contains("/bundles/") || r.Item.RemotePath.EndsWith("chunks.bin")),
@@ -126,14 +126,14 @@ public sealed class ReleaseUploadPlanSigningTests : IDisposable
         await BuildAsync(workspace);
         var dir = workspace.GetVersionPath("prod", "1.0.0");
         using var keys = WorkspaceSigning.ResolveKeys(workspace.Config!, workspace.WorkspacePath);
-        var plan = await ReleaseUploadPlan.SignAndValidateAsync(dir, "prod/versions/1.0.0", keys);
+        var plan = await ReleaseUploadPlan.SignAndValidateAsync(dir, "prod/versions/1.0.0", keys, TestContext.Current.CancellationToken);
 
         var target = new RecordingTarget();
         target.Remote["prod/versions/1.0.0/manifest.json"] = File.ReadAllBytes(Path.Combine(dir, "manifest.json"));
         target.Remote["prod/versions/1.0.0/manifest.json.sig"] = "[{\"other\":1}]"u8.ToArray();
 
-        var resumed = await ReleaseUploadPlan.PrepareResumeAsync(plan, target, force: false);
-        await ReleaseUploadPlan.ExecuteAsync(resumed, target, force: false);
+        var resumed = await ReleaseUploadPlan.PrepareResumeAsync(plan, target, force: false, TestContext.Current.CancellationToken);
+        await ReleaseUploadPlan.ExecuteAsync(resumed, target, force: false, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(File.ReadAllBytes(Path.Combine(dir, "manifest.json.sig")), target.Remote["prod/versions/1.0.0/manifest.json.sig"]);
     }
@@ -147,12 +147,12 @@ public sealed class ReleaseUploadPlanSigningTests : IDisposable
         using var stranger = SigningKey.Generate();
 
         var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() =>
-            ReleaseUploadPlan.CreateValidatedAsync(dir, "prod/versions/1.0.0", [stranger.PublicKey]));
+            ReleaseUploadPlan.CreateValidatedAsync(dir, "prod/versions/1.0.0", [stranger.PublicKey], TestContext.Current.CancellationToken));
         Assert.Contains("does not verify", ex.Message);
 
         File.Delete(Path.Combine(dir, "manifest.json.sig"));
         await Assert.ThrowsAsync<InvalidReleaseException>(() =>
-            ReleaseUploadPlan.CreateValidatedAsync(dir, "prod/versions/1.0.0", [stranger.PublicKey]));
+            ReleaseUploadPlan.CreateValidatedAsync(dir, "prod/versions/1.0.0", [stranger.PublicKey], TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -241,9 +241,9 @@ public sealed class ReleaseUploadPlanSigningTests : IDisposable
     {
         var workspace = await ReleaseTestHelper.InitWorkspaceAsync(Path.Combine(_root, "ws"), "prod");
         await BuildAsync(workspace);   // unsigned build
-        var config = await workspace.LoadConfigAsync();
+        var config = await workspace.LoadConfigAsync(TestContext.Current.CancellationToken);
         config.Signing = new SigningConfig { KeyPath = "missing.key" };
-        await workspace.SaveConfigAsync(config);
+        await workspace.SaveConfigAsync(config, TestContext.Current.CancellationToken);
         var target = new RecordingTarget();
 
         var result = await ReleaseTestHelper.PublishAsync(workspace, "prod", "1.0.0", target);

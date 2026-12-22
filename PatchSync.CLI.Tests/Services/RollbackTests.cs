@@ -14,7 +14,7 @@ using PatchSync.SDK.Storage;
 
 namespace PatchSync.CLI.Tests.Services;
 
-/// <summary><c>rollback</c> through <see cref="ReleaseService.RollbackAsync"/> (P7 T5).</summary>
+/// <summary><c>rollback</c> through <see cref="ReleaseService.RollbackAsync"/>.</summary>
 [Collection(SigningEnvironmentCollection.Name)]
 public sealed class RollbackTests : IDisposable
 {
@@ -454,7 +454,7 @@ public sealed class RollbackTests : IDisposable
         Assert.Equal(VersionStatus.RolledBack, (await workspace.LoadVersionMetadataAsync("prod", "1.0.1", Ct))!.Status);
     }
 
-    // ---- `patchsync rollback` through the command layer ----
+    // `patchsync rollback` through the command layer.
 
     /// <summary>Runs <c>rollback</c> over this test's service; a terminal host answers confirmations with <paramref name="confirm"/>.</summary>
     private Task<int> CliRollbackAsync(TextWriter output, Func<string, bool>? confirm, params string[] args)

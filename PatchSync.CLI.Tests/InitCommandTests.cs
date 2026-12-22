@@ -4,10 +4,7 @@ using PatchSync.CLI.Workspace;
 namespace PatchSync.CLI.Tests;
 
 /// <summary>
-/// Integration tests for InitCommand workspace initialization.
-/// Tests workspace creation, structure, and configuration files.
-/// Note: These tests use WorkspaceManager directly to simulate init behavior,
-/// since InitCommand's interactive prompts are not easily testable.
+/// Workspace initialization through WorkspaceManager: structure and configuration files.
 /// </summary>
 public class InitCommandTests : IDisposable
 {
@@ -37,20 +34,17 @@ public class InitCommandTests : IDisposable
     [Fact]
     public async Task Init_CreatesWorkspaceStructure()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "my-game");
         Directory.CreateDirectory(workspacePath);
         var manager = WorkspaceManager.ForPath(workspacePath);
         var channels = new[] { "prod", "beta", "dev" };
 
-        // Act - simulate init command behavior
         manager.CreateDirectoryStructure();
         foreach (var channel in channels)
         {
             manager.CreateChannelStructure(channel);
         }
 
-        // Assert
         Assert.True(Directory.Exists(manager.InternalPath));
         Assert.True(Directory.Exists(manager.ChannelsPath));
         foreach (var channel in channels)
@@ -62,7 +56,6 @@ public class InitCommandTests : IDisposable
     [Fact]
     public async Task Init_CreatesConfigWithCorrectDefaults()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "test-project");
         Directory.CreateDirectory(workspacePath);
         var manager = WorkspaceManager.ForPath(workspacePath);
@@ -89,11 +82,9 @@ public class InitCommandTests : IDisposable
             }
         };
 
-        // Act
-        await manager.SaveConfigAsync(config);
-        var loaded = await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        var loaded = await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
 
-        // Assert
         Assert.Equal(1, loaded.SchemaVersion);
         Assert.Equal("Test Project", loaded.Project.Name);
         Assert.Equal("test-project", loaded.Project.Id);
@@ -104,7 +95,6 @@ public class InitCommandTests : IDisposable
     [Fact]
     public async Task Init_CreatesChannelStates()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "game");
         Directory.CreateDirectory(workspacePath);
         var manager = WorkspaceManager.ForPath(workspacePath);
@@ -118,14 +108,12 @@ public class InitCommandTests : IDisposable
             {
                 ChannelId = channel,
                 DisplayName = char.ToUpper(channel[0]) + channel[1..]
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
-        // Act
-        var prodState = await manager.LoadChannelStateAsync("prod");
-        var betaState = await manager.LoadChannelStateAsync("beta");
+        var prodState = await manager.LoadChannelStateAsync("prod", TestContext.Current.CancellationToken);
+        var betaState = await manager.LoadChannelStateAsync("beta", TestContext.Current.CancellationToken);
 
-        // Assert
         Assert.NotNull(prodState);
         Assert.Equal("prod", prodState.ChannelId);
         Assert.Equal("Prod", prodState.DisplayName);
@@ -139,17 +127,14 @@ public class InitCommandTests : IDisposable
     [Fact]
     public async Task Init_CreatesEmptyWorkspaceState()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "game");
         Directory.CreateDirectory(workspacePath);
         var manager = WorkspaceManager.ForPath(workspacePath);
         manager.CreateDirectoryStructure();
 
-        // Act
-        await manager.SaveStateAsync(new WorkspaceState());
-        var state = await manager.LoadStateAsync();
+        await manager.SaveStateAsync(new WorkspaceState(), TestContext.Current.CancellationToken);
+        var state = await manager.LoadStateAsync(TestContext.Current.CancellationToken);
 
-        // Assert
         Assert.Empty(state.PendingPublish);
         Assert.Empty(state.RecentOperations);
         Assert.Empty(state.ActiveBuilds);
@@ -158,26 +143,22 @@ public class InitCommandTests : IDisposable
     [Fact]
     public async Task Init_CreatesGitIgnore()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "game");
         Directory.CreateDirectory(workspacePath);
         var manager = WorkspaceManager.ForPath(workspacePath);
         manager.CreateDirectoryStructure();
 
-        // Act
-        await manager.CreateGitIgnoreAsync();
+        await manager.CreateGitIgnoreAsync(TestContext.Current.CancellationToken);
 
-        // Assert
         var gitignorePath = Path.Combine(workspacePath, ".gitignore");
         Assert.True(File.Exists(gitignorePath));
-        var content = await File.ReadAllTextAsync(gitignorePath);
+        var content = await File.ReadAllTextAsync(gitignorePath, TestContext.Current.CancellationToken);
         Assert.Contains(".patchsync/", content);
     }
 
     [Fact]
     public async Task Init_ChannelConfigHasVersionPattern()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "game");
         Directory.CreateDirectory(workspacePath);
         var manager = WorkspaceManager.ForPath(workspacePath);
@@ -212,11 +193,9 @@ public class InitCommandTests : IDisposable
             }
         };
 
-        // Act
-        await manager.SaveConfigAsync(config);
-        await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
 
-        // Assert - validate version patterns
         Assert.True(manager.ValidateVersionPattern("prod", "1.0.0"));
         Assert.True(manager.ValidateVersionPattern("prod", "2.5.10"));
         Assert.False(manager.ValidateVersionPattern("prod", "1.0.0-beta.1"));
@@ -230,7 +209,6 @@ public class InitCommandTests : IDisposable
     [Fact]
     public async Task Init_PublishProfilesConfigured()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "game");
         Directory.CreateDirectory(workspacePath);
         var manager = WorkspaceManager.ForPath(workspacePath);
@@ -262,12 +240,10 @@ public class InitCommandTests : IDisposable
             }
         };
 
-        // Act
-        await manager.SaveConfigAsync(config);
-        await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
         var profile = manager.GetPublishProfile("prod");
 
-        // Assert
         Assert.NotNull(profile);
         Assert.Equal("s3", profile.Type);
         Assert.Equal("game-cdn", profile.Bucket);
@@ -278,7 +254,6 @@ public class InitCommandTests : IDisposable
     [Fact]
     public async Task Init_GetDefaultChannelId_ReturnsFirstChannel()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "game");
         Directory.CreateDirectory(workspacePath);
         var manager = WorkspaceManager.ForPath(workspacePath);
@@ -296,19 +271,16 @@ public class InitCommandTests : IDisposable
             }
         };
 
-        // Act
-        await manager.SaveConfigAsync(config);
-        await manager.LoadConfigAsync();
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
+        await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
         var defaultChannel = manager.GetDefaultChannelId();
 
-        // Assert
         Assert.Equal("prod", defaultChannel);
     }
 
     [Fact]
     public async Task Init_ConfigJsonIsValidFormat()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "game");
         Directory.CreateDirectory(workspacePath);
         var manager = WorkspaceManager.ForPath(workspacePath);
@@ -324,18 +296,16 @@ public class InitCommandTests : IDisposable
             }
         };
 
-        // Act
-        await manager.SaveConfigAsync(config);
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
 
-        // Assert - verify JSON is properly formatted (camelCase, indented)
-        var json = await File.ReadAllTextAsync(manager.ConfigPath);
+        // camelCase, indented.
+        var json = await File.ReadAllTextAsync(manager.ConfigPath, TestContext.Current.CancellationToken);
         Assert.Contains("\"schemaVersion\"", json);
         Assert.Contains("\"project\"", json);
         Assert.Contains("\"name\"", json);
         Assert.DoesNotContain("\"SchemaVersion\"", json);
         Assert.DoesNotContain("\"Project\"", json);
 
-        // Verify it's valid JSON
         var doc = JsonDocument.Parse(json);
         Assert.NotNull(doc);
     }
@@ -343,26 +313,22 @@ public class InitCommandTests : IDisposable
     [Fact]
     public void Init_WorkspaceAlreadyExists_CanBeDetected()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "existing");
         Directory.CreateDirectory(workspacePath);
         var manager = WorkspaceManager.ForPath(workspacePath);
         manager.CreateDirectoryStructure();
 
-        // Create config file to mark as existing workspace
+        // A config file marks an existing workspace.
         File.WriteAllText(manager.ConfigPath, "{}");
 
-        // Act
         var newManager = WorkspaceManager.ForPath(workspacePath);
 
-        // Assert
         Assert.True(newManager.Exists);
     }
 
     [Fact]
     public void Init_FindWorkspace_FindsExistingWorkspace()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "game-project");
         var subDir = Path.Combine(workspacePath, "src", "deep", "nested");
         Directory.CreateDirectory(workspacePath);
@@ -372,10 +338,8 @@ public class InitCommandTests : IDisposable
         manager.CreateDirectoryStructure();
         File.WriteAllText(manager.ConfigPath, "{}");
 
-        // Act
         var found = WorkspaceManager.FindWorkspace(subDir);
 
-        // Assert
         Assert.NotNull(found);
         Assert.Equal(Path.GetFullPath(workspacePath), found.WorkspacePath);
     }
@@ -383,7 +347,6 @@ public class InitCommandTests : IDisposable
     [Fact]
     public async Task Init_MultipleChannels_EachHasCorrectConfig()
     {
-        // Arrange
         var workspacePath = Path.Combine(_tempDir, "game");
         Directory.CreateDirectory(workspacePath);
         var manager = WorkspaceManager.ForPath(workspacePath);
@@ -409,15 +372,13 @@ public class InitCommandTests : IDisposable
             {
                 ChannelId = channel,
                 DisplayName = config.Channels[channel].DisplayName
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
-        await manager.SaveConfigAsync(config);
+        await manager.SaveConfigAsync(config, TestContext.Current.CancellationToken);
 
-        // Act
-        var loaded = await manager.LoadConfigAsync();
+        var loaded = await manager.LoadConfigAsync(TestContext.Current.CancellationToken);
 
-        // Assert
         Assert.Equal(4, loaded.Channels.Count);
         Assert.True(loaded.Channels["prod"].IsDefault);
         Assert.False(loaded.Channels["beta"].IsDefault);
@@ -425,7 +386,7 @@ public class InitCommandTests : IDisposable
         foreach (var channel in channels)
         {
             Assert.True(Directory.Exists(manager.GetChannelPath(channel)));
-            var state = await manager.LoadChannelStateAsync(channel);
+            var state = await manager.LoadChannelStateAsync(channel, TestContext.Current.CancellationToken);
             Assert.NotNull(state);
             Assert.Equal(channel, state.ChannelId);
         }

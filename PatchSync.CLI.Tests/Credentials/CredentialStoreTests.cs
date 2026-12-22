@@ -34,8 +34,6 @@ public class CredentialStoreTests : IDisposable
         CloudflareToken = "cf-token"
     };
 
-    // --- Environment ---
-
     [Fact]
     public void Env_AllSet_Loads()
     {
@@ -96,8 +94,6 @@ public class CredentialStoreTests : IDisposable
         Assert.Throws<NotSupportedException>(() => store.Save(Sample()));
         Assert.Throws<NotSupportedException>(() => store.Delete());
     }
-
-    // --- Chain ---
 
     [Fact]
     public void Chain_EnvWinsOverFile_NoMerge()
@@ -162,8 +158,6 @@ public class CredentialStoreTests : IDisposable
         Assert.False(chain.Delete());
     }
 
-    // --- Factory ---
-
     [Fact]
     public void Factory_Windows_PicksDpapi_OtherPicksPosix()
     {
@@ -192,8 +186,6 @@ public class CredentialStoreTests : IDisposable
         Assert.Equal(Path.Combine("/home/me", ".config", "patchsync"),
             CredentialStoreFactory.DefaultConfigDirectory(Env(("HOME", "/home/me")), isWindows: false));
     }
-
-    // --- POSIX file ---
 
     [Fact]
     public void Posix_Save_CreatesMode0600()
@@ -350,8 +342,6 @@ public class CredentialStoreTests : IDisposable
         Assert.Null(load.Credentials);
         Assert.Contains("re-enter credentials", load.Error);
     }
-
-    // --- DPAPI ---
 
     [Fact]
     public void Dpapi_RoundTrip()

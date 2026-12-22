@@ -639,7 +639,7 @@ public sealed class CommandParsingTests
             return null;
         };
 
-        Assert.Equal(ExitCodes.Cancelled, await cli.RunAsync(["build", "-v", "1.0.0", "--json"], cts.Token));
+        Assert.Equal(ExitCodes.Cancelled, await cli.RunWithTokenAsync(["build", "-v", "1.0.0", "--json"], cts.Token));
 
         using var doc = JsonDocument.Parse(cli.Stdout.ToString());
         Assert.Equal("cancelled", doc.RootElement.GetProperty("error").GetProperty("code").GetString());
@@ -727,8 +727,8 @@ public sealed class CommandParsingTests
             },
         };
 
-        Assert.Equal(ExitCodes.Cancelled, await credentials.RunAsync(["publish"], credentialsCts.Token));
-        Assert.Equal(ExitCodes.Cancelled, await confirm.RunAsync(["publish"], confirmCts.Token));
+        Assert.Equal(ExitCodes.Cancelled, await credentials.RunWithTokenAsync(["publish"], credentialsCts.Token));
+        Assert.Equal(ExitCodes.Cancelled, await confirm.RunWithTokenAsync(["publish"], confirmCts.Token));
 
         Assert.Single(confirm.Services.Requests);
         Assert.Empty(confirm.Services.SavedCredentials);

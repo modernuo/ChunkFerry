@@ -153,9 +153,9 @@ public sealed class WorkspaceSigningTests : IDisposable
         var workspace = await ReleaseTestHelper.InitWorkspaceAsync(Path.Combine(_root, "ws"), "prod");
         using var key = SigningKey.Generate();
         SigningKeyStore.Save(Path.Combine(workspace.WorkspacePath, "signing.key"), key, plaintext: true);
-        var config = await workspace.LoadConfigAsync();
+        var config = await workspace.LoadConfigAsync(TestContext.Current.CancellationToken);
         config.Signing = new SigningConfig { KeyPath = "signing.key" };
-        await workspace.SaveConfigAsync(config);
+        await workspace.SaveConfigAsync(config, TestContext.Current.CancellationToken);
 
         var input = ReleaseTestHelper.WriteTree(Path.Combine(_root, "src"), ("a.bin", ReleaseTestHelper.Random(100_000, 1)));
         var outcome = await ReleaseTestHelper.BuildAsync(workspace, "prod", "1.0.0", input);
@@ -193,9 +193,9 @@ public sealed class WorkspaceSigningTests : IDisposable
     public async Task Build_ConfiguredKeyMissing_FailsBeforeBuilding()
     {
         var workspace = await ReleaseTestHelper.InitWorkspaceAsync(Path.Combine(_root, "ws"), "prod");
-        var config = await workspace.LoadConfigAsync();
+        var config = await workspace.LoadConfigAsync(TestContext.Current.CancellationToken);
         config.Signing = new SigningConfig { KeyPath = "missing.key" };
-        await workspace.SaveConfigAsync(config);
+        await workspace.SaveConfigAsync(config, TestContext.Current.CancellationToken);
         var input = ReleaseTestHelper.WriteTree(Path.Combine(_root, "src"), ("a.bin", ReleaseTestHelper.Random(50_000, 3)));
 
         await Assert.ThrowsAsync<WorkspaceException>(() => ReleaseTestHelper.BuildAsync(workspace, "prod", "1.0.0", input));
@@ -215,17 +215,17 @@ public sealed class WorkspaceSigningTests : IDisposable
         // Strategy edit rewrites the manifest: the signature is removed.
         File.WriteAllText(sig, "[]");
         var result = await new FileOperationsService(workspace)
-            .SetStrategyAsync("prod", "1.0.0", "config.ini", UpdateStrategy.CreateOnly, "test");
+            .SetStrategyAsync("prod", "1.0.0", "config.ini", UpdateStrategy.CreateOnly, "test", TestContext.Current.CancellationToken);
         Assert.True(result.Success, result.Message);
         Assert.False(File.Exists(sig));
 
         // Promote that does not change the version keeps the (still valid) signature.
         File.WriteAllText(sig, "[]");
-        await ReleaseService.UpdateManifestVersionAsync(manifestPath, "1.0.0");
+        await ReleaseService.UpdateManifestVersionAsync(manifestPath, "1.0.0", TestContext.Current.CancellationToken);
         Assert.True(File.Exists(sig));
 
         // Promote that rewrites the version removes it.
-        await ReleaseService.UpdateManifestVersionAsync(manifestPath, "1.0.1");
+        await ReleaseService.UpdateManifestVersionAsync(manifestPath, "1.0.1", TestContext.Current.CancellationToken);
         Assert.False(File.Exists(sig));
     }
 

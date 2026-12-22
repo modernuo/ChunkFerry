@@ -76,7 +76,7 @@ public class ReleaseUploadPlanTests : IDisposable
         var input = ReleaseTestHelper.WriteTree(Path.Combine(_root, "in"), ("a.bin", ReleaseTestHelper.Random(300_000, 1)));
         await ReleaseTestHelper.BuildAsync(ws, "prod", "1.0", input);
 
-        var plan = await ReleaseUploadPlan.CreateValidatedAsync(ws.GetVersionPath("prod", "1.0"), "prod/versions/1.0");
+        var plan = await ReleaseUploadPlan.CreateValidatedAsync(ws.GetVersionPath("prod", "1.0"), "prod/versions/1.0", TestContext.Current.CancellationToken);
 
         Assert.EndsWith("/chunks.bin", plan[^2].RemotePath);
         Assert.EndsWith("/manifest.json", plan[^1].RemotePath);
@@ -94,11 +94,11 @@ public class ReleaseUploadPlanTests : IDisposable
         var bundle = Path.Combine(dir, "bundles", "0000.psb");
         var saved = File.ReadAllBytes(bundle);
         File.Delete(bundle);
-        Assert.Contains("0000.psb", (await Assert.ThrowsAsync<InvalidReleaseException>(() => ReleaseUploadPlan.CreateValidatedAsync(dir, "p/versions/1.0"))).Message);
+        Assert.Contains("0000.psb", (await Assert.ThrowsAsync<InvalidReleaseException>(() => ReleaseUploadPlan.CreateValidatedAsync(dir, "p/versions/1.0", TestContext.Current.CancellationToken))).Message);
         File.WriteAllBytes(bundle, saved);
 
         File.Delete(Path.Combine(dir, "chunks.bin"));
-        Assert.Contains("chunks.bin", (await Assert.ThrowsAsync<InvalidReleaseException>(() => ReleaseUploadPlan.CreateValidatedAsync(dir, "p/versions/1.0"))).Message);
+        Assert.Contains("chunks.bin", (await Assert.ThrowsAsync<InvalidReleaseException>(() => ReleaseUploadPlan.CreateValidatedAsync(dir, "p/versions/1.0", TestContext.Current.CancellationToken))).Message);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class ReleaseUploadPlanTests : IDisposable
         await ReleaseTestHelper.BuildAsync(ws, "prod", "1.0", input);
 
         var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() =>
-            ReleaseUploadPlan.CreateValidatedAsync(ws.GetVersionPath("prod", "1.0"), "prod/versions/1.1"));
+            ReleaseUploadPlan.CreateValidatedAsync(ws.GetVersionPath("prod", "1.0"), "prod/versions/1.1", TestContext.Current.CancellationToken));
         Assert.Contains("'1.1'", ex.Message);
         Assert.Contains("'1.0'", ex.Message);
     }
@@ -126,7 +126,7 @@ public class ReleaseUploadPlanTests : IDisposable
         File.WriteAllBytes(table, bytes);
 
         var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() =>
-            ReleaseUploadPlan.CreateValidatedAsync(ws.GetVersionPath("prod", "1.0"), "prod/versions/1.0"));
+            ReleaseUploadPlan.CreateValidatedAsync(ws.GetVersionPath("prod", "1.0"), "prod/versions/1.0", TestContext.Current.CancellationToken));
         Assert.Contains("chunks.bin does not match manifest", ex.Message);
     }
 
@@ -164,7 +164,7 @@ public class ReleaseUploadPlanTests : IDisposable
     {
         var plan = ReleaseUploadPlan.Create(MakeVersionDir(), "p");
         var target = new FakeTarget();
-        await ReleaseUploadPlan.ExecuteAsync(plan, target, force: false);
+        await ReleaseUploadPlan.ExecuteAsync(plan, target, force: false, ct: TestContext.Current.CancellationToken);
         Assert.Equal(plan.Select(i => i.RemotePath), target.Uploaded);
     }
 
@@ -174,7 +174,7 @@ public class ReleaseUploadPlanTests : IDisposable
         var plan = ReleaseUploadPlan.Create(MakeVersionDir(), "p");
         var target = new FakeTarget { FailOn = "p/bundles/0001.psb" };
 
-        var ex = await Assert.ThrowsAsync<UploadFailedException>(() => ReleaseUploadPlan.ExecuteAsync(plan, target, false));
+        var ex = await Assert.ThrowsAsync<UploadFailedException>(() => ReleaseUploadPlan.ExecuteAsync(plan, target, false, ct: TestContext.Current.CancellationToken));
 
         Assert.Contains("p/bundles/0001.psb", ex.Message);
         Assert.Equal(["p/bundles/0000.psb"], target.Uploaded);
@@ -185,18 +185,18 @@ public class ReleaseUploadPlanTests : IDisposable
     {
         var plan = ReleaseUploadPlan.Create(MakeVersionDir(), "p");
         var target = new FakeTarget { FailOn = "p/bundles/0002.psb" };
-        await Assert.ThrowsAsync<UploadFailedException>(() => ReleaseUploadPlan.ExecuteAsync(plan, target, false));
+        await Assert.ThrowsAsync<UploadFailedException>(() => ReleaseUploadPlan.ExecuteAsync(plan, target, false, ct: TestContext.Current.CancellationToken));
 
         target.FailOn = null;
         target.Uploaded.Clear();
-        var results = await ReleaseUploadPlan.ExecuteAsync(plan, target, false);
+        var results = await ReleaseUploadPlan.ExecuteAsync(plan, target, false, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(["p/bundles/0002.psb", "p/chunks.bin", "p/manifest.json"], target.Uploaded);
         Assert.Equal(2, results.Count(r => r.Skipped));
 
         // Even when everything is present, manifest.json is rewritten last.
         target.Uploaded.Clear();
-        await ReleaseUploadPlan.ExecuteAsync(plan, target, false);
+        await ReleaseUploadPlan.ExecuteAsync(plan, target, false, ct: TestContext.Current.CancellationToken);
         Assert.Equal(["p/manifest.json"], target.Uploaded);
     }
 
@@ -206,11 +206,11 @@ public class ReleaseUploadPlanTests : IDisposable
         var plan = ReleaseUploadPlan.Create(MakeVersionDir(), "p");
         var target = new FakeTarget();
         target.Remote["p/bundles/0000.psb"] = 1; // wrong size
-        await ReleaseUploadPlan.ExecuteAsync(plan, target, false);
+        await ReleaseUploadPlan.ExecuteAsync(plan, target, false, ct: TestContext.Current.CancellationToken);
         Assert.Contains("p/bundles/0000.psb", target.Uploaded);
 
         target.Uploaded.Clear();
-        await ReleaseUploadPlan.ExecuteAsync(plan, target, force: true);
+        await ReleaseUploadPlan.ExecuteAsync(plan, target, force: true, ct: TestContext.Current.CancellationToken);
         Assert.Equal(plan.Count, target.Uploaded.Count);
     }
 
@@ -218,7 +218,7 @@ public class ReleaseUploadPlanTests : IDisposable
     public async Task PublishChannelJson_UsesNoCache()
     {
         var target = new FakeTarget();
-        await ReleaseUploadPlan.PublishChannelJsonAsync(target, "prod/channel.json", "{}");
+        await ReleaseUploadPlan.PublishChannelJsonAsync(target, "prod/channel.json", "{}", TestContext.Current.CancellationToken);
         Assert.Equal([("prod/channel.json", "application/json", "no-cache")], target.BytesUploads);
     }
 
@@ -227,12 +227,12 @@ public class ReleaseUploadPlanTests : IDisposable
     {
         var plan = ReleaseUploadPlan.Create(MakeVersionDir(), "p");
         var target = new FakeTarget();
-        await ReleaseUploadPlan.ExecuteAsync(plan, target, false);
+        await ReleaseUploadPlan.ExecuteAsync(plan, target, false, ct: TestContext.Current.CancellationToken);
         target.RemoteBytes["p/manifest.json"] = File.ReadAllBytes(plan[^1].LocalPath);
         target.Uploaded.Clear();
 
-        var prepared = await ReleaseUploadPlan.PrepareResumeAsync(plan, target, false);
-        await ReleaseUploadPlan.ExecuteAsync(prepared, target, false);
+        var prepared = await ReleaseUploadPlan.PrepareResumeAsync(plan, target, false, TestContext.Current.CancellationToken);
+        await ReleaseUploadPlan.ExecuteAsync(prepared, target, false, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(["p/manifest.json"], target.Uploaded);
     }
@@ -244,11 +244,11 @@ public class ReleaseUploadPlanTests : IDisposable
         var target = new FakeTarget();
         target.RemoteBytes["p/manifest.json"] = [1, 2, 3];
 
-        var ex = await Assert.ThrowsAsync<VersionConflictException>(() => ReleaseUploadPlan.PrepareResumeAsync(plan, target, false));
+        var ex = await Assert.ThrowsAsync<VersionConflictException>(() => ReleaseUploadPlan.PrepareResumeAsync(plan, target, false, TestContext.Current.CancellationToken));
         Assert.Contains("new version", ex.Message);
         Assert.Empty(target.Uploaded);
 
-        Assert.Same(plan, await ReleaseUploadPlan.PrepareResumeAsync(plan, target, force: true));
+        Assert.Same(plan, await ReleaseUploadPlan.PrepareResumeAsync(plan, target, force: true, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -259,8 +259,8 @@ public class ReleaseUploadPlanTests : IDisposable
         var target = new FakeTarget();
         foreach (var i in plan) target.Remote[i.RemotePath] = new FileInfo(i.LocalPath).Length;
 
-        var prepared = await ReleaseUploadPlan.PrepareResumeAsync(plan, target, false);
-        await ReleaseUploadPlan.ExecuteAsync(prepared, target, false);
+        var prepared = await ReleaseUploadPlan.PrepareResumeAsync(plan, target, false, TestContext.Current.CancellationToken);
+        await ReleaseUploadPlan.ExecuteAsync(prepared, target, false, ct: TestContext.Current.CancellationToken);
 
         Assert.All(prepared, i => Assert.False(i.SkipIfSameSize));
         Assert.Equal(plan.Select(i => i.RemotePath), target.Uploaded);

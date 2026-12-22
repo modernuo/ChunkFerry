@@ -18,9 +18,10 @@ internal sealed class CliHarness
 
     public StringWriter Stderr { get; } = new();
 
-    public Task<int> RunAsync(params string[] args) => RunAsync(args, TestContext.Current.CancellationToken);
+    /// <summary>Runs under <c>TestContext.Current.CancellationToken</c>.</summary>
+    public Task<int> RunAsync(params string[] args) => RunWithTokenAsync(args, TestContext.Current.CancellationToken);
 
-    public Task<int> RunAsync(string[] args, CancellationToken ct) =>
+    public Task<int> RunWithTokenAsync(string[] args, CancellationToken ct) =>
         CliBuilder.RunAsync(Services, args, Stdout, Stderr, name => Environment.GetValueOrDefault(name),
             Host ?? CliHost.Detached(CurrentDirectory), ct);
 

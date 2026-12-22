@@ -40,8 +40,6 @@ public sealed class WorkspaceServiceTests : IDisposable
         return WorkspaceManager.ForPath(folder);
     }
 
-    // ---- init ----
-
     [Fact]
     public async Task Init_EmptyFolder_CreatesWorkspaceAndGitignoreWithKeyPattern()
     {
@@ -292,8 +290,6 @@ public sealed class WorkspaceServiceTests : IDisposable
         Assert.Equal(ExitCodes.NotConfigured, result.ExitCode);
         Assert.Equal("workspace.corrupt", result.Error!.Code);
     }
-
-    // ---- status ----
 
     [Fact]
     public async Task Status_NoWorkspace_Exit3WithHint()
@@ -592,7 +588,7 @@ public sealed class WorkspaceServiceTests : IDisposable
         Assert.Equal("signature.malformed", Assert.Single(result.Warnings).Code);
     }
 
-    // ---- JSON envelopes (NativeAOT: every result type must be registered) ----
+    // NativeAOT: every result type must be registered.
 
     [Fact]
     public async Task Json_InitAndStatusResults_Serialize()
@@ -621,8 +617,6 @@ public sealed class WorkspaceServiceTests : IDisposable
         Assert.Equal("alwaysCompressed", data.GetProperty("files").GetProperty("entries")[0].GetProperty("strategy").GetString());
         Assert.Equal("1.0.0", data.GetProperty("manifestInfo").GetProperty("version").GetString());
     }
-
-    // ---- fix round 1 ----
 
     [Fact]
     public async Task Init_AfterConfigLost_KeepsChannelHistoryAndPendingState()

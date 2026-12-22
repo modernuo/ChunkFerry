@@ -9,8 +9,7 @@ using PatchSync.SDK.Release;
 namespace PatchSync.CLI.Tests;
 
 /// <summary>
-/// Tests for workspace configuration serialization and deserialization.
-/// Ensures AOT-compatible JSON context works correctly.
+/// Workspace configuration round-trips through the source-generated (AOT) JSON context.
 /// </summary>
 public class WorkspaceConfigTests
 {
@@ -53,7 +52,7 @@ public class WorkspaceConfigTests
     [Fact]
     public void WorkspaceConfig_Signing_HasNoKeyMaterialProperty()
     {
-        // Paths only: TrustedKeyPaths names public key files (controller ruling: config holds the trusted public keys).
+        // Paths only: TrustedKeyPaths names public key files.
         var names = typeof(SigningConfig).GetProperties().Select(p => p.Name).Order(StringComparer.Ordinal);
         Assert.Equal(["AdditionalKeyPaths", "KeyPath", "TrustedKeyPaths"], names);
     }
@@ -61,14 +60,11 @@ public class WorkspaceConfigTests
     [Fact]
     public void WorkspaceConfig_SerializesAndDeserializes_RoundTrip()
     {
-        // Arrange
         var config = CreateSampleConfig();
 
-        // Act
         var json = JsonSerializer.Serialize(config, WorkspaceJsonContext.Default.WorkspaceConfig);
         var deserialized = JsonSerializer.Deserialize(json, WorkspaceJsonContext.Default.WorkspaceConfig);
 
-        // Assert
         Assert.NotNull(deserialized);
         Assert.Equal(config.SchemaVersion, deserialized.SchemaVersion);
         Assert.Equal(config.Project.Name, deserialized.Project.Name);
@@ -80,13 +76,10 @@ public class WorkspaceConfigTests
     [Fact]
     public void WorkspaceConfig_SerializesWithCamelCase()
     {
-        // Arrange
         var config = CreateSampleConfig();
 
-        // Act
         var json = JsonSerializer.Serialize(config, WorkspaceJsonContext.Default.WorkspaceConfig);
 
-        // Assert
         Assert.Contains("\"schemaVersion\"", json);
         Assert.Contains("\"project\"", json);
         Assert.Contains("\"channels\"", json);
@@ -97,34 +90,28 @@ public class WorkspaceConfigTests
     [Fact]
     public void WorkspaceConfig_OmitsNullValues()
     {
-        // Arrange
         var config = new WorkspaceConfig
         {
             Project = new ProjectInfo
             {
                 Name = "TestProject",
                 Id = "test-project",
-                Description = null // Should be omitted
+                Description = null // omitted
             }
         };
 
-        // Act
         var json = JsonSerializer.Serialize(config, WorkspaceJsonContext.Default.WorkspaceConfig);
 
-        // Assert
         Assert.DoesNotContain("\"description\"", json);
     }
 
     [Fact]
     public void ChannelConfig_SerializesWithAllProperties()
     {
-        // Arrange
         var config = CreateSampleConfig();
 
-        // Act
         var json = JsonSerializer.Serialize(config, WorkspaceJsonContext.Default.WorkspaceConfig);
 
-        // Assert
         Assert.Contains("\"displayName\"", json);
         Assert.Contains("\"versionPattern\"", json);
         Assert.Contains("\"retainVersions\"", json);
@@ -134,7 +121,6 @@ public class WorkspaceConfigTests
     [Fact]
     public void PublishProfile_RoundTrips()
     {
-        // Arrange
         var profile = new PublishProfile
         {
             Type = "s3",
@@ -144,11 +130,9 @@ public class WorkspaceConfigTests
             PublicUrl = "https://cdn.example.com"
         };
 
-        // Act
         var json = JsonSerializer.Serialize(profile, WorkspaceJsonContext.Default.PublishProfile);
         var deserialized = JsonSerializer.Deserialize(json, WorkspaceJsonContext.Default.PublishProfile);
 
-        // Assert
         Assert.NotNull(deserialized);
         Assert.Equal("s3", deserialized.Type);
         Assert.Equal("https://s3.amazonaws.com", deserialized.Endpoint);
@@ -159,10 +143,8 @@ public class WorkspaceConfigTests
     [Fact]
     public void ChunkingDefaults_HasCorrectDefaultValues()
     {
-        // Arrange & Act
         var defaults = new ChunkingDefaults();
 
-        // Assert
         Assert.Equal("fastcdc-v1", defaults.Algorithm);
         Assert.Equal(ChunkingOptions.LargeFiles.MinSize, defaults.MinChunkSize);
         Assert.Equal(ChunkingOptions.LargeFiles.AverageSize, defaults.AvgChunkSize);

@@ -12,7 +12,7 @@ namespace PatchSync.CLI.Tests;
 
 /// <summary>
 /// The CLI's patch / scan / verify / repair commands against a real HTTP endpoint: version from channel.json, engine v2,
-/// exit codes (P7 table), and repair fixing in-place damage that verify finds and the chunk cache would otherwise hide.
+/// exit codes, and repair fixing in-place damage that verify finds and the chunk cache would otherwise hide.
 /// </summary>
 public sealed class ClientCommandsEndToEndTests : IDisposable
 {

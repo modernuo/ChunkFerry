@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 using PatchSync.CLI.Commands;
@@ -131,6 +132,7 @@ public class KeygenCommandTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void Unix_FileMode_Is0600()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes");
@@ -140,6 +142,7 @@ public class KeygenCommandTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void Unix_Load_WarnsWhenModeIsWiderThan0600()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes");

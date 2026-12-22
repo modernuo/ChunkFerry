@@ -5,7 +5,7 @@ using PatchSync.CLI.Services.Output;
 
 namespace PatchSync.CLI.Tests.Services;
 
-/// <summary>The <c>--json</c> wire shape frozen for 1.0: camelCase string enums everywhere, readable escaping.</summary>
+/// <summary>The <c>--json</c> wire shape is stable: camelCase string enums everywhere, readable escaping.</summary>
 public sealed class OwnerJsonWireTests
 {
     /// <summary>Every enum reachable from a registered envelope, found by walking the source-generated metadata.</summary>
@@ -44,7 +44,7 @@ public sealed class OwnerJsonWireTests
     {
         var names = EnvelopeEnums().Select(row => row.Data.Name).ToList();
 
-        // A guard on the walk itself: these two were PascalCase before the freeze.
+        // A guard on the walk itself.
         Assert.Contains("VersionStatus", names);
         Assert.Contains("UpdateStrategy", names);
     }

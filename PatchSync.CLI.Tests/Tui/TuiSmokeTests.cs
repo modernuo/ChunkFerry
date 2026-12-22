@@ -4,7 +4,7 @@ using static PatchSync.CLI.Tests.Tui.TuiTestKit;
 
 namespace PatchSync.CLI.Tests.Tui;
 
-/// <summary>Rendering gets a smoke test only (P7 global constraint): every screen renders in every kind of state.</summary>
+/// <summary>Rendering gets a smoke test only: every screen renders in every kind of state.</summary>
 public sealed class TuiSmokeTests
 {
     public static TheoryData<TuiScreen, string> Cases()
