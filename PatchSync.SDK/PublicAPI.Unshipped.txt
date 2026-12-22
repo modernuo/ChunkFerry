@@ -8,7 +8,6 @@ const PatchSync.SDK.Engine.PatchWarningCodes.NoBaseHash = "no-base-hash" -> stri
 const PatchSync.SDK.Formats.FormatRegistry.HeadLength = 64 -> int
 const PatchSync.SDK.Release.ReleaseBuildWarningCodes.FormatFallback = "build.formatFallback" -> string!
 override PatchSync.SDK.Client.FileStatus.GetHashCode() -> int
-override PatchSync.SDK.Client.PatchProgress.GetHashCode() -> int
 override PatchSync.SDK.Client.ScanReport.Equals(object? obj) -> bool
 override PatchSync.SDK.Client.ScanReport.GetHashCode() -> int
 override PatchSync.SDK.Client.ScanReport.ToString() -> string!
@@ -77,16 +76,6 @@ PatchSync.SDK.Client.PatchClientOptions.Retry.init -> void
 PatchSync.SDK.Client.PatchClientOptions.TrustedKeys.get -> System.Collections.Generic.IReadOnlyList<PatchSync.Common.Signing.TrustedKey!>!
 PatchSync.SDK.Client.PatchClientOptions.TrustedKeys.init -> void
 PatchSync.SDK.Client.PatchPhase
-PatchSync.SDK.Client.PatchPhase.Committing = 9 -> PatchSync.SDK.Client.PatchPhase
-PatchSync.SDK.Client.PatchPhase.Complete = 3 -> PatchSync.SDK.Client.PatchPhase
-PatchSync.SDK.Client.PatchPhase.Downloading = 8 -> PatchSync.SDK.Client.PatchPhase
-PatchSync.SDK.Client.PatchPhase.Indexing = 5 -> PatchSync.SDK.Client.PatchPhase
-PatchSync.SDK.Client.PatchPhase.Planning = 6 -> PatchSync.SDK.Client.PatchPhase
-PatchSync.SDK.Client.PatchPhase.Processing = 1 -> PatchSync.SDK.Client.PatchPhase
-PatchSync.SDK.Client.PatchPhase.Recovering = 4 -> PatchSync.SDK.Client.PatchPhase
-PatchSync.SDK.Client.PatchPhase.Staging = 7 -> PatchSync.SDK.Client.PatchPhase
-PatchSync.SDK.Client.PatchPhase.Starting = 0 -> PatchSync.SDK.Client.PatchPhase
-PatchSync.SDK.Client.PatchPhase.Verifying = 2 -> PatchSync.SDK.Client.PatchPhase
 PatchSync.SDK.Client.PatchProgress
 PatchSync.SDK.Client.PatchProgress.BytesComplete.get -> long
 PatchSync.SDK.Client.PatchProgress.BytesComplete.init -> void
@@ -98,15 +87,10 @@ PatchSync.SDK.Client.PatchProgress.BytesHashed.get -> long
 PatchSync.SDK.Client.PatchProgress.BytesHashed.init -> void
 PatchSync.SDK.Client.PatchProgress.BytesResumed.get -> long
 PatchSync.SDK.Client.PatchProgress.BytesResumed.init -> void
-PatchSync.SDK.Client.PatchProgress.BytesSaved.get -> long
 PatchSync.SDK.Client.PatchProgress.BytesTotal.get -> long
 PatchSync.SDK.Client.PatchProgress.BytesTotal.init -> void
 PatchSync.SDK.Client.PatchProgress.CurrentFile.get -> string?
 PatchSync.SDK.Client.PatchProgress.CurrentFile.init -> void
-PatchSync.SDK.Client.PatchProgress.CurrentFileProgress.get -> double
-PatchSync.SDK.Client.PatchProgress.CurrentFileProgress.init -> void
-PatchSync.SDK.Client.PatchProgress.Deconstruct(out PatchSync.SDK.Client.PatchPhase Phase, out int FilesComplete, out int FilesTotal, out long BytesComplete, out long BytesTotal, out long BytesDownloaded, out long BytesCopied, out string? CurrentFile, out double CurrentFileProgress) -> void
-PatchSync.SDK.Client.PatchProgress.Equals(PatchSync.SDK.Client.PatchProgress other) -> bool
 PatchSync.SDK.Client.PatchProgress.FilesComplete.get -> int
 PatchSync.SDK.Client.PatchProgress.FilesComplete.init -> void
 PatchSync.SDK.Client.PatchProgress.FilesTotal.get -> int
@@ -114,7 +98,6 @@ PatchSync.SDK.Client.PatchProgress.FilesTotal.init -> void
 PatchSync.SDK.Client.PatchProgress.LocalReusePercentage.get -> double
 PatchSync.SDK.Client.PatchProgress.OverallPercentage.get -> double
 PatchSync.SDK.Client.PatchProgress.PatchProgress() -> void
-PatchSync.SDK.Client.PatchProgress.PatchProgress(PatchSync.SDK.Client.PatchPhase Phase, int FilesComplete, int FilesTotal, long BytesComplete, long BytesTotal, long BytesDownloaded, long BytesCopied, string? CurrentFile, double CurrentFileProgress) -> void
 PatchSync.SDK.Client.PatchProgress.Phase.get -> PatchSync.SDK.Client.PatchPhase
 PatchSync.SDK.Client.PatchProgress.Phase.init -> void
 PatchSync.SDK.Client.PatchSyncClient
@@ -123,10 +106,7 @@ PatchSync.SDK.Client.PatchSyncClient.GetChannelAsync(System.Threading.Cancellati
 PatchSync.SDK.Client.PatchSyncClient.GetCurrentReleaseAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<PatchSync.SDK.Release.LoadedRelease!>!
 PatchSync.SDK.Client.PatchSyncClient.GetReleaseAsync(string! version, string? versionPrefix = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<PatchSync.SDK.Release.LoadedRelease!>!
 PatchSync.SDK.Client.PatchSyncClient.GetVerifiedChannelBytesAsync(string! path = "channel.json", System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.ReadOnlyMemory<byte>>!
-PatchSync.SDK.Client.PatchSyncClient.PatchAsync(string! installRoot, PatchSync.SDK.Release.LoadedRelease! release, System.IProgress<PatchSync.SDK.Client.PatchProgress>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<PatchSync.SDK.Engine.PatchResult!>!
 PatchSync.SDK.Client.PatchSyncClient.PatchSyncClient(PatchSync.Common.Storage.IStorageProvider! storage, PatchSync.SDK.Client.PatchClientOptions? options = null) -> void
-PatchSync.SDK.Client.PatchSyncClient.RepairAsync(string! installRoot, PatchSync.SDK.Release.LoadedRelease! release, PatchSync.SDK.Engine.RepairOptions? options = null, System.IProgress<PatchSync.SDK.Client.PatchProgress>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<PatchSync.SDK.Engine.RepairResult!>!
-PatchSync.SDK.Client.PatchSyncClient.ScanAsync(string! installRoot, PatchSync.SDK.Release.LoadedRelease! release, System.IProgress<PatchSync.SDK.Client.PatchProgress>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<PatchSync.SDK.Client.ScanReport!>!
 PatchSync.SDK.Client.PatchSyncClient.VerifyAsync(string! installRoot, PatchSync.SDK.Release.LoadedRelease! release, System.IProgress<PatchSync.SDK.Client.VerifyProgress>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<PatchSync.SDK.Client.VerifyResult!>!
 PatchSync.SDK.Client.ScanReport
 PatchSync.SDK.Client.ScanReport.<Clone>$() -> PatchSync.SDK.Client.ScanReport!
@@ -470,8 +450,6 @@ PatchSync.SDK.Storage.RangeNotSatisfiedException.RangeNotSatisfiedException(stri
 static PatchSync.SDK.Client.FileStatus.operator !=(PatchSync.SDK.Client.FileStatus left, PatchSync.SDK.Client.FileStatus right) -> bool
 static PatchSync.SDK.Client.FileStatus.operator ==(PatchSync.SDK.Client.FileStatus left, PatchSync.SDK.Client.FileStatus right) -> bool
 static PatchSync.SDK.Client.PatchClientOptions.ParseTrustedKeys(System.Collections.Generic.IEnumerable<string!>! pemOrBase64Spki) -> PatchSync.Common.Signing.TrustedKey![]!
-static PatchSync.SDK.Client.PatchProgress.operator !=(PatchSync.SDK.Client.PatchProgress left, PatchSync.SDK.Client.PatchProgress right) -> bool
-static PatchSync.SDK.Client.PatchProgress.operator ==(PatchSync.SDK.Client.PatchProgress left, PatchSync.SDK.Client.PatchProgress right) -> bool
 static PatchSync.SDK.Client.ScanReport.operator !=(PatchSync.SDK.Client.ScanReport? left, PatchSync.SDK.Client.ScanReport? right) -> bool
 static PatchSync.SDK.Client.ScanReport.operator ==(PatchSync.SDK.Client.ScanReport? left, PatchSync.SDK.Client.ScanReport? right) -> bool
 static PatchSync.SDK.Client.VerifyProgress.operator !=(PatchSync.SDK.Client.VerifyProgress left, PatchSync.SDK.Client.VerifyProgress right) -> bool
@@ -501,11 +479,45 @@ static PatchSync.SDK.Release.UnsignedManifestVerifier.Instance.get -> PatchSync.
 static readonly PatchSync.SDK.Client.PatchSyncClient.MaxChannelFileBytes -> int
 ~override PatchSync.SDK.Client.FileStatus.Equals(object obj) -> bool
 ~override PatchSync.SDK.Client.FileStatus.ToString() -> string
-~override PatchSync.SDK.Client.PatchProgress.Equals(object obj) -> bool
-~override PatchSync.SDK.Client.PatchProgress.ToString() -> string
 ~override PatchSync.SDK.Client.VerifyProgress.Equals(object obj) -> bool
 ~override PatchSync.SDK.Client.VerifyProgress.ToString() -> string
 ~override PatchSync.SDK.Formats.FormatUnit.Equals(object obj) -> bool
 ~override PatchSync.SDK.Formats.FormatUnit.ToString() -> string
 ~override PatchSync.SDK.Release.ReleaseBuildProgress.Equals(object obj) -> bool
 ~override PatchSync.SDK.Release.ReleaseBuildProgress.ToString() -> string
+PatchSync.SDK.Client.ChannelInfo.CurrentManifestSha256.get -> string!
+PatchSync.SDK.Client.ChannelInfo.Sequence.get -> long
+PatchSync.SDK.Client.ChannelMismatchException
+PatchSync.SDK.Client.ChannelMismatchException.ChannelId.get -> string!
+PatchSync.SDK.Client.ChannelMismatchException.ChannelMismatchException(string! expectedChannelId, string! channelId) -> void
+PatchSync.SDK.Client.ChannelMismatchException.ExpectedChannelId.get -> string!
+PatchSync.SDK.Client.InstalledRelease
+PatchSync.SDK.Client.InstalledRelease.ChannelId.get -> string?
+PatchSync.SDK.Client.InstalledRelease.ChannelSequence.get -> long?
+PatchSync.SDK.Client.InstalledRelease.InstalledAtUtc.get -> System.DateTime
+PatchSync.SDK.Client.InstalledRelease.Version.get -> string!
+PatchSync.SDK.Client.PatchClientOptions.ExpectedChannelId.get -> string?
+PatchSync.SDK.Client.PatchClientOptions.ExpectedChannelId.init -> void
+PatchSync.SDK.Client.PatchClientOptions.MaxConcurrentRequests.get -> int
+PatchSync.SDK.Client.PatchClientOptions.MaxConcurrentRequests.init -> void
+PatchSync.SDK.Client.PatchPhase.Committing = 6 -> PatchSync.SDK.Client.PatchPhase
+PatchSync.SDK.Client.PatchPhase.Complete = 7 -> PatchSync.SDK.Client.PatchPhase
+PatchSync.SDK.Client.PatchPhase.Downloading = 4 -> PatchSync.SDK.Client.PatchPhase
+PatchSync.SDK.Client.PatchPhase.Indexing = 1 -> PatchSync.SDK.Client.PatchPhase
+PatchSync.SDK.Client.PatchPhase.Planning = 2 -> PatchSync.SDK.Client.PatchPhase
+PatchSync.SDK.Client.PatchPhase.Recovering = 0 -> PatchSync.SDK.Client.PatchPhase
+PatchSync.SDK.Client.PatchPhase.Staging = 3 -> PatchSync.SDK.Client.PatchPhase
+PatchSync.SDK.Client.PatchPhase.Verifying = 5 -> PatchSync.SDK.Client.PatchPhase
+PatchSync.SDK.Client.PatchSyncClient.GetInstalledAsync(string! installRoot, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<PatchSync.SDK.Client.InstalledRelease?>!
+PatchSync.SDK.Client.PatchSyncClient.PatchAsync(string! installRoot, PatchSync.SDK.Release.LoadedRelease! release, System.IProgress<PatchSync.SDK.Client.PatchProgress!>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<PatchSync.SDK.Engine.PatchResult!>!
+PatchSync.SDK.Client.PatchSyncClient.RepairAsync(string! installRoot, PatchSync.SDK.Release.LoadedRelease! release, PatchSync.SDK.Engine.RepairOptions? options = null, System.IProgress<PatchSync.SDK.Client.PatchProgress!>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<PatchSync.SDK.Engine.RepairResult!>!
+PatchSync.SDK.Client.PatchSyncClient.ScanAsync(string! installRoot, PatchSync.SDK.Release.LoadedRelease! release, System.IProgress<PatchSync.SDK.Client.PatchProgress!>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<PatchSync.SDK.Client.ScanReport!>!
+PatchSync.SDK.Client.StaleChannelException
+PatchSync.SDK.Client.StaleChannelException.ChannelId.get -> string!
+PatchSync.SDK.Client.StaleChannelException.InstalledSequence.get -> long
+PatchSync.SDK.Client.StaleChannelException.Sequence.get -> long
+PatchSync.SDK.Client.StaleChannelException.StaleChannelException(string! channelId, long sequence, long installedSequence) -> void
+PatchSync.SDK.Release.LoadedRelease.ChannelId.get -> string?
+PatchSync.SDK.Release.LoadedRelease.ChannelSequence.get -> long?
+
+PatchSync.SDK.Client.PatchSyncClient.GetChannelReleaseAsync(PatchSync.SDK.Client.ChannelInfo! channel, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<PatchSync.SDK.Release.LoadedRelease!>!

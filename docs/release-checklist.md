@@ -57,9 +57,12 @@ Decisions taken during implementation that the owner has not yet confirmed. Each
       signature envelope carries an algorithm id, so another algorithm can be added later without a format break.
 - [ ] **F7: private key storage.** `keygen` DPAPI-protects the private key on Windows by default (`--plaintext` for
       a portable PEM), writes a `0600` PEM on Linux and macOS, and accepts PEM text in `PATCHSYNC_SIGNING_KEY` for CI.
-- [ ] **F17: `channel.json` rollback by replay.** An attacker who controls the CDN can serve an older, validly signed
-      `channel.json`, and clients install that older release. Clients do not yet refuse a channel that points below
-      the installed version (see the [threat model](signing-and-keys.md#threat-model)). Planned after 1.0.
+- [ ] **F17: `channel.json` rollback by replay (mitigated).** `channel.json` carries a `sequence` raised on every
+      write, and each install refuses a lower sequence of the channel it was last updated from
+      (`StaleChannelException`, CLI `channel.replayed`). It also names its channel (refused against
+      `ExpectedChannelId` / `--channel-id`) and its manifest's SHA-256. Remaining limit: a fresh install, with no
+      recorded sequence, can still be served an older signed `channel.json` (see the
+      [threat model](signing-and-keys.md#threat-model)). Owner sign-off on this residual risk.
 - [ ] **Spec amendments** (in the maintainers' internal spec), each pending owner sign-off: D7 (what the client may delete:
       tombstones in scope, carried forward, and files blocking a new managed path), D13 (the `files` and `versions`
       subcommands, `init --quickstart` and `--clear-credentials`, removed commands exit 2) and D8 (the
@@ -85,9 +88,10 @@ Known behaviour of 1.0, recorded so it is not mistaken for a release blocker. Th
   one-line "Publish <version> to <channel>?" prompt is not part of 1.0.
 - **Duplicate capped-read code.** The CLI keeps its own copy of the SDK's bounded storage read
   (`WorkspaceService.ReadCappedAsync` beside the SDK's internal `CappedRead`). Same limits; a cleanup for later.
-- **`channel.json` replay (F17)**, above: clients do not detect a rollback to an older signed channel.
-- **No expected channel id.** A launcher cannot pin the channel id it expects, so a `channel.json` signed with the
-  same key for another channel (`prod` served at the `beta` URL) is accepted. A separate key per channel avoids it.
+- **`channel.json` replay to a fresh install (F17)**, above: replay is refused per install, so only an install with
+  no recorded sequence can be served an older signed channel.
+- **Expected channel id is opt-in.** A launcher that does not set `ExpectedChannelId` accepts a `channel.json` signed
+  with the same key for another channel (`prod` served at the `beta` URL).
 - **A promote that dies mid-swap is not recovered automatically.** `promote --force` moves the target version's
   files aside to `versions/.promote-backup-<id>/` while it swaps in the promoted copy; after a crash in between, the
   backup stays and nothing restores it. Recovery is manual: [troubleshooting](troubleshooting.md#promote-interrupted).

@@ -82,6 +82,12 @@ ECDSA P-256 / SHA-256 (built into .NET on every OS, AOT-safe). Signatures are de
 format break, and hold an array of signatures so an old key can endorse a new one during rotation. The SDK requires
 a valid signature by default (`RequireSignature = true`); the launcher supplies the trusted public keys.
 
+`channel.json` binds the channel to one manifest: it names its `channelId` (checked against
+`PatchClientOptions.ExpectedChannelId`), the SHA-256 of the current `manifest.json` (checked after the manifest's own
+signature), and a `sequence` that every write raises. Each install records the highest sequence it was updated from
+and refuses a lower one of the same channel, so a replayed older `channel.json` cannot downgrade it; an owner
+rollback writes a higher sequence and is followed.
+
 ### Managed set
 
 The managed set is what a release owns: either exactly the listed files (packs), or glob `include`/`exclude` rules
@@ -131,8 +137,9 @@ player-side `patch`, `repair`, `scan` and `verify`. See the [CLI reference](../d
 ## Known limitations
 
 - Old bundles on the CDN are never deleted; cleaning up retired versions is manual.
-- A launcher cannot pin which channel id it expects, so a correctly signed `channel.json` from another channel of the
-  same key would be accepted. Use separate keys per channel if that matters.
-- Someone who controls the CDN can serve an older, validly signed `channel.json`, and clients install that older
-  release: there is no anti-downgrade check yet (planned after 1.0). See the
+- A launcher that does not set `ExpectedChannelId` accepts a correctly signed `channel.json` of another channel under
+  the same key.
+- Replay protection is per install: a new install (or one whose `state.json` was lost) has no recorded sequence, so
+  someone who controls the CDN can serve it an older, validly signed `channel.json`. See the
   [threat model](../docs/signing-and-keys.md#threat-model).
+- Two owners publishing the same channel at once can write the same sequence; publish from one place.

@@ -44,8 +44,7 @@ public sealed partial class SampleLauncherTests : IDisposable
         _fx.Tree.Add("readme.txt", "hello\n"u8.ToArray());
         await _fx.BuildAsync(Version);
         var channel = Path.Combine(_fx.CdnRoot, "channel.json");
-        File.WriteAllText(channel,
-            $$"""{"schemaVersion":1,"channelId":"prod","current":{"version":"{{Version}}","manifestUrl":"versions/{{Version}}/manifest.json"},"available":[]}""");
+        File.WriteAllText(channel, Client.ChannelTests.Channel(Version, Client.ChannelTests.ManifestSha(_fx.VersionDirectory(Version))));
         Sign(channel);
         Sign(ManifestFile);
     }
@@ -56,7 +55,7 @@ public sealed partial class SampleLauncherTests : IDisposable
     private async Task<(int ExitCode, string Output)> RunAsync(TextWriter? output = null, CancellationToken ct = default, params string[] extra)
     {
         var writer = output ?? new StringWriter();
-        var code = await MinimalLauncher.Program.RunAsync([_fx.CdnRoot, _install, PublicKeyBase64, .. extra], writer,
+        var code = await MinimalLauncher.Program.RunAsync([_fx.CdnRoot, _install, PublicKeyBase64, "--channel-id", "prod", .. extra], writer,
             ct == default ? Ct : ct);
         return (code, writer.ToString()!);
     }
@@ -171,7 +170,7 @@ public sealed partial class SampleLauncherTests : IDisposable
         var writer = new StringWriter();
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
-            MinimalLauncher.Program.UpdateAsync(_fx.CdnRoot, _install, [], multiRange: false, writer, Ct));
+            MinimalLauncher.Program.UpdateAsync(_fx.CdnRoot, _install, [], "prod", multiRange: false, writer, Ct));
 
         Assert.False(Directory.Exists(_install)); // refused before anything was read or written
         Assert.Equal(3, MinimalLauncher.Program.DescribeFailure(ex, CancellationToken.None).ExitCode);
@@ -200,14 +199,29 @@ public sealed partial class SampleLauncherTests : IDisposable
     {
         await PublishAsync();
         var channel = Path.Combine(_fx.CdnRoot, "channel.json");
-        File.WriteAllText(channel,
-            """{"channelId":"prod","current":{"version":"9.9.9","manifestUrl":"versions/9.9.9/manifest.json"}}""");
+        File.WriteAllText(channel, Client.ChannelTests.Channel("9.9.9"));
         Sign(channel);
 
         var (code, output) = await RunAsync();
 
         Assert.True(code == 1, output);
         Assert.Contains("not found:", output);
+    }
+
+    [Fact]
+    public async Task SampleLauncher_ChannelOfAnotherId_Returns4_AndWritesNothing()
+    {
+        await PublishAsync();
+        var channel = Path.Combine(_fx.CdnRoot, "channel.json");
+        File.WriteAllText(channel, Client.ChannelTests.Channel(Version, Client.ChannelTests.ManifestSha(_fx.VersionDirectory(Version)),
+            channelId: "beta"));
+        Sign(channel);
+
+        var (code, output) = await RunAsync();
+
+        Assert.True(code == 4, output);
+        Assert.Contains("is for channel 'beta'", output);
+        Assert.False(Directory.Exists(_install));
     }
 
     [Fact]

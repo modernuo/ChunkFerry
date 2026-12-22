@@ -14,7 +14,7 @@ public enum ReleaseVersionFailure
     /// <summary>The channel root has no <c>channel.json</c> (404 or 403, or no such file).</summary>
     ChannelNotFound,
 
-    /// <summary><c>channel.json</c> is oversized, unparsable, or names no (or an invalid) current version.</summary>
+    /// <summary><c>channel.json</c> is oversized, unparsable, or misses or has an invalid required field.</summary>
     ChannelInvalid,
 }
 
@@ -26,37 +26,37 @@ public sealed class ReleaseVersionException(ReleaseVersionFailure failure, strin
 }
 
 /// <summary>
-/// Picks the release the client commands load from a channel root URL (the directory holding <c>channel.json</c> and
-/// <c>versions/</c>): the explicit <c>--version</c>, or else <c>channel.json</c>'s current version, read and parsed by
-/// <see cref="PatchSyncClient.GetChannelAsync"/>. This class only maps the SDK's failures to
-/// <see cref="ReleaseVersionException"/>.
+/// Validates the explicit <c>--version</c> of the client commands, and reads <c>channel.json</c> through
+/// <see cref="PatchSyncClient.GetChannelAsync"/>, mapping the SDK's failures to <see cref="ReleaseVersionException"/>.
 /// </summary>
 public static class ReleaseVersionResolver
 {
     public const string ChannelFileName = PatchSyncClient.ChannelFileName;
 
+    /// <summary>Returns <paramref name="version"/> when it is one valid path segment.</summary>
+    /// <exception cref="ReleaseVersionException">The version is invalid.</exception>
+    public static string Validate(string version)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        if (!ReleaseValidator.IsValidVersion(version))
+            throw new ReleaseVersionException(ReleaseVersionFailure.InvalidVersion, $"Invalid version '{version}': it must be a single path segment such as 1.2.0.");
+        return version;
+    }
+
     /// <summary>
-    /// Returns <paramref name="version"/> when given, otherwise the current version named by <c>channel.json</c>, read
-    /// through <paramref name="client"/>: when the client requires signatures it is checked against
-    /// <c>channel.json.sig</c> before it is parsed, otherwise it is read unverified. Either way the result is one valid
-    /// path segment (<see cref="ReleaseValidator.IsValidVersion"/>), so it can only address <c>versions/{version}/</c>
-    /// under the channel root. Transient failures are retried with the client's retry policy.
+    /// Reads <c>channel.json</c> through <paramref name="client"/>: checked against <c>channel.json.sig</c> before it is
+    /// parsed when the client requires signatures, otherwise read unverified. Transient failures are retried with the
+    /// client's retry policy.
     /// </summary>
-    /// <exception cref="ReleaseVersionException">The version is invalid, or channel.json is missing, oversized or invalid.</exception>
+    /// <exception cref="ReleaseVersionException">channel.json is missing, oversized or invalid.</exception>
     /// <exception cref="ManifestSignatureException">channel.json's signature is missing, malformed, untrusted or invalid.</exception>
-    public static async Task<string> ResolveAsync(PatchSyncClient client, string? version, CancellationToken ct)
+    /// <exception cref="ChannelMismatchException">channel.json names a channel other than the client's expected one.</exception>
+    public static async Task<ChannelInfo> ReadChannelAsync(PatchSyncClient client, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(client);
-        if (version is not null)
-        {
-            if (!ReleaseValidator.IsValidVersion(version))
-                throw new ReleaseVersionException(ReleaseVersionFailure.InvalidVersion, $"Invalid version '{version}': it must be a single path segment such as 1.2.0.");
-            return version;
-        }
-
         try
         {
-            return (await client.GetChannelAsync(ct).ConfigureAwait(false)).CurrentVersion;
+            return await client.GetChannelAsync(ct).ConfigureAwait(false);
         }
         catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
         {

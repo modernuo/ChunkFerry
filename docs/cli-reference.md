@@ -379,8 +379,8 @@ Signs `manifest.json` or `channel.json` (or every such file under a folder), wri
 `patch`, `repair`, `scan` and `verify` run the SDK client against a channel, exactly as a launcher would.
 
 ```
-patchsync patch|repair|scan|verify --url <channel-root> --install <folder> [--version <v>] [--trusted-key <file>]...
-                                   [--insecure-no-verify] [--multi-range]
+patchsync patch|repair|scan|verify --url <channel-root> --install <folder> (--trusted-key <file>... | --allow-unsigned)
+                                   [--channel-id <id>] [--version <v>] [--multi-range]
 ```
 
 | Option | Meaning |
@@ -388,8 +388,9 @@ patchsync patch|repair|scan|verify --url <channel-root> --install <folder> [--ve
 | `--url`, `-u` | Channel root (holds `channel.json` and `versions/`): http(s) URL, `file://` URI or folder. Required. |
 | `--install` | Installation folder. Required. Only `patch` creates it. Hidden aliases `--path`/`-p`. |
 | `--version` | Release to use. Default: `channel.json`'s current version. |
-| `--trusted-key` | Public key file (PEM or DER) trusted to sign releases; repeatable. Any key makes a valid signature required; none means the release is used unverified (warning `trust.unverified`). |
-| `--insecure-no-verify` | Skip signature verification even with `--trusted-key` (development only; warning `trust.disabled`). |
+| `--trusted-key` | Public key file (PEM or DER) trusted to sign releases and `channel.json`; repeatable. Required unless `--allow-unsigned`: without either the command fails with `trust.keyRequired` (exit 3) before any request. |
+| `--allow-unsigned` | Use releases without checking signatures, even with `--trusted-key` (unsigned development channels only; warning `trust.unverified`). |
+| `--channel-id` | Refuse a `channel.json` that names another channel (`channel.mismatch`, exit 4). Recommended, for example `--channel-id prod`. |
 | `--multi-range` | The CDN answers multi-range requests (fewer requests). |
 
 ### `patchsync patch`
@@ -535,6 +536,9 @@ the field to fix. Both are exit 3.
 | `build.versionMissing` | 2 | No `--version` given. |
 | `build.versionPattern` | 2 | The version does not match the channel's `versionPattern`. |
 | `cancelled` | 130 | Cancelled (Ctrl+C), or a confirmation was declined. |
+| `channel.idInvalid` | 2 | `--channel-id` is not a valid channel id (1 to 128 printable ASCII characters, no space or `/`). |
+| `channel.mismatch` | 4 | `channel.json` names a channel other than `--channel-id`; nothing was changed. |
+| `channel.replayed` | 4 | `channel.json` has a lower `sequence` than the one this install was last updated from (an old file replayed, or a stale CDN cache); nothing was changed. |
 | `credentials.deleteFailed` | 1 | `init --clear-credentials` could not delete a saved credentials file. |
 | `credentials.missing` | 3 | No S3 credentials (environment, saved file, or prompt). In a terminal, `publish`, `rollback` and `init --quickstart` ask for them instead. |
 | `files.editFailed` | 1 | `files set-strategy` could not change some of the matching files (the message lists them). |
@@ -632,6 +636,7 @@ the field to fix. Both are exit 3.
 | `signing.publicKeyInvalid` | 3 | The public key file cannot be read. |
 | `signing.publicKeyMissing` | 3 | The private key exists but its `.pub.pem` does not (quickstart). As a warning: see below. |
 | `trust.keyInvalid` | 3 | A `--trusted-key` file is not an ECDSA P-256 public key (PEM or DER). |
+| `trust.keyRequired` | 3 | A player command got neither `--trusted-key` nor `--allow-unsigned`; nothing was requested. |
 | `tui.busy` | 1 | TUI only: another operation is still running. |
 | `tui.unexpected` | 1 | TUI only: an operation failed unexpectedly. |
 | `url.invalid` | 2 | `--url` is not an http(s) URL, a `file://` URI or an existing folder. |
@@ -677,8 +682,7 @@ the field to fix. Both are exit 3.
 | `signing.publicKeyMissing` | `init --key`: the public key does not exist yet; builds fail until it does. |
 | `signing.staleSignatureIgnored` | A `manifest.json.sig` in the version folder was not made by this publish and was ignored. |
 | `signing.unsigned` | The workspace has no signing key: the release was published unsigned. |
-| `trust.disabled` | `--insecure-no-verify`: release signatures were not checked. |
-| `trust.unverified` | No `--trusted-key`: the release was used without checking who published it. |
+| `trust.unverified` | `--allow-unsigned`: the release was used without checking who published it. |
 | `workspace.invalidVersion` | A channel's state lists an invalid version name; it was skipped. |
 
 ### Patch warnings

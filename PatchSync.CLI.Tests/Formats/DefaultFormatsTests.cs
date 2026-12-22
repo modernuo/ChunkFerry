@@ -33,7 +33,7 @@ public sealed class DefaultFormatsTests
     public void CliTrust_ClientOptions_RegisterDefaultFormats()
     {
         // The one PatchClientOptions factory of patch, repair, scan and verify.
-        var options = CliTrust.Build([], insecureNoVerify: false, new RetryPolicy());
+        var options = CliTrust.Build([], allowUnsigned: true, new RetryPolicy());
 
         Assert.Equal(DefaultFormats.Create().FormatIds, options.Formats.FormatIds);
         Assert.Contains(UoPackFormat.Id, options.Formats.FormatIds);

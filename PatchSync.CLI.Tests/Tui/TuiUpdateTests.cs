@@ -299,7 +299,7 @@ public sealed class TuiUpdateTests
         Assert.Equal(StatusType.Success, signed.Type);
     }
 
-    /// <summary>C2: the player tools take trusted keys (or an explicit insecure switch) and pass them to the service.</summary>
+    /// <summary>The player tools take trusted keys (or the explicit allow-unsigned switch) and pass them to the service.</summary>
     [Fact]
     public async Task PlayerTools_Submit_PassesTrustedKeys()
     {
@@ -320,17 +320,17 @@ public sealed class TuiUpdateTests
 
         var request = Assert.Single(services.Requests.OfType<PlayerRequest>());
         Assert.Equal(new[] { "a.pub.pem", "b.pub.pem" }, request.TrustedKeyFiles);
-        Assert.False(request.InsecureNoVerify);
+        Assert.False(request.AllowUnsigned);
         Assert.Equal("https://cdn.example/prod/", request.Url);
         Assert.Equal("C:/Games/UO", request.InstallPath);
         Assert.Equal("verify", app.State.LastOutcome?.Operation);
 
-        // The insecure switch is explicit.
+        // Allowing unsigned releases is explicit.
         await PressAsync(app, ConsoleKey.Enter);
-        await FocusAsync(app, "insecure");
+        await FocusAsync(app, "allowUnsigned");
         await PressAsync(app, ConsoleKey.Spacebar);
         await PressAsync(app, ConsoleKey.Enter);
-        Assert.True(services.Requests.OfType<PlayerRequest>().Last().InsecureNoVerify);
+        Assert.True(services.Requests.OfType<PlayerRequest>().Last().AllowUnsigned);
     }
 
     [Fact]

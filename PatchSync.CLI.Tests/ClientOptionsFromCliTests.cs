@@ -5,7 +5,7 @@ using PatchSync.SDK.Net;
 
 namespace PatchSync.CLI.Tests;
 
-/// <summary><see cref="CliTrust.Build"/>: the client commands' --trusted-key / --insecure-no-verify flags.</summary>
+/// <summary><see cref="CliTrust.Build"/>: the client commands' --trusted-key / --allow-unsigned flags.</summary>
 public sealed class ClientOptionsFromCliTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), $"patchsync_clitrust_{Guid.NewGuid():N}");
@@ -33,7 +33,7 @@ public sealed class ClientOptionsFromCliTests : IDisposable
     {
         var path = WritePublicKey("a.pub.pem", out var keyId);
 
-        var options = CliTrust.Build([path], insecureNoVerify: false, Retry);
+        var options = CliTrust.Build([path], allowUnsigned: false, Retry);
 
         Assert.True(options.RequireSignature);
         Assert.Equal(keyId, Assert.Single(options.TrustedKeys).KeyId);
@@ -47,19 +47,19 @@ public sealed class ClientOptionsFromCliTests : IDisposable
         var a = WritePublicKey("a.pub.pem", out var aId);
         var b = WritePublicKey("b.der", out var bId, der: true);
 
-        var options = CliTrust.Build([a, b], insecureNoVerify: false, Retry);
+        var options = CliTrust.Build([a, b], allowUnsigned: false, Retry);
 
         Assert.Equal([aId, bId], options.TrustedKeys.Select(k => k.KeyId));
         Assert.True(options.RequireSignature);
     }
 
     [Fact]
-    public void Build_InsecureFlag_DisablesRequirement()
+    public void Build_AllowUnsigned_DisablesRequirement()
     {
         var path = WritePublicKey("a.pub.pem", out _);
 
-        Assert.False(CliTrust.Build([path], insecureNoVerify: true, Retry).RequireSignature);
-        Assert.False(CliTrust.Build([], insecureNoVerify: true, Retry).RequireSignature);
+        Assert.False(CliTrust.Build([path], allowUnsigned: true, Retry).RequireSignature);
+        Assert.False(CliTrust.Build([], allowUnsigned: true, Retry).RequireSignature);
     }
 
     [Fact]
@@ -76,24 +76,25 @@ public sealed class ClientOptionsFromCliTests : IDisposable
 
         foreach (var path in new[] { garbage, missing, huge, privatePem })
         {
-            var ex = Assert.Throws<ArgumentException>(() => CliTrust.Build([path], insecureNoVerify: false, Retry));
+            var ex = Assert.Throws<ArgumentException>(() => CliTrust.Build([path], allowUnsigned: false, Retry));
             Assert.Contains(path, ex.Message);
             Assert.DoesNotContain("PRIVATE KEY-----", ex.Message);
         }
     }
 
     [Fact]
-    public void Build_NoKeysNoFlag_OptsOutOfTheSdkDefaultExplicitly()
+    public void Build_NoKeysNoFlag_RequiresSignature_SoTheClientRefusesToConstruct()
     {
-        // The SDK requires a signature by default (a keyless client would throw); the CLI's keyless, flagless run stays
-        // unverified as before (with the trust.unverified warning), so it must opt out itself.
-        Assert.True(new PatchClientOptions().RequireSignature);
+        var options = CliTrust.Build([], allowUnsigned: false, Retry);
 
-        var options = CliTrust.Build([], insecureNoVerify: false, Retry);
+        Assert.True(options.RequireSignature);
+        Assert.Throws<ArgumentException>(() => new PatchSyncClient(new PatchSync.SDK.Storage.LocalStorageProvider(_dir), options));
+    }
 
-        Assert.Empty(options.TrustedKeys);
-        Assert.False(options.RequireSignature);
-        Assert.Null(options.ManifestVerifier);
-        using var client = new PatchSyncClient(new PatchSync.SDK.Storage.LocalStorageProvider(_dir), options); // constructs: no keys needed
+    [Fact]
+    public void Build_PassesExpectedChannelId()
+    {
+        Assert.Equal("prod", CliTrust.Build([], allowUnsigned: true, Retry, "prod").ExpectedChannelId);
+        Assert.Null(CliTrust.Build([], allowUnsigned: true, Retry).ExpectedChannelId);
     }
 }

@@ -58,7 +58,7 @@ channel_url="$(json_field channelUrl)"
 key_path="$(json_field keyPath)"
 [ -n "$channel_url" ] && [ -f "$key_path.pub.pem" ] || { echo "FAIL: no channelUrl or public key in quickstart result" >&2; exit 1; }
 
-player=(--url "$channel_url" --install "$tmp/install" --trusted-key "$key_path.pub.pem")
+player=(--url "$channel_url" --install "$tmp/install" --trusted-key "$key_path.pub.pem" --channel-id prod)
 step patch patch "${player[@]}"
 step verify verify "${player[@]}"
 

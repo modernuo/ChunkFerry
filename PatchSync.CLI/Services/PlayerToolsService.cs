@@ -116,6 +116,15 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
             return ServiceResult<T>.Fail(ExitCodes.Usage, "install.invalid", $"Invalid install folder '{r.InstallPath}': {ex.Message}");
         }
 
+        var keyFiles = r.TrustedKeyFiles ?? [];
+        if (keyFiles.Count == 0 && !r.AllowUnsigned)
+            return ServiceResult<T>.Fail(ExitCodes.NotConfigured, "trust.keyRequired",
+                "No --trusted-key given: the release cannot be verified as coming from its publisher.",
+                "Pass --trusted-key <file>.pub.pem (keygen and init --quickstart write it), or --allow-unsigned for an unsigned development channel.");
+        if (r.ExpectedChannelId is { } expectedChannel && !IsValidChannelId(expectedChannel))
+            return ServiceResult<T>.Fail(ExitCodes.Usage, "channel.idInvalid",
+                $"Invalid --channel-id '{expectedChannel}': use the channel's id, such as prod.");
+
         // Repair, scan and verify never create an install: a mistyped path must not download a whole client.
         if (installMustExist && !Directory.Exists(installRoot))
         {
@@ -126,7 +135,7 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
         PatchClientOptions options;
         try
         {
-            options = CliTrust.Build(r.TrustedKeyFiles ?? [], r.InsecureNoVerify, _retry);
+            options = CliTrust.Build(keyFiles, r.AllowUnsigned, _retry, r.ExpectedChannelId);
         }
         catch (ArgumentException ex)
         {
@@ -140,13 +149,8 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
 
         var session = new Session<T>(installRoot);
         if (!options.RequireSignature)
-        {
-            session.Warnings.Add(r.InsecureNoVerify
-                ? new ServiceWarning("trust.disabled",
-                    "--insecure-no-verify: release signatures are NOT checked. Use for development only.")
-                : new ServiceWarning("trust.unverified",
-                    "No --trusted-key given: the release is not verified as coming from its publisher."));
-        }
+            session.Warnings.Add(new ServiceWarning("trust.unverified",
+                "--allow-unsigned: release signatures are NOT checked. Use for development only."));
 
         try
         {
@@ -162,6 +166,10 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
             return new ServiceResult<T>(false, exitCode, default, error, session.Warnings);
         }
     }
+
+    /// <summary>The SDK's channel id rule: 1 to 128 printable ASCII characters, no space or path separator.</summary>
+    private static bool IsValidChannelId(string id) =>
+        id.Length is > 0 and <= 128 && id.All(c => c is > ' ' and <= '~' and not ('/' or '\\'));
 
     private static PatchSyncClient CreateClient(IStorageProvider storage, PatchClientOptions options)
     {
@@ -225,9 +233,11 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
 
     private static async Task<LoadedRelease> LoadOnceAsync(PatchSyncClient client, string? version, CancellationToken ct)
     {
-        // channel.json is verified when the client requires signatures and read unverified otherwise.
-        var resolved = await ReleaseVersionResolver.ResolveAsync(client, version, ct).ConfigureAwait(false);
-        return await client.GetReleaseAsync(resolved, ct: ct).ConfigureAwait(false);
+        if (version is not null)
+            return await client.GetReleaseAsync(ReleaseVersionResolver.Validate(version), ct: ct).ConfigureAwait(false);
+        // Through channel.json, so the release carries the channel id and sequence the replay guard checks.
+        var channel = await ReleaseVersionResolver.ReadChannelAsync(client, ct).ConfigureAwait(false);
+        return await client.GetChannelReleaseAsync(channel, ct).ConfigureAwait(false);
     }
 
     private sealed class Session<T>(string installRoot)
@@ -345,6 +355,12 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
                 (ExitCodes.Network, new ServiceError("network.downloadFailed", $"{d.Message} {resume}")),
             ManifestSignatureException s =>
                 (ExitCodes.VerificationFailed, DescribeSignatureFailure(s, nothingChanged)),
+            ChannelMismatchException c =>
+                (ExitCodes.VerificationFailed, new ServiceError("channel.mismatch", $"{c.Message} {nothingChanged}",
+                    "Check --url and --channel-id: the URL serves another channel's channel.json.")),
+            StaleChannelException s =>
+                (ExitCodes.VerificationFailed, new ServiceError("channel.replayed", $"{s.Message} {nothingChanged}",
+                    "The CDN is serving an older channel.json than this install already used. Purge channel.json from the CDN cache, or pass --version to choose a release explicitly.")),
             ManifestVerificationException m =>
                 (ExitCodes.VerificationFailed, new ServiceError("release.rejected",
                     $"The release manifest failed verification: {m.Message}", nothingChanged)),

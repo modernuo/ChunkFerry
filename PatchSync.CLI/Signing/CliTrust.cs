@@ -5,18 +5,18 @@ using PatchSync.SDK.Net;
 
 namespace PatchSync.CLI.Signing;
 
-/// <summary>Client options from the client commands' trust flags (<c>--trusted-key</c>, <c>--insecure-no-verify</c>).</summary>
+/// <summary>Client options from the client commands' trust flags (<c>--trusted-key</c>, <c>--allow-unsigned</c>, <c>--channel-id</c>).</summary>
 public static class CliTrust
 {
     /// <summary>
-    /// Loads each public key file (PEM <c>PUBLIC KEY</c>, or raw SubjectPublicKeyInfo DER) as a trusted key. Any key makes a
-    /// signature required; <paramref name="insecureNoVerify"/> turns the requirement off even with keys (the explicit
-    /// development opt-out). With no keys and no flag nothing is verified: the CLI opts out of the SDK's
-    /// signature-required default explicitly (and warns <c>trust.unverified</c>). The CLI's format plugins
+    /// Loads each public key file (PEM <c>PUBLIC KEY</c>, or raw SubjectPublicKeyInfo DER) as a trusted key and requires a
+    /// signature. <paramref name="allowUnsigned"/> is the explicit development opt-out: nothing is verified, even with
+    /// keys. Callers refuse the case of no key and no opt-out before calling. The CLI's format plugins
     /// (<see cref="DefaultFormats"/>) are always registered.
     /// </summary>
     /// <exception cref="ArgumentException">A key file is missing, unreadable, too large, or not an ECDSA P-256 public key; the message names it.</exception>
-    public static PatchClientOptions Build(IEnumerable<string> trustedKeyPaths, bool insecureNoVerify, RetryPolicy retry)
+    public static PatchClientOptions Build(IEnumerable<string> trustedKeyPaths, bool allowUnsigned, RetryPolicy retry,
+        string? expectedChannelId = null)
     {
         ArgumentNullException.ThrowIfNull(trustedKeyPaths);
         ArgumentNullException.ThrowIfNull(retry);
@@ -24,10 +24,10 @@ public static class CliTrust
         return new PatchClientOptions
         {
             TrustedKeys = keys,
-            // The SDK requires a signature by default; the CLI requires one exactly when a key is given and not overridden.
-            RequireSignature = keys.Length > 0 && !insecureNoVerify,
+            RequireSignature = !allowUnsigned,
             Retry = retry,
             Formats = DefaultFormats.Create(),
+            ExpectedChannelId = expectedChannelId,
         };
     }
 

@@ -24,10 +24,10 @@ public interface IPlayerToolsService
 /// <param name="InstallPath">The install folder. Only <c>patch</c> creates it.</param>
 /// <param name="Version">The release to use; null: <c>channel.json</c>'s current version.</param>
 /// <param name="TrustedKeyFiles">
-/// Public key files (PEM or DER) trusted to sign releases. Any key makes a signature required; none means the release is
-/// used unverified (warning <c>trust.unverified</c>).
+/// Public key files (PEM or DER) trusted to sign releases. Required unless <paramref name="AllowUnsigned"/>.
 /// </param>
-/// <param name="InsecureNoVerify">Skip signature verification even with keys (development only; warning <c>trust.disabled</c>).</param>
+/// <param name="AllowUnsigned">Use releases without checking signatures (development only; warning <c>trust.unverified</c>).</param>
+/// <param name="ExpectedChannelId">Refuse a <c>channel.json</c> that names another channel (<c>channel.mismatch</c>).</param>
 /// <param name="MultiRange">The CDN answers multi-range requests (fewer requests). Ignored for a local channel.</param>
 /// <param name="RestoreModified"><c>repair</c> only: also overwrite UpdateIfNotModified files the player edited.</param>
 public sealed record PlayerRequest(
@@ -35,9 +35,10 @@ public sealed record PlayerRequest(
     string InstallPath,
     string? Version,
     IReadOnlyList<string> TrustedKeyFiles,
-    bool InsecureNoVerify = false,
+    bool AllowUnsigned = false,
     bool MultiRange = false,
-    bool RestoreModified = false);
+    bool RestoreModified = false,
+    string? ExpectedChannelId = null);
 
 /// <param name="Version">The release the install now matches.</param>
 /// <param name="TrustedKeyIds">

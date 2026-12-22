@@ -64,13 +64,18 @@ public sealed class PatchSyncClient : IDisposable
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        if (_options.MaxConcurrentRequests < 1)
+            throw new ArgumentOutOfRangeException(nameof(options), _options.MaxConcurrentRequests,
+                "MaxConcurrentRequests must be at least 1.");
+        if (_options.ExpectedChannelId is { } expected && !ChannelParser.IsValidChannelId(expected))
+            throw new ArgumentException($"ExpectedChannelId '{expected}' is not a valid channel id.", nameof(options));
         _verifier = _options.ResolveVerifier();
         // channel.json is always checked with TrustedKeys, even when a custom ManifestVerifier handles the manifest.
         _signatureVerifier = _options.CreateSignatureVerifier();
         engineOptions ??= new PatchEngineOptions
         {
             MaxConcurrency = _options.MaxConcurrency,
-            Fetch = new ChunkFetcherOptions { Retry = _options.Retry },
+            Fetch = new ChunkFetcherOptions { Retry = _options.Retry, MaxConcurrentRequests = _options.MaxConcurrentRequests },
             Formats = _options.Formats,
         };
         if (_options.RequireSignature) engineOptions.RequireAuthenticatedRelease = true;
@@ -128,35 +133,88 @@ public sealed class PatchSyncClient : IDisposable
 
     /// <summary>
     /// Reads <c>channel.json</c> at the channel root with <see cref="GetVerifiedChannelBytesAsync"/> (so its signature is
-    /// checked before it is parsed when signatures are required) and returns its channel id and current version.
+    /// checked before it is parsed when signatures are required) and returns what it says.
     /// </summary>
     /// <remarks>
     /// The channel root is the storage provider's root: give the provider the channel URL (for example
     /// <c>https://cdn.example.com/prod/</c>), not the bucket root.
     /// </remarks>
     /// <exception cref="ManifestSignatureException">channel.json's signature is missing, malformed, untrusted or invalid.</exception>
+    /// <exception cref="ChannelMismatchException">
+    /// <see cref="PatchClientOptions.ExpectedChannelId"/> is set and channel.json names another channel.
+    /// </exception>
     /// <exception cref="InvalidReleaseException">
-    /// channel.json is over <see cref="MaxChannelFileBytes"/>, is not valid JSON, or names no valid current version
-    /// (<c>current.version</c>, its only required field).
+    /// channel.json is over <see cref="MaxChannelFileBytes"/>, is not valid JSON, or misses or has an invalid
+    /// <c>channelId</c>, <c>sequence</c>, <c>current.version</c> or <c>current.manifestSha256</c>.
     /// </exception>
     public async Task<ChannelInfo> GetChannelAsync(CancellationToken ct = default)
     {
         var bytes = await GetVerifiedChannelBytesAsync(ChannelFileName, ct).ConfigureAwait(false);
-        return ChannelParser.Parse(bytes.Span, ChannelFileName);
+        var channel = ChannelParser.Parse(bytes.Span, ChannelFileName);
+        if (_options.ExpectedChannelId is { } expected && !string.Equals(channel.ChannelId, expected, StringComparison.Ordinal))
+            throw new ChannelMismatchException(expected, channel.ChannelId);
+        return channel;
     }
 
     /// <summary>
     /// Loads and verifies the channel's current release: <see cref="GetChannelAsync"/>, then
     /// <see cref="GetReleaseAsync"/> of <see cref="ChannelInfo.CurrentVersion"/> from <c>versions/{version}/</c> under
-    /// the channel root (the storage provider's root).
+    /// the channel root (the storage provider's root). The manifest's SHA-256 must equal
+    /// <see cref="ChannelInfo.CurrentManifestSha256"/>, and the release carries the channel id and sequence, which
+    /// <see cref="PatchAsync"/> and <see cref="RepairAsync"/> check against the install.
     /// </summary>
     /// <exception cref="ManifestSignatureException">channel.json or the manifest failed its signature check.</exception>
-    /// <exception cref="ManifestVerificationException">The manifest verifier rejected the release.</exception>
+    /// <exception cref="ChannelMismatchException">channel.json names a channel other than
+    /// <see cref="PatchClientOptions.ExpectedChannelId"/>.</exception>
+    /// <exception cref="ManifestVerificationException">The manifest verifier rejected the release, or the manifest is not
+    /// the one channel.json names (SHA-256 mismatch).</exception>
     /// <exception cref="InvalidReleaseException">channel.json or the release is malformed.</exception>
     public async Task<LoadedRelease> GetCurrentReleaseAsync(CancellationToken ct = default)
     {
         var channel = await GetChannelAsync(ct).ConfigureAwait(false);
-        return await GetReleaseAsync(channel.CurrentVersion, ct: ct).ConfigureAwait(false);
+        return await GetChannelReleaseAsync(channel, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Loads and verifies the release <paramref name="channel"/> names, as <see cref="GetCurrentReleaseAsync"/> does
+    /// after reading channel.json: for a launcher that shows <see cref="GetChannelAsync"/>'s result before patching.
+    /// </summary>
+    /// <exception cref="ManifestSignatureException">The manifest failed its signature check.</exception>
+    /// <exception cref="ManifestVerificationException">The manifest verifier rejected the release, or the manifest is not
+    /// the one channel.json names (SHA-256 mismatch).</exception>
+    /// <exception cref="InvalidReleaseException">The release is malformed.</exception>
+    public async Task<LoadedRelease> GetChannelReleaseAsync(ChannelInfo channel, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+        var release = await GetReleaseAsync(channel.CurrentVersion, ct: ct).ConfigureAwait(false);
+        if (!string.Equals(release.ManifestSha256, channel.CurrentManifestSha256, StringComparison.OrdinalIgnoreCase))
+            throw new ManifestVerificationException(
+                $"The manifest of {channel.CurrentVersion} has SHA-256 {release.ManifestSha256}, but channel.json names " +
+                $"{channel.CurrentManifestSha256}.");
+        return release with { ChannelId = channel.ChannelId, ChannelSequence = channel.Sequence };
+    }
+
+    /// <summary>
+    /// What <paramref name="installRoot"/> was last patched or repaired to, from its <c>.patchsync/state.json</c>; null
+    /// when nothing is installed or the state is unreadable. Read-only: takes no lock and writes nothing, so it may race
+    /// a running patch.
+    /// </summary>
+    public async Task<InstalledRelease?> GetInstalledAsync(string installRoot, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(installRoot);
+        var root = Path.GetFullPath(installRoot);
+        InstallState state;
+        try
+        {
+            (state, _) = await InstallState.LoadAsync(root, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+        if (state.Version is null || state.UpdatedUtc is null) return null;
+        return new InstalledRelease(state.Version, state.ChannelId, state.ChannelSequence,
+            DateTime.SpecifyKind(state.UpdatedUtc.Value, DateTimeKind.Utc));
     }
 
     /// <summary>
@@ -171,6 +229,8 @@ public sealed class PatchSyncClient : IDisposable
     /// </remarks>
     /// <exception cref="ManifestSignatureException">Signatures are required and <paramref name="release"/> is not
     /// authenticated; nothing was touched.</exception>
+    /// <exception cref="StaleChannelException">The release comes from an older channel.json (lower sequence) of the
+    /// channel the install was last updated from; nothing was touched.</exception>
     /// <exception cref="InstallLockedException">Another operation holds the install lock; nothing was touched.</exception>
     /// <exception cref="InsufficientDiskSpaceException">Not enough space to stage; thrown before any download.</exception>
     /// <exception cref="InstallPathConflictException">A target path is blocked by an existing file or directory.</exception>
@@ -220,6 +280,8 @@ public sealed class PatchSyncClient : IDisposable
     /// only files that differ are downloaded and replaced, and player-owned files are kept unless
     /// <see cref="RepairOptions.RestoreModified"/>.
     /// </summary>
+    /// <exception cref="StaleChannelException">The release comes from an older channel.json (lower sequence) of the
+    /// channel the install was last updated from; nothing was touched.</exception>
     public Task<RepairResult> RepairAsync(string installRoot, LoadedRelease release, RepairOptions? options = null,
         IProgress<PatchProgress>? progress = null, CancellationToken ct = default)
     {
@@ -233,17 +295,16 @@ public sealed class PatchSyncClient : IDisposable
     private static InlineProgress<PatchEngineProgress>? MapProgress(IProgress<PatchProgress>? progress) =>
         progress is null
             ? null
-            : new InlineProgress<PatchEngineProgress>(p => progress.Report(new PatchProgress(
-                Map(p.Phase),
-                p.FilesComplete,
-                p.FilesTotal,
-                p.BytesComplete,
-                p.BytesTotal,
-                p.BytesDownloaded,
-                p.BytesFromLocal,
-                p.CurrentFile,
-                0)
+            : new InlineProgress<PatchEngineProgress>(p => progress.Report(new PatchProgress
             {
+                Phase = Map(p.Phase),
+                FilesComplete = p.FilesComplete,
+                FilesTotal = p.FilesTotal,
+                BytesComplete = p.BytesComplete,
+                BytesTotal = p.BytesTotal,
+                BytesDownloaded = p.BytesDownloaded,
+                BytesCopied = p.BytesFromLocal,
+                CurrentFile = p.CurrentFile,
                 BytesResumed = p.BytesResumed,
                 BytesHashed = p.BytesHashed,
             }));
@@ -335,7 +396,7 @@ public sealed class PatchSyncClient : IDisposable
         PatchEnginePhase.Verifying => PatchPhase.Verifying,
         PatchEnginePhase.Committing => PatchPhase.Committing,
         PatchEnginePhase.Complete => PatchPhase.Complete,
-        _ => PatchPhase.Processing,
+        _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, null),
     };
 
     private static async Task<string> HashFileAsync(string path, CancellationToken ct)
@@ -415,8 +476,18 @@ public sealed class PatchClientOptions
     /// <summary>Parallelism of indexing and local copies.</summary>
     public int MaxConcurrency { get; init; } = Environment.ProcessorCount;
 
+    /// <summary>Concurrent HTTP range requests while downloading chunks; at least 1, default 6.</summary>
+    public int MaxConcurrentRequests { get; init; } = 6;
+
     /// <summary>
-    /// Format plugins (P6) the client cuts local format files with, so their unchanged units are reused. Register the same
+    /// The channel this client is for (for example <c>prod</c>). When set, a <c>channel.json</c> naming another channel
+    /// is refused with <see cref="ChannelMismatchException"/>, so a validly signed file from another channel that
+    /// shares the key cannot be served here. Recommended.
+    /// </summary>
+    public string? ExpectedChannelId { get; init; }
+
+    /// <summary>
+    /// Format plugins the client cuts local format files with, so their unchanged units are reused. Register the same
     /// plugins the release was built with; a missing one only costs delta efficiency (warning
     /// <see cref="PatchWarningCodes.FormatNotRegistered"/>).
     /// </summary>
@@ -484,17 +555,17 @@ public sealed class PatchClientOptions
 /// local files, written from downloads); <see cref="BytesDownloaded"/> is the compressed size of the chunks downloaded
 /// so far and <see cref="BytesCopied"/> the bytes copied from local files.
 /// </summary>
-public readonly record struct PatchProgress(
-    PatchPhase Phase,
-    int FilesComplete,
-    int FilesTotal,
-    long BytesComplete,
-    long BytesTotal,
-    long BytesDownloaded,
-    long BytesCopied,
-    string? CurrentFile,
-    double CurrentFileProgress)
+public sealed class PatchProgress
 {
+    public PatchPhase Phase { get; init; }
+    public int FilesComplete { get; init; }
+    public int FilesTotal { get; init; }
+    public long BytesComplete { get; init; }
+    public long BytesTotal { get; init; }
+    public long BytesDownloaded { get; init; }
+    public long BytesCopied { get; init; }
+    public string? CurrentFile { get; init; }
+
     /// <summary>Bytes already staged and verified by an interrupted earlier run.</summary>
     public long BytesResumed { get; init; }
 
@@ -504,26 +575,45 @@ public readonly record struct PatchProgress(
     /// <summary>Overall completion (0.0 to 1.0).</summary>
     public double OverallPercentage => BytesTotal > 0 ? (double)BytesComplete / BytesTotal : 0;
 
-    /// <summary>Bytes saved by copying locally instead of downloading.</summary>
-    public long BytesSaved => BytesCopied;
-
     /// <summary>Share of completed bytes that came from local copies (0.0 to 1.0).</summary>
     public double LocalReusePercentage => BytesComplete > 0 ? (double)BytesCopied / BytesComplete : 0;
 }
 
-/// <summary>Phase of a patch. The first four values are kept from v1; the engine reports the later ones.</summary>
+/// <summary>Phase of a patch, scan or repair, in the order they run.</summary>
 public enum PatchPhase
 {
-    Starting,
-    Processing,
-    Verifying,
-    Complete,
     Recovering,
     Indexing,
     Planning,
     Staging,
     Downloading,
+    Verifying,
     Committing,
+    Complete,
+}
+
+/// <summary>What <see cref="PatchSyncClient.GetInstalledAsync"/> reads from an install's state.</summary>
+public sealed class InstalledRelease
+{
+    internal InstalledRelease(string version, string? channelId, long? channelSequence, DateTime installedAtUtc)
+    {
+        Version = version;
+        ChannelId = channelId;
+        ChannelSequence = channelSequence;
+        InstalledAtUtc = installedAtUtc;
+    }
+
+    /// <summary>The installed release version.</summary>
+    public string Version { get; }
+
+    /// <summary>The channel the install was last updated from through <c>channel.json</c>; null if never.</summary>
+    public string? ChannelId { get; }
+
+    /// <summary>The highest <c>channel.json</c> sequence installed from <see cref="ChannelId"/>; null if never.</summary>
+    public long? ChannelSequence { get; }
+
+    /// <summary>When the last successful patch or repair finished (UTC).</summary>
+    public DateTime InstalledAtUtc { get; }
 }
 
 public readonly record struct VerifyProgress(int FilesVerified, int FilesTotal, int FilesPassed, int FilesFailed, string? CurrentFile)

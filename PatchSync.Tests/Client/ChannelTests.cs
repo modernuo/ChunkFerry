@@ -1,6 +1,9 @@
+using System.Security.Cryptography;
+using System.Text;
 using PatchSync.Common.Release;
 using PatchSync.Common.Signing;
 using PatchSync.SDK.Client;
+using PatchSync.SDK.Install;
 using PatchSync.Tests.Engine;
 using PatchSync.Tests.Infrastructure;
 
@@ -9,6 +12,8 @@ namespace PatchSync.Tests.Client;
 /// <summary><see cref="PatchSyncClient.GetChannelAsync"/> and <see cref="PatchSyncClient.GetCurrentReleaseAsync"/>.</summary>
 public sealed class ChannelTests : IDisposable
 {
+    private const string Sha = "0000000000000000000000000000000000000000000000000000000000000000";
+
     private readonly ReleaseFixture _fx = new();
     private readonly SigningKey _key = SigningKey.Generate();
 
@@ -22,8 +27,11 @@ public sealed class ChannelTests : IDisposable
 
     private string ChannelFile => Path.Combine(_fx.CdnRoot, "channel.json");
 
-    private static string Channel(string version) =>
-        $$"""{"schemaVersion":1,"channelId":"prod","current":{"version":"{{version}}","manifestUrl":"versions/{{version}}/manifest.json"},"available":[]}""";
+    internal static string Channel(string version, string manifestSha256 = Sha, long sequence = 1, string channelId = "prod") =>
+        $$"""{"schemaVersion":1,"channelId":"{{channelId}}","sequence":{{sequence}},"current":{"version":"{{version}}","manifestUrl":"versions/{{version}}/manifest.json","manifestSha256":"{{manifestSha256}}"},"available":[]}""";
+
+    internal static string ManifestSha(string versionDirectory) =>
+        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(versionDirectory, "manifest.json"))));
 
     private void WriteSigned(string path, string? content = null)
     {
@@ -31,68 +39,172 @@ public sealed class ChannelTests : IDisposable
         File.WriteAllBytes(path + ".sig", SignatureEnvelope.Serialize([EnvelopeSigner.Sign(File.ReadAllBytes(path), _key)]));
     }
 
-    private PatchSyncClient Client() => new(_fx.Storage,
-        new PatchClientOptions { TrustedKeys = [_key.PublicKey], Retry = EngineScenario.NoDelayRetry, MaxConcurrency = 2 });
+    private PatchSyncClient Client(string? expectedChannelId = null) => new(_fx.Storage,
+        new PatchClientOptions
+        {
+            TrustedKeys = [_key.PublicKey], Retry = EngineScenario.NoDelayRetry, MaxConcurrency = 2,
+            ExpectedChannelId = expectedChannelId,
+        });
 
-    [Fact]
-    public async Task GetChannel_Valid_ReturnsIdAndCurrentVersion()
+    private async Task BuildSignedAsync(params string[] versions)
     {
-        WriteSigned(ChannelFile, Channel("2.1.0"));
-        using var client = Client();
-
-        var channel = await client.GetChannelAsync(ct: Ct);
-        Assert.Equal(("prod", "2.1.0"), (channel.ChannelId, channel.CurrentVersion));
+        _fx.Tree.Add("a.bin", TestTrees.Random(3000, 1));
+        foreach (var version in versions)
+        {
+            await _fx.BuildAsync(version);
+            WriteSigned(Path.Combine(_fx.VersionDirectory(version), "manifest.json"));
+        }
     }
 
     [Fact]
-    public async Task GetCurrentRelease_MinimalChannel_OnlyCurrentVersion_Loads()
+    public async Task GetChannel_Valid_ReturnsEveryField()
     {
-        // current.version is the only required field: no channelId, manifestUrl or history.
-        _fx.Tree.Add("a.bin", TestTrees.Random(3000, 1));
-        await _fx.BuildAsync("1.0.0");
-        WriteSigned(Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json"));
-        WriteSigned(ChannelFile, """{"current":{"version":"1.0.0"}}""");
+        WriteSigned(ChannelFile, Channel("2.1.0", sequence: 42));
         using var client = Client();
 
         var channel = await client.GetChannelAsync(ct: Ct);
-        Assert.Equal(("", "1.0.0"), (channel.ChannelId, channel.CurrentVersion));
-        var release = await client.GetCurrentReleaseAsync(ct: Ct);
-        Assert.Equal("1.0.0", release.Manifest.Version);
-        Assert.True(release.Authenticated);
+        Assert.Equal(("prod", 42L, "2.1.0", Sha), (channel.ChannelId, channel.Sequence, channel.CurrentVersion, channel.CurrentManifestSha256));
     }
 
     [Fact]
-    public async Task GetCurrentRelease_LoadsTheChannelsCurrentVersion()
+    public async Task GetCurrentRelease_LoadsTheChannelsCurrentVersion_AndCarriesChannelAndSequence()
     {
-        _fx.Tree.Add("a.bin", TestTrees.Random(3000, 1));
-        await _fx.BuildAsync("1.0.0");
-        await _fx.BuildAsync("1.1.0");
-        WriteSigned(Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json"));
-        WriteSigned(Path.Combine(_fx.VersionDirectory("1.1.0"), "manifest.json"));
-        WriteSigned(ChannelFile, Channel("1.1.0"));
+        await BuildSignedAsync("1.0.0", "1.1.0");
+        WriteSigned(ChannelFile, Channel("1.1.0", ManifestSha(_fx.VersionDirectory("1.1.0")), sequence: 7));
         using var client = Client();
 
         var release = await client.GetCurrentReleaseAsync(ct: Ct);
 
         Assert.Equal("1.1.0", release.Manifest.Version);
         Assert.True(release.Authenticated);
+        Assert.Equal(("prod", (long?)7), (release.ChannelId, release.ChannelSequence));
+    }
+
+    [Fact]
+    public async Task GetRelease_ByVersion_HasNoChannel()
+    {
+        await BuildSignedAsync("1.0.0");
+        using var client = Client();
+
+        var release = await client.GetReleaseAsync("1.0.0", ct: Ct);
+
+        Assert.Null(release.ChannelId);
+        Assert.Null(release.ChannelSequence);
+    }
+
+    [Fact]
+    public async Task GetCurrentRelease_ManifestHashMismatch_Rejected()
+    {
+        await BuildSignedAsync("1.0.0");
+        WriteSigned(ChannelFile, Channel("1.0.0", new string('a', 64)));
+        using var client = Client();
+
+        var ex = await Assert.ThrowsAsync<ManifestVerificationException>(() => client.GetCurrentReleaseAsync(ct: Ct));
+        Assert.Contains("channel.json names", ex.Message);
+    }
+
+    [Fact]
+    public async Task ExpectedChannelId_Mismatch_RejectedBeforeTheManifestIsFetched()
+    {
+        await BuildSignedAsync("1.0.0");
+        WriteSigned(ChannelFile, Channel("1.0.0", ManifestSha(_fx.VersionDirectory("1.0.0")), channelId: "beta"));
+        using var client = Client(expectedChannelId: "prod");
+        var before = _fx.Cdn.Requests.Count;
+
+        var ex = await Assert.ThrowsAsync<ChannelMismatchException>(() => client.GetChannelAsync(ct: Ct));
+        Assert.Equal(("prod", "beta"), (ex.ExpectedChannelId, ex.ChannelId));
+        await Assert.ThrowsAsync<ChannelMismatchException>(() => client.GetCurrentReleaseAsync(ct: Ct));
+        Assert.DoesNotContain(_fx.Cdn.Requests.Skip(before), r => r.Path.EndsWith("manifest.json", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ExpectedChannelId_Match_Loads()
+    {
+        await BuildSignedAsync("1.0.0");
+        WriteSigned(ChannelFile, Channel("1.0.0", ManifestSha(_fx.VersionDirectory("1.0.0"))));
+        using var client = Client(expectedChannelId: "prod");
+
+        Assert.Equal("prod", (await client.GetCurrentReleaseAsync(ct: Ct)).ChannelId);
     }
 
     [Theory]
-    [InlineData("""{"channelId":"prod","current":{"version":"../../secret","manifestUrl":"x"}}""", "invalid current version")]
-    [InlineData("""{"channelId":"prod","current":{"version":"1.0/../../x","manifestUrl":"x"}}""", "invalid current version")]
-    [InlineData("""{"channelId":"prod","current":{"version":"","manifestUrl":"x"}}""", "names no current version")]
-    [InlineData("""{"channelId":"prod","current":{"manifestUrl":"x"}}""", "not valid")]
-    [InlineData("""{"channelId":"prod"}""", "names no current version")]
+    [InlineData("""{"channelId":"prod","sequence":1,"current":{"version":"../../secret","manifestSha256":"SHA"}}""", "invalid current version")]
+    [InlineData("""{"channelId":"prod","sequence":1,"current":{"version":"1.0/../../x","manifestSha256":"SHA"}}""", "invalid current version")]
+    [InlineData("""{"channelId":"prod","sequence":1,"current":{"version":"","manifestSha256":"SHA"}}""", "names no current version")]
+    [InlineData("""{"channelId":"prod","sequence":1,"current":{"manifestSha256":"SHA"}}""", "names no current version")]
+    [InlineData("""{"channelId":"prod","sequence":1}""", "names no current version")]
+    [InlineData("""{"sequence":1,"current":{"version":"1.0.0","manifestSha256":"SHA"}}""", "names no channel id")]
+    [InlineData("""{"channelId":"","sequence":1,"current":{"version":"1.0.0","manifestSha256":"SHA"}}""", "names no channel id")]
+    [InlineData("""{"channelId":"a/b","sequence":1,"current":{"version":"1.0.0","manifestSha256":"SHA"}}""", "invalid channel id")]
+    [InlineData("""{"channelId":"prod","current":{"version":"1.0.0","manifestSha256":"SHA"}}""", "has no sequence")]
+    [InlineData("""{"channelId":"prod","sequence":0,"current":{"version":"1.0.0","manifestSha256":"SHA"}}""", "invalid sequence")]
+    [InlineData("""{"channelId":"prod","sequence":-3,"current":{"version":"1.0.0","manifestSha256":"SHA"}}""", "invalid sequence")]
+    [InlineData("""{"channelId":"prod","sequence":"1","current":{"version":"1.0.0","manifestSha256":"SHA"}}""", "not valid")]
+    [InlineData("""{"channelId":"prod","sequence":1.5,"current":{"version":"1.0.0","manifestSha256":"SHA"}}""", "not valid")]
+    [InlineData("""{"channelId":"prod","sequence":1,"current":{"version":"1.0.0"}}""", "no current.manifestSha256")]
+    [InlineData("""{"channelId":"prod","sequence":1,"current":{"version":"1.0.0","manifestSha256":"abc"}}""", "invalid current.manifestSha256")]
+    [InlineData("""{"channelId":"prod","sequence":1,"current":{"version":"1.0.0","manifestSha256":"UPPER"}}""", "invalid current.manifestSha256")]
+    [InlineData("null", "is empty")]
     [InlineData("not json", "not valid")]
     public async Task GetChannel_InvalidContent_ThrowsInvalidRelease(string content, string expected)
     {
-        WriteSigned(ChannelFile, content);
+        WriteSigned(ChannelFile, content.Replace("UPPER", Sha.ToUpperInvariant().Replace('0', 'A')).Replace("SHA", Sha));
         using var client = Client();
 
         var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() => client.GetChannelAsync(ct: Ct));
         Assert.Contains(expected, ex.Message);
         await Assert.ThrowsAsync<InvalidReleaseException>(() => client.GetCurrentReleaseAsync(ct: Ct));
+    }
+
+    [Fact]
+    public void Parse_SeededMutations_ThrowOnlyInvalidRelease()
+    {
+        var seeds = new[]
+        {
+            Encoding.UTF8.GetBytes(Channel("1.0.0", sequence: 12)),
+            """{"channelId":"prod","sequence":9223372036854775807,"current":{"version":"a","manifestSha256":"x"}}"""u8.ToArray(),
+            """[{"channelId":[1,{"a":null}]}]"""u8.ToArray(),
+        };
+        var random = new Random(20261221);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var bytes = (byte[])seeds[i % seeds.Length].Clone();
+            switch (random.Next(4))
+            {
+                case 0:
+                    for (var n = random.Next(1, 4); n > 0; n--) bytes[random.Next(bytes.Length)] = (byte)random.Next(256);
+                    break;
+                case 1:
+                    bytes = bytes[..random.Next(bytes.Length)];
+                    break;
+                case 2:
+                    var at = random.Next(bytes.Length);
+                    bytes = [.. bytes[..at], .. "{\"\":[".Select(c => (byte)c), .. bytes[at..]];
+                    break;
+                default:
+                    const string Tokens = "{}[]\",:0-9e.";
+                    bytes[random.Next(bytes.Length)] = (byte)Tokens[random.Next(Tokens.Length)];
+                    break;
+            }
+
+            try
+            {
+                var info = ChannelParser.Parse(bytes, "channel.json");
+                Assert.True(info.Sequence >= 1);
+                Assert.True(ReleaseValidator.IsValidVersion(info.CurrentVersion));
+                Assert.Equal(64, info.CurrentManifestSha256.Length);
+            }
+            catch (InvalidReleaseException)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public void Parse_DeepNesting_ThrowsInvalidRelease()
+    {
+        var deep = new string('[', 10_000) + new string(']', 10_000);
+        Assert.Throws<InvalidReleaseException>(() => ChannelParser.Parse(Encoding.UTF8.GetBytes(deep), "channel.json"));
     }
 
     [Fact]
@@ -127,5 +239,31 @@ public sealed class ChannelTests : IDisposable
 
         var ex = await Assert.ThrowsAsync<ManifestSignatureException>(() => client.GetChannelAsync(ct: Ct));
         Assert.Equal(SignatureFailure.Missing, ex.Reason);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void MaxConcurrentRequests_BelowOne_Throws(int value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PatchSyncClient(_fx.Storage,
+            new PatchClientOptions { RequireSignature = false, MaxConcurrentRequests = value }));
+    }
+
+    [Fact]
+    public void MaxConcurrentRequests_DefaultsToSix_AndOneIsAllowed()
+    {
+        Assert.Equal(6, new PatchClientOptions().MaxConcurrentRequests);
+        using var client = new PatchSyncClient(_fx.Storage, new PatchClientOptions { RequireSignature = false, MaxConcurrentRequests = 1 });
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("a b")]
+    [InlineData("../prod")]
+    public void ExpectedChannelId_Invalid_Throws(string id)
+    {
+        Assert.Throws<ArgumentException>(() => new PatchSyncClient(_fx.Storage,
+            new PatchClientOptions { RequireSignature = false, ExpectedChannelId = id }));
     }
 }

@@ -50,6 +50,10 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 - The client checks the signature against the trusted public keys before it parses the file or touches the
   install. A manifest that fails is rejected before any file is written; a downloaded chunk or file whose SHA-256
   does not match is never installed.
+- `channel.json` names its channel, a `sequence` raised by every publish and rollback, and the SHA-256 of the
+  current `manifest.json`. A client refuses another channel's file (when it sets `ExpectedChannelId`), a manifest
+  other than the one named, and, per install, an older `channel.json` than the one it was last updated from, so a
+  replayed signed file cannot downgrade an installed client.
 - Private keys from `patchsync keygen` are DPAPI-protected on Windows by default, and `0600` PEM files on Linux and
   macOS. `--plaintext` writes a portable PEM, and CI can pass the key in `PATCHSYNC_SIGNING_KEY`. See
   [signing and keys](docs/signing-and-keys.md).
@@ -57,20 +61,25 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 #### SDK (`PatchSync.SDK`)
 
 - `PatchSyncClient`, the client a launcher uses:
-  - `GetChannelAsync` reads the signed `channel.json` and returns a `ChannelInfo` (channel id and current version).
-  - `GetCurrentReleaseAsync` loads and verifies the channel's current release in one call. `GetReleaseAsync` loads a
-    given version, and `GetVerifiedChannelBytesAsync` returns the verified bytes of `channel.json`.
+  - `GetChannelAsync` reads the signed `channel.json` and returns a `ChannelInfo` (channel id, sequence, current
+    version and its manifest SHA-256).
+  - `GetCurrentReleaseAsync` loads and verifies the channel's current release in one call (`GetChannelReleaseAsync`
+    does the second half for a `ChannelInfo` already read). `GetReleaseAsync` loads a given version, and
+    `GetVerifiedChannelBytesAsync` returns the verified bytes of `channel.json`.
+  - `GetInstalledAsync` reads what an install was last updated to (version, channel, sequence, time).
   - `PatchAsync` brings an install folder to a release. `ScanAsync` reports what a patch would download, reuse and
     change, and whether there is enough free disk space, without changing anything. `VerifyAsync` hashes every
     file read-only. `RepairAsync` restores missing or damaged files.
 - `PatchClientOptions`: `TrustedKeys` (`ParseTrustedKeys` accepts PEM or base64 public keys), `RequireSignature`
   (default `true`: a client without trusted keys throws, so unsigned channels need an explicit `false`),
-  `Formats` (the format plugins), `Retry`, `MaxConcurrency` and a custom `ManifestVerifier`.
+  `ExpectedChannelId`, `Formats` (the format plugins), `Retry`, `MaxConcurrency`, `MaxConcurrentRequests` (download
+  requests in flight, default 6) and a custom `ManifestVerifier`.
 - Storage providers: `HttpStorageProvider` (`supportsMultiRange` turns on multi-range requests) and
   `LocalStorageProvider` for a local folder.
-- `PatchProgress` reports the phase, files and bytes done, bytes downloaded, copied from local files and resumed,
-  and `OverallPercentage`, for a progress bar.
-- Typed errors for launcher UIs, among them `ManifestVerificationException` (and its `ManifestSignatureException`),
+- `PatchProgress` (a class with init-only properties) reports the phase, files and bytes done, bytes downloaded,
+  copied from local files and resumed, and `OverallPercentage`, for a progress bar.
+- Typed errors for launcher UIs, among them `ManifestVerificationException` (and its `ManifestSignatureException`,
+  `ChannelMismatchException` and `StaleChannelException`),
   `PatchDownloadException`, `InsufficientDiskSpaceException`, `InstallLockedException`,
   `InstallFilesInUseException` and `PendingCommitException`.
 - A minimal launcher sample in [`samples/MinimalLauncher`](samples/MinimalLauncher/README.md).
@@ -120,7 +129,8 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 - Commands: `init` (with `--quickstart`: empty folder to a signed, published channel in one step, and
   `--clear-credentials`), `status`, `files` (`set-strategy`, `add`, `remove`), `versions cleanup`, `build`,
   `publish`, `promote`, `rollback`, `keygen`, `sign`, and the player-side tools `patch`, `repair`, `scan` and
-  `verify`, which run the SDK exactly as a launcher would.
+  `verify`, which run the SDK exactly as a launcher would. They fail closed: `--trusted-key` is required unless
+  `--allow-unsigned` is given, and `--channel-id` pins the expected channel.
 - `tui` (or `patchsync` with no arguments in a terminal) opens a terminal UI that calls the same services as the
   commands.
 - Publishes to S3-compatible storage (Cloudflare R2, AWS S3 and others) or to a local folder (`dir:<folder>`).

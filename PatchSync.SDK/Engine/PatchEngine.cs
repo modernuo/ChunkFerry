@@ -4,6 +4,7 @@ using PatchSync.Common.Chunking;
 using PatchSync.Common.Manifest;
 using PatchSync.Common.Release;
 using PatchSync.Common.Storage;
+using PatchSync.SDK.Client;
 using PatchSync.SDK.Commit;
 using PatchSync.SDK.Fetch;
 using PatchSync.SDK.Formats;
@@ -73,7 +74,7 @@ internal sealed class PatchEngine
         (await RunAsync(installRoot, release, RunMode.Patch, restoreModified: false, progress, ct).ConfigureAwait(false)).Result;
 
     /// <summary>
-    /// Restores every managed file of <paramref name="installRoot"/> to <paramref name="release"/> (plan decision g):
+    /// Restores every managed file of <paramref name="installRoot"/> to <paramref name="release"/>:
     /// the same pipeline as <see cref="PatchAsync"/>, but the chunk cache is not trusted, so every managed file is
     /// re-hashed in full (corruption that kept a file's size and modification time is found); the rebuilt cache is
     /// saved afterwards. Missing files are restored, present <c>Delete</c> entries are removed, and files that verify
@@ -108,6 +109,20 @@ internal sealed class PatchEngine
         return new RepairResult(result, verified, repaired, kept, [.. plan.Deletes]);
     }
 
+    /// <summary>
+    /// Refuses a release from an older <c>channel.json</c> of the channel the install was last updated from. A release
+    /// loaded by version (no sequence) or from another channel is allowed.
+    /// </summary>
+    /// <exception cref="StaleChannelException">Same channel, lower sequence.</exception>
+    internal static void EnsureNotReplayed(InstallState state, LoadedRelease release)
+    {
+        if (release.ChannelSequence is { } sequence
+            && state.ChannelSequence is { } installed
+            && string.Equals(release.ChannelId, state.ChannelId, StringComparison.Ordinal)
+            && sequence < installed)
+            throw new StaleChannelException(release.ChannelId!, sequence, installed);
+    }
+
     private enum RunMode { Patch, Repair }
 
     private readonly record struct RunOutcome(PatchResult Result, PatchPlan Plan);
@@ -129,9 +144,11 @@ internal sealed class PatchEngine
         if (!repair) Directory.CreateDirectory(root);
         using var installLock = InstallLock.Acquire(root);
         ct.ThrowIfCancellationRequested();
+        // Refused before the journal replay or anything else writes to the install.
+        EnsureNotReplayed((await InstallState.LoadAsync(root, ct).ConfigureAwait(false)).State, release);
         progress?.Report(new PatchEngineProgress(PatchEnginePhase.Recovering));
 
-        // Repair (decision g) starts from an empty cache, inside this locked run, so every managed file is re-hashed and
+        // Repair starts from an empty cache, inside this locked run, so every managed file is re-hashed and
         // no stale entry can vouch for a file corrupted with its size and mtime preserved.
         ChunkCache cache;
         if (repair)
@@ -144,11 +161,13 @@ internal sealed class PatchEngine
             if (cacheWarning is not null) warnings.Add(new PatchWarning(CacheWarningPath, cacheWarning));
         }
 
-        // D10: a pending commit is finished before anything else reads the install.
+        // A pending commit is finished before anything else reads the install.
         await JournalReplayer.ReplayIfPresentAsync(root, cache, warnings, hook, _options.Time).ConfigureAwait(false);
 
         var (state, stateWarning) = await InstallState.LoadAsync(root, ct).ConfigureAwait(false);
         if (stateWarning is not null) warnings.Add(new PatchWarning(StateWarningPath, stateWarning));
+        // A replayed journal may have recorded a newer sequence than state.json had.
+        EnsureNotReplayed(state, release);
 
         var scope = ManagedScope.Create(release.Manifest);
         var index = await BuildIndexAsync(root, release, scope, state, cache, warnings, progress, ct).ConfigureAwait(false);
@@ -302,7 +321,7 @@ internal sealed class PatchEngine
 
     /// <summary>
     /// The plan <see cref="PatchAsync"/> would execute now, for <c>scan</c>. Holds the install lock and first replays a
-    /// pending journal (D10: the commit was already decided, and the plan must describe the install after it). After
+    /// pending journal (the commit was already decided, and the plan must describe the install after it). After
     /// that nothing is written: the staging snapshot is read-only (an interrupted run's staging survives, even for
     /// another release), and neither the chunk cache nor the install state is saved.
     /// </summary>
@@ -321,6 +340,8 @@ internal sealed class PatchEngine
 
         using var installLock = InstallLock.Acquire(root);
         ct.ThrowIfCancellationRequested();
+        // Refused before the journal replay or anything else writes to the install.
+        EnsureNotReplayed((await InstallState.LoadAsync(root, ct).ConfigureAwait(false)).State, release);
         progress?.Report(new PatchEngineProgress(PatchEnginePhase.Recovering));
         // No cache: the replay would save it. Entries of replaced files are stale only by (size, mtime), so they miss.
         var replay = await JournalReplayer.ReplayIfPresentAsync(root, cache: null, warnings, _options.FaultHook, _options.Time)
@@ -368,7 +389,7 @@ internal sealed class PatchEngine
     }
 
     /// <summary>
-    /// Indexes the install (P6 decision i): listed files are cut by their manifest format's plugin, tombstones and
+    /// Indexes the install: listed files are cut by their manifest format's plugin, tombstones and
     /// previously managed files by the plugin their head matches. A listed format this client has not registered is
     /// indexed plain, with one <see cref="PatchWarningCodes.FormatNotRegistered"/> warning per format id.
     /// </summary>

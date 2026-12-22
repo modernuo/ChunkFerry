@@ -36,13 +36,15 @@ C:\work> patchsync init shard --quickstart --source ./game --target dir:./cdn
 Then patch an empty folder with the sample, passing the channel URL and the public key quickstart printed:
 
 ```
-dotnet run --project samples/MinimalLauncher -- file:///C:/work/cdn/prod C:/work/install MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE...
+dotnet run --project samples/MinimalLauncher -- file:///C:/work/cdn/prod C:/work/install MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE... --channel-id prod
 ```
 
 A second run prints `Already up to date (1.0.0).` For a real CDN pass the public channel URL instead, for example
 `https://patch.example.com/prod/`.
 
-Usage: `MinimalLauncher <channelUrlOrPath> <installDir> <publicKeyBase64> [--multi-range]`
+Usage: `MinimalLauncher <channelUrlOrPath> <installDir> <publicKeyBase64> [--channel-id <id>] [--multi-range]`.
+`--channel-id` sets `ExpectedChannelId`, so another channel's `channel.json` served at the URL is refused; a real
+launcher hard-codes it next to its public key.
 
 ## Exit codes
 
@@ -54,7 +56,7 @@ The same codes as the `patchsync` CLI (see [cli-reference](../../docs/cli-refere
 | 1 | Failed: the channel or release is not found (404), another launcher or the CLI holds the install lock, files are in use, the disk is full, and so on. |
 | 2 | Wrong arguments. |
 | 3 | No valid trusted key: the public key is not a valid key, or the key list is empty (`RequireSignature = true` fails closed). |
-| 4 | Update rejected: a signature is missing, untrusted or invalid, the release or `channel.json` is invalid, or downloaded data does not match the signed release. |
+| 4 | Update rejected: a signature is missing, untrusted or invalid, the release or `channel.json` is invalid, `channel.json` is for another channel or older than the one the install already used, or downloaded data does not match the signed release. |
 | 5 | Download failed after retries (network error, timeout, a host that breaks range requests). Run again to resume. |
 | 130 | Cancelled (Ctrl+C). Run again to resume. |
 
