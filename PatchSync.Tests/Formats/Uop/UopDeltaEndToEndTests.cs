@@ -90,10 +90,10 @@ public sealed class UopDeltaEndToEndTests : IDisposable
         expected.ExceptWith(Hashes(v1));
         Assert.Equal(expected.Count, result.Summary.ChunksToFetch);
         var fetched = result.FetchedChunks.ToHashSet();
-        Assert.Contains(ChunkIndex(r2, SyntheticUop.UnitBytes(v2, 6, 5)), fetched);
+        Assert.Contains(ChunkIndex(r2, SyntheticUop.DataBytes(v2, 6, 5)), fetched);
         for (var i = 0; i < entries.Count; i++)
             if (i != 6)
-                Assert.DoesNotContain(ChunkIndex(r2, SyntheticUop.UnitBytes(v2, i, 5)), fetched);
+                Assert.DoesNotContain(ChunkIndex(r2, SyntheticUop.DataBytes(v2, i, 5)), fetched);
         // The changed entry plus the table chunk holding its slot; never the whole file.
         Assert.True(result.BytesFromLocal >= 11 * 704, $"from local {result.BytesFromLocal}");
         AssertInstalled(r2, Path1, v2);
@@ -115,9 +115,9 @@ public sealed class UopDeltaEndToEndTests : IDisposable
         var result = await Engine().PatchAsync(Install, r2, null, None);
 
         var fetched = result.FetchedChunks.ToHashSet();
-        Assert.Contains(ChunkIndex(r2, SyntheticUop.UnitBytes(v2, 8, 4)), fetched);
+        Assert.Contains(ChunkIndex(r2, SyntheticUop.DataBytes(v2, 8, 4)), fetched);
         for (var i = 0; i < entries.Count; i++)
-            Assert.DoesNotContain(ChunkIndex(r2, SyntheticUop.UnitBytes(v2, i, 4)), fetched);
+            Assert.DoesNotContain(ChunkIndex(r2, SyntheticUop.DataBytes(v2, i, 4)), fetched);
         AssertInstalled(r2, Path1, v2);
     }
 
@@ -161,28 +161,25 @@ public sealed class UopDeltaEndToEndTests : IDisposable
             fs.Position = 0;
             Assert.True(UopLayoutReader.TryRead(fs, out var layout, out var reason), $"{path}: {reason}");
             Assert.NotEmpty(layout!.Entries);
-            // Not the opaque fallback: the first entry starts a chunk.
-            var firstEntry = layout.Entries.Min(e => e.Offset);
-            var entryCut = false;
+            // Not the opaque fallback: the first unit starts a chunk.
+            var firstUnit = UopFormat.Units(layout, options)![0].Offset;
+            var unitCut = false;
             fs.Position = 0;
             long end = 0;
             foreach (var c in plugin.GetChunks(fs, options))
             {
                 Assert.Equal(end, c.Offset);
                 Assert.InRange(c.Length, 1, 4 << 20);
-                entryCut |= c.Offset == firstEntry;
+                unitCut |= c.Offset == firstUnit;
                 end = c.End;
             }
             Assert.Equal(fs.Length, end);
-            Assert.True(entryCut, $"{path}: no chunk starts at the first entry ({firstEntry})");
+            Assert.True(unitCut, $"{path}: no chunk starts at the first unit ({firstUnit})");
 
-            // The short-piece cap (UnitTiler.Plan) must not make a real container fragmented. Units as UopFormat builds
-            // them: entry ranges, distinct, sorted.
-            var units = layout.Entries
-                .Select(e => new FormatUnit(e.Offset, (long)e.HeaderLength + e.CompressedSize, e.Compression == 0))
-                .DistinctBy(u => (u.Offset, u.Length)).OrderBy(u => u.Offset).ToList();
+            // The short-piece cap (UnitTiler.Plan) must not make a real container fragmented.
             foreach (var o in new[] { ChunkingOptions.Default, ChunkingOptions.LargeFiles })
             {
+                var units = UopFormat.Units(layout, o)!;
                 var plan = UnitTiler.Plan(fs, units, o, new byte[o.MaxSize], stopAtCap: false);
                 Assert.False(plan.Fragmented, $"{path}: {plan.ShortPieces} short pieces > cap {plan.Cap} (MinSize {o.MinSize})");
                 var ratio = (double)plan.ShortPieces / plan.Cap;

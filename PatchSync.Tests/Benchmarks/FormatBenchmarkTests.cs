@@ -262,8 +262,8 @@ public sealed class FormatBenchmarkTests
         sb.AppendLine("**Real files, synthetic edits** (not a real client upgrade). v1 is three `.uop` files copied from `PATCHSYNC_UO_CLIENT`; v2 is");
         sb.AppendLine("made by `UopEditor` (seeded): about 3% of entries get a span of their data replaced (same length), 0.5% grow by 10–50%,");
         sb.AppendLine("0.5% new entries are added, and each file is rewritten like a full-rewrite tool, so every byte after the first edit");
-        sb.AppendLine("moves. All three files store their entries uncompressed. The `alt:` row is the I2 alternative (uncompressed entries");
-        sb.AppendLine("as FastCDC gaps), measured for the decision and never shipped.");
+        sb.AppendLine("moves. All three files store their entries uncompressed. The `alt:` row is an alternative tiling (uncompressed entries");
+        sb.AppendLine("as FastCDC gaps), measured for comparison and never shipped.");
         sb.AppendLine();
         sb.AppendLine("| File | Entries | Rewritten | Grown | Added |");
         sb.AppendLine("|---|---:|---:|---:|---:|");

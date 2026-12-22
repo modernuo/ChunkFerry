@@ -1,6 +1,6 @@
 # PatchSync.Formats.Uop
 
-PatchSync format plugin (`uop-v1`) for Ultima Online .uop (MYP) containers: each container entry is one delta unit. Also provides the `vanilla-uo` managed-set preset.
+PatchSync format plugin (`uop-v1`) for Ultima Online .uop (MYP) containers: each entry's stored data is one delta unit. Also provides the `vanilla-uo` managed-set preset.
 
 ## Install
 
