@@ -71,12 +71,13 @@ public sealed class LoopbackCdnHost : IAsyncDisposable
 
             await stream.WriteAsync(Encoding.ASCII.GetBytes(header.ToString()));
             if (request.Method != HttpMethod.Head)
-                await response.Content.CopyToAsync(stream);
+                await response.Content.CopyToAsync(stream, _stop.Token);
             await stream.FlushAsync();
             client.Client.Shutdown(SocketShutdown.Send);
         }
         catch (IOException) { }
         catch (SocketException) { }
+        catch (OperationCanceledException) { }
     }
 
     private static async Task<string?> ReadHeadAsync(NetworkStream stream)

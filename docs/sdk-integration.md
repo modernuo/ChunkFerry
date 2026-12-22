@@ -247,6 +247,20 @@ and your [hosting guide](README.md#hosting)). To use your own `HttpClient`, pass
 `new HttpStorageProvider(httpClient, supportsMultiRange)`: it must have `BaseAddress` set to the channel root and
 must not decompress responses automatically.
 
+## Timeouts and redirects
+
+- **Idle timeout.** `HttpStorageProvider.IdleTimeout` (default 30 seconds) bounds the wait for response headers and
+  for each read of a response body. A server that stops sending mid-download fails the request with an
+  `OperationCanceledException` that is not from your token (a `TaskCanceledException` wrapping a `TimeoutException`),
+  and the request is retried like any other timeout. A slow download that keeps delivering bytes is never cut off.
+  Set it with `new HttpStorageProvider(uri) { IdleTimeout = TimeSpan.FromMinutes(1) }`;
+  `Timeout.InfiniteTimeSpan` turns it off. Cancelling your own token still stops the operation at once.
+- **Redirects.** Redirects are followed, up to five, when they keep the scheme or upgrade `http` to `https`, so a
+  CDN may redirect to another host. A redirect from `https` to `http` is refused, as is a chain longer than five:
+  the request fails with an `HttpRequestException` and is not retried. After a redirect, a range request must still
+  be answered with `206` and the requested `Content-Range`. With your own `HttpClient`, its handler's redirect
+  settings apply, but a response that arrived over `http` for an `https` channel is still refused.
+
 ## Where to install
 
 The install folder must be writable by the player's account without elevation: PatchSync stages downloads in

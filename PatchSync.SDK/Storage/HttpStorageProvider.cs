@@ -12,11 +12,19 @@ namespace PatchSync.SDK.Storage;
 /// Storage provider for HTTP/HTTPS with byte-range request support.
 /// Uses HTTP/2 when available for multiplexed connections.
 /// </summary>
+/// <remarks>
+/// Redirects are followed (up to five hops) when they keep the scheme or upgrade HTTP to HTTPS. A redirect from HTTPS
+/// to HTTP is refused, as is a redirect that is still unresolved after five hops; neither is retried. A range request
+/// must still be answered with 206 and the requested Content-Range after any redirect.
+/// </remarks>
 public sealed class HttpStorageProvider : IStorageProvider, IDisposable
 {
+    internal const int MaxRedirects = 5;
+
     private readonly HttpClient _httpClient;
     private readonly bool _ownsClient;
     private readonly bool _supportsMultiRange;
+    private readonly TimeSpan _idleTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// Creates a new HTTP storage provider.
@@ -27,21 +35,29 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
 #pragma warning disable RS0026
     public HttpStorageProvider(Uri baseUrl, bool supportsMultiRange = false)
 #pragma warning restore RS0026
+        : this(baseUrl, supportsMultiRange, configureHandler: null)
+    {
+    }
+
+    /// <param name="configureHandler">Test seam: adjusts the handler (for example, to trust a test certificate).</param>
+    internal HttpStorageProvider(Uri baseUrl, bool supportsMultiRange, Action<SocketsHttpHandler>? configureHandler)
     {
         BaseUrl = NormalizeBaseUrl(baseUrl);
         _supportsMultiRange = supportsMultiRange;
 
         var handler = new SocketsHttpHandler
         {
-            // Enable HTTP/2 for multiplexed connections
             EnableMultipleHttp2Connections = true,
-            // Connection pooling for CDN efficiency
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
             MaxConnectionsPerServer = 10,
             // Range responses must be raw bytes; never decompress transparently
-            AutomaticDecompression = DecompressionMethods.None
+            AutomaticDecompression = DecompressionMethods.None,
+            // The handler already declines HTTPS-to-HTTP redirects; CheckRedirect enforces it for custom clients too.
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = MaxRedirects,
         };
+        configureHandler?.Invoke(handler);
 
         _httpClient = new HttpClient(handler)
         {
@@ -74,6 +90,24 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
 
     /// <inheritdoc />
     public Uri BaseUrl { get; }
+
+    /// <summary>
+    /// Longest wait for response headers, and for each body read to return data, before the request fails as a
+    /// timeout: a <see cref="TaskCanceledException"/> wrapping a <see cref="TimeoutException"/>, which the retry policy
+    /// retries. A slow body that keeps delivering bytes is never cut off. Default 30 seconds;
+    /// <see cref="Timeout.InfiniteTimeSpan"/> disables it. Cancelling the caller's token still throws
+    /// <see cref="OperationCanceledException"/> at once.
+    /// </summary>
+    public TimeSpan IdleTimeout
+    {
+        get => _idleTimeout;
+        init
+        {
+            if (value != Timeout.InfiniteTimeSpan && (value <= TimeSpan.Zero || value.TotalMilliseconds > int.MaxValue))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Must be positive, or Timeout.InfiniteTimeSpan.");
+            _idleTimeout = value;
+        }
+    }
 
     /// <inheritdoc />
     public bool SupportsMultiRange => _supportsMultiRange;
@@ -127,7 +161,7 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
     public async Task<Stream> GetAsync(string path, CancellationToken cancellationToken = default)
     {
         using var request = CreateRequest(path);
-        var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        var response = await SendAsync(request, cancellationToken);
         try
         {
             EnsureSuccessOrTransient(response);
@@ -153,7 +187,7 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
         request.Headers.Range = new RangeHeaderValue(offset, offset + length - 1);
         request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("identity"));
 
-        var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        var response = await SendAsync(request, cancellationToken);
         try
         {
             ValidateSingleRange(response, offset, length);
@@ -163,6 +197,58 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
         {
             response.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>Sends with the headers bounded by <see cref="IdleTimeout"/> and the redirect policy enforced.</summary>
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        HttpResponseMessage response;
+        using (var idle = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            idle.CancelAfter(_idleTimeout);
+            try
+            {
+                response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, idle.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (idle.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                throw IdleTimeoutStream.TimeoutError(
+                    $"No response headers from {request.RequestUri} within {_idleTimeout.TotalSeconds:0.###} s.", ex);
+            }
+        }
+
+        try
+        {
+            CheckRedirect(response);
+            return response;
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+    }
+
+    private void CheckRedirect(HttpResponseMessage response)
+    {
+        var final = response.RequestMessage?.RequestUri;
+        if (final is { IsAbsoluteUri: true }
+            && string.Equals(BaseUrl.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(final.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            throw new RedirectRefusedException($"Refused a redirect from HTTPS to '{final.GetLeftPart(UriPartial.Path)}'.",
+                response.StatusCode);
+
+        // A 3xx that reaches here was not followed: a downgrade the handler declined, or too many hops.
+        var status = (int)response.StatusCode;
+        if (status is >= 300 and < 400 && response.StatusCode != HttpStatusCode.NotModified)
+        {
+            var location = response.Headers.Location;
+            var target = location is null ? "no Location" : location.IsAbsoluteUri ? location.GetLeftPart(UriPartial.Path) : location.OriginalString;
+            throw new RedirectRefusedException(
+                $"Refused to follow redirect {status} to '{target}': HTTPS-to-HTTP downgrade or more than {MaxRedirects} redirects.",
+                response.StatusCode);
         }
     }
 
@@ -217,10 +303,25 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
             throw new RangeNotSatisfiedException("Range response has a Content-Encoding; byte offsets would not match.");
     }
 
-    private static async Task<Stream> WrapAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private async Task<Stream> WrapAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+        => new ResponseStream(await ReadBodyAsync(response, cancellationToken), response);
+
+    private async Task<Stream> ReadBodyAsync(HttpResponseMessage response, CancellationToken ct)
     {
-        var inner = await response.Content.ReadAsStreamAsync(cancellationToken);
-        return new ResponseStream(inner, response);
+        Stream inner;
+        using (var idle = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            idle.CancelAfter(_idleTimeout);
+            try
+            {
+                inner = await response.Content.ReadAsStreamAsync(idle.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (idle.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                throw IdleTimeoutStream.TimeoutError($"The response body did not start within {_idleTimeout.TotalSeconds:0.###} s.", ex);
+            }
+        }
+        return new IdleTimeoutStream(inner, _idleTimeout);
     }
 
     /// <summary>Forwards reads to the response body and disposes the response with it.</summary>
@@ -313,7 +414,7 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
         request.Headers.Range = rangeHeader;
         request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("identity"));
 
-        using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using var response = await SendAsync(request, cancellationToken);
 
         if (response.StatusCode != HttpStatusCode.PartialContent)
         {
@@ -327,7 +428,7 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
         RejectContentEncoding(response);
 
         var coverage = new RangeCoverage(ranges);
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var stream = await ReadBodyAsync(response, cancellationToken);
 
         if (string.Equals(response.Content.Headers.ContentType?.MediaType, "multipart/byteranges", StringComparison.OrdinalIgnoreCase))
         {
