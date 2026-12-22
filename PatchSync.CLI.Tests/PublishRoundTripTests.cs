@@ -75,7 +75,7 @@ public sealed class PublishRoundTripTests : IDisposable
         var input = ReleaseTestHelper.WriteTree(Path.Combine(_root, "in"), files);
         await ReleaseTestHelper.BuildAsync(ws, "prod", "1.0", input);
 
-        // Publish (as PublishCommand does: validate, resume check, upload in order).
+        // Publish: validate, resume check, upload in order.
         var cdnRoot = Path.Combine(_root, "cdn");
         var target = new DirectoryTarget(cdnRoot);
         var plan = await ReleaseUploadPlan.CreateValidatedAsync(ws.GetVersionPath("prod", "1.0"), "prod/versions/1.0");

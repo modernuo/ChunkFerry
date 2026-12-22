@@ -7,7 +7,7 @@ using PatchSync.Common.Release;
 namespace PatchSync.CLI.Tests.Services;
 
 /// <summary>
-/// <see cref="WorkspaceService"/> maintenance (P7 T8 fix round, R-32): <c>files set-strategy</c>, <c>files add</c> /
+/// <see cref="WorkspaceService"/> maintenance: <c>files set-strategy</c>, <c>files add</c> /
 /// <c>files remove</c> and <c>versions cleanup</c>.
 /// </summary>
 public sealed class WorkspaceMaintenanceTests : IDisposable
@@ -48,8 +48,6 @@ public sealed class WorkspaceMaintenanceTests : IDisposable
         metadata.Build.BuiltAt = at;
         await manager.SaveVersionMetadataAsync("prod", version, metadata, Ct);
     }
-
-    // ---- files set-strategy ----
 
     [Fact]
     public async Task SetFileStrategy_DefaultsToNewestBuilt_ChangesMatchingFiles()
@@ -122,8 +120,6 @@ public sealed class WorkspaceMaintenanceTests : IDisposable
             Assert.Contains("build the version again", result.Error.Hint);
         }
     }
-
-    // ---- files add / remove ----
 
     [Fact]
     public async Task EditManagedRules_AddThenRemove_WritesConfig()
@@ -200,7 +196,7 @@ public sealed class WorkspaceMaintenanceTests : IDisposable
         Assert.Equal(["logs/**"], managed.Exclude!);
     }
 
-    // ---- the next build after files add / remove on an exact workspace ----
+    // The next build after files add / remove on an exact workspace.
 
     private string GameSource() => ReleaseTestHelper.WriteTree(Path.Combine(_root, "game"),
         ("client.exe", ReleaseTestHelper.Random(30_000, 1)),
@@ -259,8 +255,6 @@ public sealed class WorkspaceMaintenanceTests : IDisposable
         public bool Delete() => false;
         public string Description => "none";
     }
-
-    // ---- versions cleanup ----
 
     [Fact]
     public async Task Cleanup_KeepsNewestAndProtected_DryRunDeletesNothing()

@@ -58,7 +58,7 @@ internal sealed class RecordingServices : IOwnerServices, IWorkspaceService, IRe
         return Task.FromResult(custom is null ? ServiceResult<T>.Success(sample) : (ServiceResult<T>)custom);
     }
 
-    // ---- samples: one of every command's result type ----
+    // One sample of every command's result type.
 
     public static readonly InitResult InitSample = new("/ws", "prod", false, ["prod", "beta"], true, false);
 
@@ -94,8 +94,6 @@ internal sealed class RecordingServices : IOwnerServices, IWorkspaceService, IRe
         new("Data/**", true, true, ManagedMode.Rules, null, [new ManagedRuleEntry("include", "Data/**", null)], []);
     public static readonly VersionsCleanupResult CleanupSample =
         new("prod", 10, false, [new CleanedVersion("0.9.0", VersionStatus.Superseded, 100)], [], 100);
-
-    // ---- services ----
 
     public Task<ServiceResult<InitResult>> InitAsync(InitRequest r, IProgress<OwnerEvent>? p, CancellationToken ct) =>
         Handle(r, InitSample, p, ct);
@@ -140,8 +138,6 @@ internal sealed class RecordingServices : IOwnerServices, IWorkspaceService, IRe
 
     public Task<ServiceResult<QuickstartResult>> RunAsync(QuickstartRequest r, IProgress<OwnerEvent>? p, CancellationToken ct) =>
         Handle(r, QuickstartSample, p, ct);
-
-    // ---- credential store ----
 
     /// <summary>What <see cref="Load"/> returns: nothing stored by default.</summary>
     public CredentialLoad Stored { get; set; } = CredentialLoad.Failed("none");

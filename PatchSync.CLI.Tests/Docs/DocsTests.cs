@@ -9,7 +9,7 @@ namespace PatchSync.CLI.Tests.Docs;
 
 /// <summary>
 /// The shard-owner docs under <c>docs/</c>: the required pages exist, relative links resolve, every <c>patchsync
-/// &lt;command&gt;</c> named is on the command surface (so a removed command cannot creep back in), and every exit code
+/// &lt;command&gt;</c> named is on the command surface (so the docs never name a command that does not exist), and every exit code
 /// has a troubleshooting entry. The SDK guide's patch-flow block is the sample's marked region, and the guide names
 /// every public <see cref="PatchSyncClient"/> method. The release checklist has a row for every release criterion of
 /// dev-docs/design.md and names only tests (and scripts) that exist; the CHANGELOG has a section for the current version.

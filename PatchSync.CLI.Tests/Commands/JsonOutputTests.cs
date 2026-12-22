@@ -6,7 +6,7 @@ namespace PatchSync.CLI.Tests.Commands;
 /// <summary><c>--json</c>: stdout holds exactly one envelope and nothing else; progress is silent; exit code = envelope.</summary>
 public sealed class JsonOutputTests
 {
-    /// <summary>Every command line with the result type it returns (all thirteen D13 commands but <c>tui</c>, plus quickstart).</summary>
+    /// <summary>Every command line with the result type it returns (every command but <c>tui</c>, plus quickstart).</summary>
     public static TheoryData<string> EveryCommand =>
     [
         "init ws",

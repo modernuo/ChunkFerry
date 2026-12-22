@@ -13,7 +13,7 @@ using PatchSync.SDK.Storage;
 
 namespace PatchSync.CLI.Tests.Services;
 
-/// <summary>build, publish and promote through <see cref="ReleaseService"/> (P7 T4).</summary>
+/// <summary>build, publish and promote through <see cref="ReleaseService"/>.</summary>
 [Collection(SigningEnvironmentCollection.Name)]
 public sealed class ReleaseServiceTests : IDisposable
 {
@@ -72,8 +72,6 @@ public sealed class ReleaseServiceTests : IDisposable
     private Task<ServiceResult<PublishResult>> PublishAsync(PublishRequest request, IProgress<OwnerEvent>? progress = null,
         CancellationToken? ct = null) =>
         _service.PublishAsync(request with { WorkspacePath = Workspace }, progress, ct ?? Ct);
-
-    // ---- build ----
 
     [Fact]
     public async Task Build_SourceFolder_ProducesSignedV2Version()
@@ -186,8 +184,6 @@ public sealed class ReleaseServiceTests : IDisposable
         Assert.Contains(events, e => e is OwnerProgress { Operation: "build", Phase: "chunking" });
     }
 
-    // ---- publish ----
-
     [Fact]
     public async Task Publish_Signed_UploadsInAsBuiltOrder_ChannelJsonLast()
     {
@@ -200,7 +196,7 @@ public sealed class ReleaseServiceTests : IDisposable
         Assert.True(result.Ok, result.Error?.Message);
         Assert.Empty(result.Warnings);
         Assert.Equal([keyId], result.Data!.KeyIds);
-        // R-19: bundles → chunks.bin → manifest.json → manifest.json.sig → channel.json.sig → channel.json.
+        // Upload order: bundles → chunks.bin → manifest.json → manifest.json.sig → channel.json.sig → channel.json.
         var paths = _remote.Log.Select(e => e.Path).ToList();
         var bundles = paths.TakeWhile(p => p.StartsWith("prod/versions/1.0.0/bundles/", StringComparison.Ordinal)).Count();
         Assert.True(bundles >= 1);
@@ -537,8 +533,6 @@ public sealed class ReleaseServiceTests : IDisposable
         Assert.Null((await workspace.LoadChannelStateAsync("prod", Ct))?.Current);
     }
 
-    // ---- promote ----
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -766,7 +760,7 @@ public sealed class ReleaseServiceTests : IDisposable
         Assert.Equal("promote.versionNotFound", result.Error!.Code);
     }
 
-    // ---- JSON envelopes (NativeAOT: every result type must be registered) ----
+    // NativeAOT: every result type must be registered.
 
     [Fact]
     public async Task Json_ReleaseAndKeyResults_Serialize()

@@ -7,8 +7,7 @@ using PatchSync.Common.Manifest;
 namespace PatchSync.CLI.Tests;
 
 /// <summary>
-/// Tests for version promotion functionality.
-/// Tests the core promotion logic through workspace operations.
+/// Version promotion through workspace operations.
 /// </summary>
 public class PromoteCommandTests : IDisposable
 {
@@ -32,15 +31,13 @@ public class PromoteCommandTests : IDisposable
     [Fact]
     public async Task VersionPromotion_CopiesAllFiles()
     {
-        // Arrange
         await SetupSourceVersionAsync("beta", "1.0.0-beta.1");
         var sourcePath = _workspace.GetVersionPath("beta", "1.0.0-beta.1");
         var targetPath = _workspace.GetVersionPath("prod", "1.0.0");
 
-        // Act - Simulate promotion by copying the whole version directory
+        // Promotion copies the whole version directory.
         CopyDirectory(sourcePath, targetPath);
 
-        // Assert
         Assert.True(File.Exists(Path.Combine(targetPath, "chunks.bin")));
         Assert.True(File.Exists(Path.Combine(targetPath, "manifest.json")));
         var sourceBundles = Directory.GetFiles(_workspace.GetBundlesPath("beta", "1.0.0-beta.1"), "*.psb");
@@ -52,16 +49,14 @@ public class PromoteCommandTests : IDisposable
     [Fact]
     public async Task Promote_RewritesVersion_KeepsChunkTableHashValid()
     {
-        // Arrange
         await SetupSourceVersionAsync("beta", "1.0.0-beta.1");
         var targetPath = _workspace.GetVersionPath("prod", "1.0.0");
         CopyDirectory(_workspace.GetVersionPath("beta", "1.0.0-beta.1"), targetPath);
         var chunksBefore = await File.ReadAllBytesAsync(Path.Combine(targetPath, "chunks.bin"));
 
-        // Act
         await ReleaseService.UpdateManifestVersionAsync(_workspace.GetManifestPath("prod", "1.0.0"), "1.0.0");
 
-        // Assert: version changed, chunks.bin byte-identical, and the loader's size/SHA-256 pin still holds
+        // Version changed, chunks.bin byte-identical, and the loader's size/SHA-256 pin still holds
         var loaded = await ReleaseTestHelper.LoadAsync(targetPath);
         Assert.Equal("1.0.0", loaded.Manifest.Version);
         Assert.Equal(chunksBefore, await File.ReadAllBytesAsync(Path.Combine(targetPath, "chunks.bin")));
@@ -71,10 +66,8 @@ public class PromoteCommandTests : IDisposable
     [Fact]
     public async Task VersionPromotion_CreatesMetadataWithPromotedFrom()
     {
-        // Arrange
         await SetupSourceVersionAsync("beta", "1.0.0-beta.1");
 
-        // Act
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.0.0");
 
@@ -100,7 +93,6 @@ public class PromoteCommandTests : IDisposable
 
         await _workspace.SaveVersionMetadataAsync("prod", "1.0.0", targetMetadata);
 
-        // Assert
         var savedMetadata = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0");
         Assert.NotNull(savedMetadata?.PromotedFrom);
         Assert.Equal("beta", savedMetadata.PromotedFrom.SourceChannel);
@@ -110,11 +102,9 @@ public class PromoteCommandTests : IDisposable
     [Fact]
     public async Task VersionPromotion_PreservesOriginalBuildInfo()
     {
-        // Arrange
         var originalBuildTime = DateTime.UtcNow.AddHours(-2);
         await SetupSourceVersionAsync("beta", "1.0.0-beta.1", builtAt: originalBuildTime);
 
-        // Act
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.0.0");
 
@@ -139,7 +129,6 @@ public class PromoteCommandTests : IDisposable
 
         await _workspace.SaveVersionMetadataAsync("prod", "1.0.0", targetMetadata);
 
-        // Assert
         var savedMetadata = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0");
         Assert.Equal(originalBuildTime, savedMetadata!.Build.BuiltAt);
     }
@@ -147,10 +136,8 @@ public class PromoteCommandTests : IDisposable
     [Fact]
     public async Task VersionPromotion_UpdatesChannelState()
     {
-        // Arrange
         await SetupSourceVersionAsync("beta", "1.0.0-beta.1");
 
-        // Act
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.0.0");
 
@@ -175,7 +162,6 @@ public class PromoteCommandTests : IDisposable
 
         await _workspace.SaveChannelStateAsync("prod", channelState);
 
-        // Assert
         var savedState = await _workspace.LoadChannelStateAsync("prod");
         Assert.NotNull(savedState);
         Assert.Single(savedState.History);
@@ -186,10 +172,9 @@ public class PromoteCommandTests : IDisposable
     [Fact]
     public async Task VersionPromotion_WithSameVersionName()
     {
-        // Arrange - Promote 1.0.0-beta.1 as 1.0.0-beta.1 to prod (same name)
+        // Promote 1.0.0-beta.1 as 1.0.0-beta.1 to prod (same name)
         await SetupSourceVersionAsync("beta", "1.0.0-beta.1");
 
-        // Act
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.0.0-beta.1");
 
@@ -215,7 +200,6 @@ public class PromoteCommandTests : IDisposable
 
         await _workspace.SaveVersionMetadataAsync("prod", "1.0.0-beta.1", targetMetadata);
 
-        // Assert
         Assert.True(_workspace.VersionExists("prod", "1.0.0-beta.1"));
         var savedMetadata = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0-beta.1");
         Assert.Equal("prod", savedMetadata!.Channel);
@@ -224,7 +208,6 @@ public class PromoteCommandTests : IDisposable
     [Fact]
     public async Task PromotedFromInfo_SerializesCorrectly()
     {
-        // Arrange
         var promotedFrom = new PromotedFromInfo
         {
             SourceChannel = "beta",
@@ -245,13 +228,11 @@ public class PromoteCommandTests : IDisposable
             PromotedFrom = promotedFrom
         };
 
-        // Act
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "2.0.0");
         await _workspace.SaveVersionMetadataAsync("prod", "2.0.0", metadata);
         var loaded = await _workspace.LoadVersionMetadataAsync("prod", "2.0.0");
 
-        // Assert
         Assert.NotNull(loaded?.PromotedFrom);
         Assert.Equal("beta", loaded.PromotedFrom.SourceChannel);
         Assert.Equal("2.0.0-rc1", loaded.PromotedFrom.SourceVersion);
@@ -261,7 +242,6 @@ public class PromoteCommandTests : IDisposable
     [Fact]
     public async Task BasedOnInfo_SerializesCorrectly()
     {
-        // Arrange
         var basedOn = new BasedOnInfo
         {
             Channel = "prod",
@@ -281,13 +261,11 @@ public class PromoteCommandTests : IDisposable
             BasedOn = basedOn
         };
 
-        // Act
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.6.0");
         await _workspace.SaveVersionMetadataAsync("prod", "1.6.0", metadata);
         var loaded = await _workspace.LoadVersionMetadataAsync("prod", "1.6.0");
 
-        // Assert
         Assert.NotNull(loaded?.BasedOn);
         Assert.Equal("prod", loaded.BasedOn.Channel);
         Assert.Equal("1.5.0", loaded.BasedOn.Version);
@@ -296,7 +274,6 @@ public class PromoteCommandTests : IDisposable
     [Fact]
     public async Task FileOverrides_SerializeCorrectly()
     {
-        // Arrange
         var overrides = new Dictionary<string, FileOverride>
         {
             ["config/settings.ini"] = new FileOverride
@@ -325,13 +302,11 @@ public class PromoteCommandTests : IDisposable
             FileOverrides = overrides
         };
 
-        // Act
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.0.0");
         await _workspace.SaveVersionMetadataAsync("prod", "1.0.0", metadata);
         var loaded = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0");
 
-        // Assert
         Assert.NotNull(loaded?.FileOverrides);
         Assert.Equal(2, loaded.FileOverrides.Count);
         Assert.Equal(UpdateStrategy.CreateOnly, loaded.FileOverrides["config/settings.ini"].Strategy);
@@ -341,7 +316,6 @@ public class PromoteCommandTests : IDisposable
     [Fact]
     public async Task ComparisonInfo_SerializesCorrectly()
     {
-        // Arrange
         var metadata = new VersionMetadata
         {
             Version = "1.1.0",
@@ -360,13 +334,11 @@ public class PromoteCommandTests : IDisposable
             }
         };
 
-        // Act
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.1.0");
         await _workspace.SaveVersionMetadataAsync("prod", "1.1.0", metadata);
         var loaded = await _workspace.LoadVersionMetadataAsync("prod", "1.1.0");
 
-        // Assert
         Assert.NotNull(loaded?.Comparison);
         Assert.Equal(5, loaded.Comparison.NewFiles);
         Assert.Equal(20, loaded.Comparison.ModifiedFiles);
@@ -378,13 +350,11 @@ public class PromoteCommandTests : IDisposable
 
     private async Task SetupSourceVersionAsync(string channel, string version, DateTime? builtAt = null)
     {
-        // Build a real release (manifest.json, chunks.bin, bundles/)
         await ReleaseTestHelper.BuildVersionAsync(_workspace, channel, version,
             ("game.exe", 10000, UpdateStrategy.Delta),
             ("data.pak", 50000, UpdateStrategy.Delta),
             ("config.ini", 500, UpdateStrategy.HashCheck));
 
-        // Create metadata
         var metadata = new VersionMetadata
         {
             Version = version,

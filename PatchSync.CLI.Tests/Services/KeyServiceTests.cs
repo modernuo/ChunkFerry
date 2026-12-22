@@ -6,7 +6,7 @@ using PatchSync.Common.Signing;
 
 namespace PatchSync.CLI.Tests.Services;
 
-/// <summary>keygen and sign through <see cref="KeyService"/> (P7 T4), plus the folder publish target.</summary>
+/// <summary>keygen and sign through <see cref="KeyService"/>, plus the folder publish target.</summary>
 public sealed class KeyServiceTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "patchsync_ksvc_" + Guid.NewGuid().ToString("N"));
@@ -141,8 +141,6 @@ public sealed class KeyServiceTests : IDisposable
         Assert.Equal(ExitCodes.Failure, result.ExitCode);
         Assert.Equal("sign.pathNotFound", result.Error!.Code);
     }
-
-    // ---- LocalDirectorySink ----
 
     [Fact]
     public async Task LocalDirectorySink_RefusesPathsOutsideItsFolder()

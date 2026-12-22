@@ -96,7 +96,7 @@ public sealed class TuiUpdateTests
         Assert.Equal(TuiOperations.Quickstart, app.State.LastOutcome?.Operation);
         Assert.True(app.State.LastOutcome!.Ok);
         Assert.Contains(app.State.LastOutcome.Summary, line => line.Contains("Launcher configuration", StringComparison.Ordinal));
-        // The workspace is reloaded afterwards; quickstart is no longer offered once something is published.
+        // The workspace is reloaded afterwards; quickstart is not offered once something is published.
         Assert.IsType<StatusRequest>(services.Requests[^1]);
         Assert.False(app.State.Workspace.QuickstartOffered);
     }
@@ -260,7 +260,7 @@ public sealed class TuiUpdateTests
         Assert.False(next.Operation.IsRunning);
     }
 
-    /// <summary>C5: key, reducer, ServiceRunner, the publish service, OperationCompleted; C3: the unsigned notice stays.</summary>
+    /// <summary>Publish end to end: key, reducer, ServiceRunner, the publish service, OperationCompleted; the unsigned notice stays.</summary>
     [Fact]
     public async Task Publish_Drive_CallsPublishService_AndKeepsUnsignedNotice()
     {

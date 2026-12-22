@@ -5,7 +5,7 @@ using PatchSync.Common.Manifest;
 namespace PatchSync.CLI.Tests;
 
 /// <summary>
-/// Tests for FileOperationsService which manages files within built versions.
+/// FileOperationsService: per-file strategy edits within built versions.
 /// </summary>
 public class FileOperationsServiceTests : IDisposable
 {
@@ -33,16 +33,13 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task ListFilesAsync_ReturnsAllFiles()
     {
-        // Arrange
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("file1.txt", 100, "hash1", UpdateStrategy.Delta),
             ("file2.dll", 5000, "hash2", UpdateStrategy.HashCheck),
             ("data.pak", 100000, "hash3", UpdateStrategy.AlwaysCompressed));
 
-        // Act
         var files = await _service.ListFilesAsync("prod", "1.0.0");
 
-        // Assert
         Assert.Equal(3, files.Count);
         Assert.Contains(files, f => f.Path == "file1.txt" && f.Strategy == UpdateStrategy.Delta);
         Assert.Contains(files, f => f.Path == "file2.dll" && f.Strategy == UpdateStrategy.HashCheck);
@@ -52,17 +49,13 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task ListFilesAsync_ReflectsOverrides()
     {
-        // Arrange
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("config.ini", 100, "hash1", UpdateStrategy.Delta));
 
-        // Apply an override
         await _service.SetStrategyAsync("prod", "1.0.0", "config.ini", UpdateStrategy.CreateOnly, "User setting");
 
-        // Act
         var files = await _service.ListFilesAsync("prod", "1.0.0");
 
-        // Assert
         var configFile = files.Single(f => f.Path == "config.ini");
         Assert.Equal(UpdateStrategy.CreateOnly, configFile.Strategy);
         Assert.True(configFile.IsOverride);
@@ -72,12 +65,10 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task ListFilesAsync_ThrowsWhenManifestNotFound()
     {
-        // Arrange
         _workspace.CreateChannelStructure("prod");
         _workspace.CreateVersionStructure("prod", "1.0.0");
         // Don't create manifest
 
-        // Act & Assert
         await Assert.ThrowsAsync<WorkspaceException>(() =>
             _service.ListFilesAsync("prod", "1.0.0"));
     }
@@ -89,14 +80,11 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task SetStrategyAsync_ChangesStrategy()
     {
-        // Arrange
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("game.exe", 10000, "hash1", UpdateStrategy.Delta));
 
-        // Act
         var result = await _service.SetStrategyAsync("prod", "1.0.0", "game.exe", UpdateStrategy.AlwaysCompressed);
 
-        // Assert
         Assert.True(result.Success);
         Assert.Equal(UpdateStrategy.Delta, result.PreviousStrategy);
         Assert.Equal(UpdateStrategy.AlwaysCompressed, result.NewStrategy);
@@ -105,14 +93,11 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task SetStrategyAsync_CreatesOverrideInMetadata()
     {
-        // Arrange
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("file.txt", 100, "hash1", UpdateStrategy.Delta));
 
-        // Act
         await _service.SetStrategyAsync("prod", "1.0.0", "file.txt", UpdateStrategy.HashCheck, "Performance");
 
-        // Assert
         var metadata = await _workspace.LoadVersionMetadataAsync("prod", "1.0.0");
         Assert.NotNull(metadata?.FileOverrides);
         Assert.Contains("file.txt", metadata.FileOverrides.Keys);
@@ -123,18 +108,16 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task FileOperations_SetStrategy_PreservesChunkTableValidity()
     {
-        // Arrange
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("game.exe", 200000, "hash1", UpdateStrategy.Delta),
             ("config.ini", 100, "hash2", UpdateStrategy.HashCheck));
         var versionDir = _workspace.GetVersionPath("prod", "1.0.0");
         var chunkTableBefore = await File.ReadAllBytesAsync(Path.Combine(versionDir, "chunks.bin"));
 
-        // Act
         var result = await _service.SetStrategyAsync("prod", "1.0.0", "game.exe", UpdateStrategy.AlwaysCompressed);
         var batch = await _service.SetStrategyBatchAsync("prod", "1.0.0", "*.ini", UpdateStrategy.CreateOnly);
 
-        // Assert: chunks.bin is untouched, and the edited release still loads and validates
+        // chunks.bin is untouched, and the edited release still loads and validates
         Assert.True(result.Success);
         Assert.Equal(1, batch.SuccessCount);
         Assert.Equal(chunkTableBefore, await File.ReadAllBytesAsync(Path.Combine(versionDir, "chunks.bin")));
@@ -159,14 +142,11 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task SetStrategyAsync_FailsForMissingFile()
     {
-        // Arrange
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("existing.txt", 100, "hash1", UpdateStrategy.Delta));
 
-        // Act
         var result = await _service.SetStrategyAsync("prod", "1.0.0", "nonexistent.txt", UpdateStrategy.HashCheck);
 
-        // Assert
         Assert.False(result.Success);
         Assert.Contains("not found", result.Message);
     }
@@ -174,14 +154,11 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task SetStrategyAsync_CaseInsensitivePathMatch()
     {
-        // Arrange
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("Data/Config.ini", 100, "hash1", UpdateStrategy.Delta));
 
-        // Act
         var result = await _service.SetStrategyAsync("prod", "1.0.0", "data/config.ini", UpdateStrategy.CreateOnly);
 
-        // Assert
         Assert.True(result.Success);
     }
 
@@ -192,16 +169,13 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task SetStrategyBatchAsync_ChangesMultipleFiles()
     {
-        // Arrange
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("textures/tex1.png", 1000, "hash1", UpdateStrategy.Delta),
             ("textures/tex2.png", 2000, "hash2", UpdateStrategy.Delta),
             ("models/model.obj", 5000, "hash3", UpdateStrategy.Delta));
 
-        // Act - Change all png files
         var result = await _service.SetStrategyBatchAsync("prod", "1.0.0", "*.png", UpdateStrategy.AlwaysCompressed);
 
-        // Assert
         Assert.Equal(2, result.SuccessCount);
         Assert.Equal(0, result.FailedCount);
     }
@@ -209,16 +183,13 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task SetStrategyBatchAsync_DirectoryPattern()
     {
-        // Arrange
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("textures/tex1.png", 1000, "hash1", UpdateStrategy.Delta),
             ("textures/tex2.jpg", 2000, "hash2", UpdateStrategy.Delta),
             ("models/model.obj", 5000, "hash3", UpdateStrategy.Delta));
 
-        // Act - Change all files in textures directory
         var result = await _service.SetStrategyBatchAsync("prod", "1.0.0", "textures/*", UpdateStrategy.AlwaysCompressed);
 
-        // Assert
         Assert.Equal(2, result.SuccessCount);
     }
 
@@ -272,15 +243,12 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task RemoveOverrideAsync_RemovesExistingOverride()
     {
-        // Arrange
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("file.txt", 100, "hash1", UpdateStrategy.Delta));
         await _service.SetStrategyAsync("prod", "1.0.0", "file.txt", UpdateStrategy.CreateOnly);
 
-        // Act
         var result = await _service.RemoveOverrideAsync("prod", "1.0.0", "file.txt");
 
-        // Assert
         Assert.True(result.Success);
         Assert.Equal(UpdateStrategy.CreateOnly, result.PreviousStrategy);
     }
@@ -315,14 +283,11 @@ public class FileOperationsServiceTests : IDisposable
     [Fact]
     public async Task RemoveOverrideAsync_FailsIfNoOverride()
     {
-        // Arrange
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("file.txt", 100, "hash1", UpdateStrategy.Delta));
 
-        // Act
         var result = await _service.RemoveOverrideAsync("prod", "1.0.0", "file.txt");
 
-        // Assert
         Assert.False(result.Success);
         Assert.Contains("No override", result.Message);
     }

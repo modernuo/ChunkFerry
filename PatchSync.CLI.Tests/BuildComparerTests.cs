@@ -6,7 +6,7 @@ using PatchSync.Common.Release;
 namespace PatchSync.CLI.Tests;
 
 /// <summary>
-/// Tests for BuildComparer comparing input files against a base manifest.
+/// BuildComparer: input files against a base manifest.
 /// </summary>
 public class BuildComparerTests : IDisposable
 {
@@ -31,17 +31,14 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_EmptyInput_AllFilesDeleted()
     {
-        // Arrange
         var baseManifest = CreateManifest("1.0.0",
             ("file1.txt", "abc123", 100, UpdateStrategy.Delta),
             ("file2.txt", "def456", 200, UpdateStrategy.HashCheck));
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Empty(result.NewFiles);
         Assert.Empty(result.ModifiedFiles);
         Assert.Empty(result.UnchangedFiles);
@@ -52,7 +49,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_NewFilesOnly_DetectsAllAsNew()
     {
-        // Arrange
         CreateFile("new1.txt", "content1");
         CreateFile("new2.txt", "content2");
         CreateFile("subdir/new3.txt", "content3");
@@ -61,10 +57,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Equal(3, result.NewFiles.Count);
         Assert.Empty(result.ModifiedFiles);
         Assert.Empty(result.DeletedFiles);
@@ -75,7 +69,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_IdenticalFiles_DetectsAsUnchanged()
     {
-        // Arrange
         var content = "identical content";
         CreateFile("same.txt", content);
         var hash = ComputeHash(content);
@@ -85,10 +78,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Empty(result.NewFiles);
         Assert.Empty(result.ModifiedFiles);
         Assert.Empty(result.DeletedFiles);
@@ -100,7 +91,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_ModifiedFile_DetectsAsModified()
     {
-        // Arrange
         CreateFile("modified.txt", "new content");
         var oldHash = ComputeHash("old content");
 
@@ -109,10 +99,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Empty(result.NewFiles);
         Assert.Single(result.ModifiedFiles);
         Assert.Empty(result.DeletedFiles);
@@ -127,7 +115,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_MixedChanges_DetectsAllTypes()
     {
-        // Arrange
         var unchangedContent = "unchanged";
         var unchangedHash = ComputeHash(unchangedContent);
 
@@ -143,10 +130,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Single(result.NewFiles);
         Assert.Single(result.ModifiedFiles);
         Assert.Single(result.DeletedFiles);
@@ -157,7 +142,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_PreservesCreateOnlyStrategy()
     {
-        // Arrange
         CreateFile("config.ini", "modified config");
         var oldHash = ComputeHash("original config");
 
@@ -166,10 +150,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Single(result.ModifiedFiles);
         var modified = result.ModifiedFiles[0];
         Assert.Equal(UpdateStrategy.CreateOnly, modified.SuggestedStrategy);
@@ -178,7 +160,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_PreservesUpdateIfNotModifiedStrategy()
     {
-        // Arrange
         CreateFile("user-config.ini", "user modified config");
         var oldHash = ComputeHash("default config");
 
@@ -187,10 +168,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Single(result.ModifiedFiles);
         var modified = result.ModifiedFiles[0];
         Assert.Equal(UpdateStrategy.UpdateIfNotModified, modified.SuggestedStrategy);
@@ -199,7 +178,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_DeletedFile_SuggestsDeleteStrategy()
     {
-        // Arrange
         // Don't create any input files
 
         var baseManifest = CreateManifest("1.0.0",
@@ -207,10 +185,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Single(result.DeletedFiles);
         Assert.Equal(UpdateStrategy.Delete, result.DeletedFiles[0].SuggestedStrategy);
     }
@@ -218,7 +194,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_NewCompressedMedia_SuggestsAlwaysCompressed()
     {
-        // Arrange
         CreateFile("music.mp3", "fake mp3 content");
         CreateFile("image.png", "fake png content");
         CreateFile("archive.zip", "fake zip content");
@@ -227,10 +202,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Equal(3, result.NewFiles.Count);
         Assert.All(result.NewFiles, f => Assert.Equal(UpdateStrategy.AlwaysCompressed, f.SuggestedStrategy));
     }
@@ -238,7 +211,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_NewContainerFormat_SuggestsHashCheck()
     {
-        // Arrange
         CreateFile("game.uop", "fake uop content for testing");
         CreateFile("data.pak", "fake pak content for testing");
 
@@ -246,10 +218,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Equal(2, result.NewFiles.Count);
         Assert.All(result.NewFiles, f => Assert.Equal(UpdateStrategy.HashCheck, f.SuggestedStrategy));
     }
@@ -257,17 +227,14 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_NewSmallFile_SuggestsHashCheck()
     {
-        // Arrange
         CreateFile("small.txt", "tiny"); // Under 64KB threshold
 
         var baseManifest = CreateManifest("1.0.0");
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Single(result.NewFiles);
         Assert.Equal(UpdateStrategy.HashCheck, result.NewFiles[0].SuggestedStrategy);
     }
@@ -275,7 +242,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_NewLargeFile_SuggestsDelta()
     {
-        // Arrange
         var largeContent = new string('X', 100_000); // Over 64KB threshold
         CreateFile("large.dat", largeContent);
 
@@ -283,10 +249,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Single(result.NewFiles);
         Assert.Equal(UpdateStrategy.Delta, result.NewFiles[0].SuggestedStrategy);
     }
@@ -294,7 +258,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_CaseInsensitivePaths()
     {
-        // Arrange
         var content = "content";
         var hash = ComputeHash(content);
         CreateFile("SomeFile.TXT", content);
@@ -304,10 +267,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Empty(result.NewFiles);
         Assert.Empty(result.DeletedFiles);
         Assert.Empty(result.ModifiedFiles);
@@ -317,7 +278,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_NormalizesPathSeparators()
     {
-        // Arrange
         var content = "content";
         var hash = ComputeHash(content);
         Directory.CreateDirectory(Path.Combine(_inputDir, "subdir"));
@@ -328,10 +288,8 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Empty(result.NewFiles);
         Assert.Empty(result.DeletedFiles);
         Assert.Single(result.UnchangedFiles);
@@ -340,7 +298,6 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_ReportsProgress()
     {
-        // Arrange
         CreateFile("file1.txt", "content1");
         var progressMessages = new List<string>();
         var progress = new SyncProgress<string>(msg => progressMessages.Add(msg));
@@ -349,17 +306,14 @@ public class BuildComparerTests : IDisposable
 
         var comparer = new BuildComparer(progress);
 
-        // Act
         await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.NotEmpty(progressMessages);
     }
 
     [Fact]
     public async Task CompareAsync_SupportsCanellation()
     {
-        // Arrange
         CreateFile("file1.txt", "content1");
         var cts = new CancellationTokenSource();
         cts.Cancel();
@@ -367,7 +321,6 @@ public class BuildComparerTests : IDisposable
         var baseManifest = CreateManifest("1.0.0");
         var comparer = new BuildComparer();
 
-        // Act & Assert
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
             comparer.CompareAsync(_inputDir, baseManifest, cts.Token));
     }
@@ -375,16 +328,13 @@ public class BuildComparerTests : IDisposable
     [Fact]
     public async Task CompareAsync_SetsBaseVersionInfo()
     {
-        // Arrange
         var buildDate = DateTime.UtcNow.AddDays(-1);
         var baseManifest = CreateManifest("1.2.3") with { BuildDate = buildDate };
 
         var comparer = new BuildComparer();
 
-        // Act
         var result = await comparer.CompareAsync(_inputDir, baseManifest);
 
-        // Assert
         Assert.Equal("1.2.3", result.BaseVersion);
         Assert.Equal(buildDate, result.BaseBuiltAt);
     }

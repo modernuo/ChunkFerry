@@ -9,7 +9,7 @@ using PatchSync.SDK.Net;
 
 namespace PatchSync.CLI.Tests.Services;
 
-/// <summary>Quickstart (P7 T7): an empty folder to a signed, published channel, composed from the owner services.</summary>
+/// <summary>Quickstart: an empty folder to a signed, published channel, composed from the owner services.</summary>
 [Collection(SigningEnvironmentCollection.Name)]
 public sealed class QuickstartServiceTests : IDisposable
 {

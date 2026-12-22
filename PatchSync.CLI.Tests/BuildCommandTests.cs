@@ -313,7 +313,7 @@ public sealed class BuildCommandTests : IDisposable
         Assert.Equal(["keep.bin"], result.UnchangedFiles.Select(f => f.Path));
     }
 
-    // ---- format plugins (P6): the CLI registers DefaultFormats for every build ----
+    // The CLI registers DefaultFormats for every build.
 
     private static byte[] SyntheticUopFile(int seed) =>
         SyntheticUop.Build(SyntheticUop.RandomEntries(count: 40, length: 20_000, seed), blockCapacity: 16, seed);
@@ -391,7 +391,7 @@ public sealed class BuildCommandTests : IDisposable
     [Fact]
     public async Task Build_Json_DamagedUop_IsTaggedUop_ChunkedLikePlain_NoFallbackWarning()
     {
-        // The uop-v1 plugin never throws for data reasons (P6 decision f): a damaged container keeps its format id and is
+        // The uop-v1 plugin never throws for data reasons: a damaged container keeps its format id and is
         // tiled opaque, which equals the plain chunker's cut. Only a plugin that throws gets build.formatFallback (below).
         var workspace = await ReleaseTestHelper.InitWorkspaceAsync(Path.Combine(_root, "ws"), "prod");
         var uop = SyntheticUopFile(4);

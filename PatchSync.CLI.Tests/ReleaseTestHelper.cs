@@ -12,8 +12,7 @@ using PatchSync.SDK.Storage;
 namespace PatchSync.CLI.Tests;
 
 /// <summary>
-/// Builds real releases for the CLI tests. The synthetic-tree idea mirrors
-/// PatchSync.Tests TestTrees (that project is not referenced from here).
+/// Builds real releases for the CLI tests.
 /// </summary>
 internal static class ReleaseTestHelper
 {
