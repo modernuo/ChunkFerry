@@ -247,6 +247,45 @@ and your [hosting guide](README.md#hosting)). To use your own `HttpClient`, pass
 `new HttpStorageProvider(httpClient, supportsMultiRange)`: it must have `BaseAddress` set to the channel root and
 must not decompress responses automatically.
 
+## Private buckets, auth headers and proxies
+
+The default constructor sends anonymous requests. For a private bucket, an authenticating CDN or a proxy, build your
+own `HttpClient` and pass it to `new HttpStorageProvider(httpClient, supportsMultiRange)`. A `DelegatingHandler` adds
+the credential to every request:
+
+```csharp
+sealed class BearerTokenHandler(string token) : DelegatingHandler(new SocketsHttpHandler
+{
+    AutomaticDecompression = DecompressionMethods.None,      // range responses must stay raw bytes
+    Proxy = new WebProxy("http://proxy.example.com:8080"),   // only if the player needs a proxy
+})
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return base.SendAsync(request, ct);
+    }
+}
+
+var http = new HttpClient(new BearerTokenHandler(token)) { BaseAddress = new Uri("https://patch.example.com/prod/") };
+using var client = new PatchSyncClient(new HttpStorageProvider(http), options);
+```
+
+For signed URLs, do the same but rewrite `request.RequestUri` in the handler to append the signature query string,
+signing each request's own path. `HttpClientHandler.Proxy` works the same way if you use `HttpClientHandler` instead
+of `SocketsHttpHandler`.
+
+- **The base URL stays fixed.** `BaseAddress` is the channel root and must not carry a query string: the SDK builds
+  every request from it and refuses a path that resolves outside it. Rewrite only the query (or headers) in the
+  handler, never the host or path.
+- **Redirects follow your handler's rules.** With your own client the SDK no longer controls redirects. .NET never
+  follows HTTPS to HTTP and drops the `Authorization` header on a redirect, so a token-protected host that redirects
+  will fail. The final response must still be `206 Partial Content` with a matching `Content-Range`.
+- **You own the client.** Disposing the PatchSync client disposes the storage provider, but not an `HttpClient` you
+  passed in. Set its `Timeout` (the default constructor uses 30 minutes) and a `User-Agent` yourself.
+- **Keep tokens short-lived and per player.** Anything shipped inside a launcher can be extracted. Signature checks
+  protect the files players install whoever serves them; auth only limits who can download.
+
 ## Where to install
 
 The install folder must be writable by the player's account without elevation: PatchSync stages downloads in
@@ -254,6 +293,20 @@ The install folder must be writable by the player's account without elevation: P
 and keeps its lock, journal, state and hash cache in `.patchsync/`. Use a per-user location such as
 `%LOCALAPPDATA%\YourShard` on Windows or `~/.local/share/yourshard` on Linux, not `Program Files`. The disk-space
 check applies to that volume.
+
+## Updating the launcher itself
+
+PatchSync updates game files, not the launcher: it has no self-update. Use a dedicated installer/updater for the
+launcher, such as [Velopack](https://velopack.io), and let each tool own its own folder:
+
+- **Launcher:** Velopack installs and updates the launcher executable in its own app folder (for example
+  `%LOCALAPPDATA%\YourShardLauncher`), from its own release feed.
+- **Game files:** PatchSync patches a separate install folder (for example `%LOCALAPPDATA%\YourShard`) from the
+  shard's channel.
+
+Never point PatchSync's install folder at the launcher's app folder, or the other way round: each tool replaces files
+in its folder and would undo the other's changes. On start, let Velopack check for and apply a launcher update first
+(it restarts the launcher), then run the PatchSync patch.
 
 ## Threading and the install lock
 

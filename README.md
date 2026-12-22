@@ -10,6 +10,7 @@ shards (vanilla UOP/MUL clients and ModernUO client packs).
   [MinimalLauncher sample](samples/MinimalLauncher/README.md).
 - **All documentation:** [docs/](docs/README.md), including [signing and keys](docs/signing-and-keys.md),
   [troubleshooting](docs/troubleshooting.md) and the [CLI reference](docs/cli-reference.md).
+- **Security issues:** report them privately, as described in [SECURITY.md](SECURITY.md).
 
 ```bash
 patchsync init shard --quickstart --source ./game --target dir:./cdn

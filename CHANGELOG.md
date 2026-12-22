@@ -135,7 +135,8 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 - NuGet packages `PatchSync.Common`, `PatchSync.SDK`, `PatchSync.Formats.Uop` and `PatchSync.Formats.UoPack`
   (net11.0), with SourceLink, symbol packages (`.snupkg`) and XML documentation.
 - Self-contained NativeAOT `patchsync` binaries for win-x64, win-arm64, linux-x64, linux-arm64 and osx-arm64, each
-  with a separate `-symbols` archive, and `SHA256SUMS.txt` to verify the downloads.
+  with a separate `-symbols` archive, and `SHA256SUMS.txt` to verify the downloads. The Linux binaries need glibc
+  2.35 or later (Ubuntu 22.04, Debian 12); musl (Alpine) is not supported.
 
 ### Changed
 

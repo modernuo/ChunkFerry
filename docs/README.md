@@ -28,6 +28,11 @@ requests, compression, cost notes.
   credentials, managed rules.
 - [Troubleshooting](troubleshooting.md): what each exit code means, common problems and fixes, known limitations.
 
+## Security
+
+- [Security policy](../SECURITY.md): how to report a vulnerability privately, what is in scope, and which versions
+  get fixes.
+
 ## Releases
 
 - [Changelog](../CHANGELOG.md): what each release added, changed and removed.

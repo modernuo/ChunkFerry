@@ -20,7 +20,8 @@ shortened to `C:\work`, progress lines trimmed).
 You need:
 
 - A 64-bit Windows (x64 or Arm64), Linux (x64 or Arm64) or macOS (Apple silicon) machine. `patchsync` is a single
-  self-contained executable; nothing else has to be installed.
+  self-contained executable; nothing else has to be installed. On Linux it needs glibc 2.35 or later (Ubuntu 22.04,
+  Debian 12, RHEL 10 or newer; check with `ldd --version`). musl distributions such as Alpine are not supported.
 - A folder with your game files exactly as players should have them (for example a ModernUO client folder, or the
   output of your pack converter).
 - For players: an S3-compatible bucket with a public URL in front of it. Cloudflare R2 is the reference host. See
