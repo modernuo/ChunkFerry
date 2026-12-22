@@ -3,7 +3,7 @@ using PatchSync.SDK.Release;
 namespace PatchSync.SDK.Formats;
 
 /// <summary>
-/// A format plugin (P6): recognises files of one container format and cuts them into chunks on unit boundaries, usually
+/// A format plugin: recognises files of one container format and cuts them into chunks on unit boundaries, usually
 /// through <see cref="UnitTiler"/>. Each unit becomes a chunk of the release's chunk table, identified by the SHA-256 of
 /// its stored bytes, so fetch, staging and commit are the plain engine's.
 /// </summary>

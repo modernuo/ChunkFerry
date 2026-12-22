@@ -8,20 +8,14 @@ using PatchSync.SDK.Internal;
 
 namespace PatchSync.SDK.Commit;
 
-/// <summary>One commit move: a verified staged file (<c>.patchsync/staging/f{index:D6}.part</c>) onto its target path.</summary>
 /// <param name="From">Install-relative staged file, always <c>.patchsync/staging/fNNNNNN.part</c>.</param>
-/// <param name="To">Manifest path of the target file.</param>
-/// <param name="Sha256">The file's SHA-256 (hex), as verified before the journal was written.</param>
+/// <param name="Sha256">Hex SHA-256, verified before the journal was written.</param>
 internal sealed record JournalMove(string From, string To, string Sha256);
 
 /// <summary>
-/// The commit journal (<c>.patchsync/journal.json</c>): everything needed to finish a commit after a crash.
-/// Once it exists the commit always runs to completion (<see cref="JournalReplayer"/>).
+/// <c>.patchsync/journal.json</c>: everything needed to finish a commit after a crash. Once it exists the commit
+/// always runs to completion.
 /// </summary>
-/// <param name="Managed">
-/// The release's managed set. Replay refuses a <c>rules</c> journal that deletes a path outside it and outside the
-/// previous install's managed files.
-/// </param>
 internal sealed record CommitJournal(
     int Schema,
     string Version,
@@ -37,20 +31,17 @@ internal sealed record CommitJournal(
 /// <summary>Reads and writes <c>.patchsync/journal.json</c>. The file is untrusted on read.</summary>
 internal static partial class CommitJournalStore
 {
-    /// <summary>Upper bound on the journal file; a larger file is treated as corrupt without being read.</summary>
+    // A larger file is treated as corrupt without being read.
     internal const long MaxJournalBytes = 64L * 1024 * 1024;
 
     /// <summary>
-    /// Writes the journal atomically: tmp file, <c>Flush(true)</c>, then <see cref="File.Move(string, string, bool)"/>
-    /// over <c>journal.json</c> and a directory fsync on POSIX. Once this returns, the commit is decided and replay will
-    /// finish it.
+    /// Writes the journal atomically (tmp, fsync, rename, directory fsync). Once this returns the commit is decided.
     /// </summary>
     /// <remarks>
-    /// Precondition (the caller guarantees it): every staged file named by a move has passed its whole-file SHA-256
-    /// check and its <c>.part</c> handles are closed. The journal is validated first, exactly as <see cref="TryRead"/>
-    /// would, so an invalid journal never reaches the disk.
+    /// The caller guarantees every staged file has passed its SHA-256 check and its handles are closed. The journal is
+    /// validated as <see cref="TryRead"/> would, so an invalid one never reaches the disk.
     /// </remarks>
-    /// <exception cref="ArgumentException">The journal is invalid (unsafe path, duplicate target, bad schema, ...).</exception>
+    /// <exception cref="ArgumentException">The journal is invalid.</exception>
     public static async Task WriteAsync(string installRoot, CommitJournal journal, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(journal);
@@ -73,13 +64,10 @@ internal static partial class CommitJournalStore
     }
 
     /// <summary>
-    /// Reads and validates the journal. Returns <see langword="null"/> with a <see langword="null"/> warning when there is
-    /// no journal (a leftover <c>journal.json.tmp</c> is ignored: the write never completed). Returns
-    /// <see langword="null"/> with a warning when the content is oversized, unparsable or invalid in any entry: such a
-    /// journal must be discarded as a whole, never partially applied. A returned journal has every path validated
-    /// and contained in <paramref name="installRoot"/>, and its state's <see cref="InstallState.OriginalHashes"/> is
-    /// case-insensitive. I/O errors (permissions, sharing) propagate: a journal that cannot be read is not corrupt.
+    /// Reads and validates the journal. Returns null with no warning when there is none, and null with a warning when it
+    /// is oversized, unparsable or invalid: such a journal is discarded whole, never partially applied.
     /// </summary>
+    /// <remarks>I/O errors propagate: a journal that cannot be read is not corrupt.</remarks>
     public static CommitJournal? TryRead(string installRoot, out string? warning)
     {
         warning = null;
@@ -119,12 +107,8 @@ internal static partial class CommitJournalStore
         return normalized;
     }
 
-    /// <summary>
-    /// Validates every entry of an (untrusted) journal: schema, non-null fields, <c>From</c> matching
-    /// <c>.patchsync/staging/fNNNNNN.part</c>, every <c>To</c>/<c>Delete</c> valid per <see cref="ManifestPath"/> and
-    /// resolving inside the root, no duplicate source or target, no target also deleted, a 64-hex SHA-256, and a
-    /// valid state. <paramref name="normalized"/> carries the state with a case-insensitive hash dictionary.
-    /// </summary>
+    /// <summary>Validates every entry of an untrusted journal; every path must resolve inside the root.</summary>
+    /// <param name="normalized">The journal with a case-insensitive hash dictionary in its state.</param>
     internal static bool TryValidate(string installRoot, CommitJournal journal, out CommitJournal normalized, out string? problem)
     {
         normalized = journal;
@@ -183,7 +167,6 @@ internal static partial class CommitJournalStore
         }
     }
 
-    /// <summary>Full path of a validated staged-file source (<c>.patchsync/staging/fNNNNNN.part</c>).</summary>
     internal static string ResolveStaged(string installRoot, string from) =>
         Path.Combine(InstallLayout.StagingDir(Path.GetFullPath(installRoot)), Path.GetFileName(from));
 

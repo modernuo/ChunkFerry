@@ -14,7 +14,7 @@ public sealed class InsufficientDiskSpaceException(long required, long available
     public long Available { get; } = available;
 }
 
-/// <summary>Disk preflight, run after planning and before any download (D10).</summary>
+/// <summary>Disk preflight, run after planning and before any download.</summary>
 internal static class DiskSpace
 {
     /// <summary>Free space kept on top of the staged bytes.</summary>

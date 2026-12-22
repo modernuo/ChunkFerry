@@ -51,7 +51,7 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
             MaxConnectionsPerServer = 10,
-            // Range responses must be raw bytes; never decompress transparently
+            // Range responses must be raw bytes; never decompress transparently.
             AutomaticDecompression = DecompressionMethods.None,
             // The handler already declines HTTPS-to-HTTP redirects; CheckRedirect enforces it for custom clients too.
             AllowAutoRedirect = true,
@@ -73,10 +73,7 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
         _ownsClient = true;
     }
 
-    /// <summary>
-    /// Creates a new HTTP storage provider with a custom HttpClient.
-    /// The client should not apply automatic decompression.
-    /// </summary>
+    /// <summary>Creates a provider over a caller-owned <see cref="HttpClient"/>, which must not decompress automatically.</summary>
 #pragma warning disable RS0026
     public HttpStorageProvider(HttpClient httpClient, bool supportsMultiRange = false)
 #pragma warning restore RS0026

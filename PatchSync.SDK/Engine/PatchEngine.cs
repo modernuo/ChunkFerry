@@ -19,7 +19,7 @@ using PatchSync.SDK.Staging;
 namespace PatchSync.SDK.Engine;
 
 /// <summary>
-/// The v2 client engine: lock → journal replay → index → plan → disk preflight → stage local slots → fetch remote
+/// The client engine: lock → journal replay → index → plan → disk preflight → stage local slots → fetch remote
 /// chunks → verify every staged file → journal → commit (the replay code path) → install state and chunk cache.
 /// </summary>
 /// <remarks>
@@ -208,7 +208,7 @@ internal sealed class PatchEngine
         }
 
         // Preflight before anything is written or downloaded (RequiredBytes reads the .part sizes as they are now).
-        // Decision (h): no directory on the way to a staged or deleted path may be a link out of the root.
+        // No directory on the way to a staged or deleted path may be a link out of the root.
         foreach (var path in plan.Staged.Select(f => f.File.Path).Concat(plan.Deletes))
             InstallPathGuard.EnsureNoLinkInParents(root, path);
         if (plan.Staged.Count > 0)
@@ -302,10 +302,8 @@ internal sealed class PatchEngine
     }
 
     /// <summary>
-    /// Tests only: runs the same index → plan as <see cref="PatchAsync"/> without changing anything: no lock, no
-    /// replay, no staging writes (the staging snapshot is read-only) and the chunk cache is not saved. A pending
-    /// journal is not applied, so the numbers describe the install as it is on disk. Callers outside the tests use
-    /// <see cref="ScanAsync"/> (through <c>PatchSyncClient.ScanAsync</c>), which locks and replays first.
+    /// Tests only: the index → plan of <see cref="PatchAsync"/> with no lock, no journal replay and no writes.
+    /// Other callers use <see cref="ScanAsync"/>, which locks and replays first.
     /// </summary>
     internal async Task<PlanSummary> PlanOnlyAsync(string installRoot, LoadedRelease release,
         IProgress<PatchEngineProgress>? progress, CancellationToken ct)
@@ -426,7 +424,7 @@ internal sealed class PatchEngine
     }
 
     /// <summary>
-    /// Plan decision (e): only regular files are deleted, never recursively. A listed <c>Delete</c> entry the index did
+    /// Only regular files are deleted, never recursively. A listed <c>Delete</c> entry the index did
     /// not find (so the planner did not delete it) that is a directory gets <see cref="PatchWarningCodes.DeleteTargetIsDirectory"/>.
     /// Only a stat: nothing is opened, and a path through a link is not looked at.
     /// </summary>
@@ -444,20 +442,11 @@ internal sealed class PatchEngine
     }
 
     /// <summary>
-    /// A path that changes between a file and a directory, possibly across skipped releases. Previously managed files
-    /// in the way of a staged path are added to the plan's deletes (commit applies deletes before moves and prunes the
-    /// directories they empty), so the new layout can be written:
-    /// <list type="bullet">
-    /// <item>File → directory (v1 has file <c>a</c>, the target release <c>a/x</c>): an existing parent component that
-    /// is a regular, non-link file.</item>
-    /// <item>Directory → file (v1 has <c>a/x</c>, the target release file <c>a</c>): an existing non-link directory at the
-    /// target, only when every file under it qualifies (no link and no empty directory inside, at most as many files as
-    /// the previous install managed).</item>
-    /// </list>
-    /// A file qualifies when it is not listed live by the release, was managed by the previous install
-    /// (<see cref="InstallState.ManagedFiles"/>) and, in <c>rules</c> mode, is still in the managed scope. Anything else
-    /// in the way is the player's and is never deleted: the preflight reports it as
-    /// <see cref="InstallPathConflictException"/>. Stats and directory listings only; nothing is opened.
+    /// Handles a path that switches between file and directory: managed files in the way of a staged path are added to
+    /// the deletes (commit deletes before moving and prunes emptied directories). A blocking parent file, or a directory
+    /// whose files all qualify (no link or empty directory inside), is deleted. A file qualifies when the release does
+    /// not list it live, the previous install managed it and, in <c>rules</c> mode, it is still in scope. Anything else
+    /// is the player's and surfaces as <see cref="InstallPathConflictException"/>. Stats and listings only.
     /// </summary>
     private static PatchPlan AddBlockingDeletes(string root, PatchPlan plan, InstallState state, ManagedScope scope)
     {
@@ -582,7 +571,7 @@ internal sealed class PatchEngine
                 chunks[i] = new CachedChunk(record.Hash, record.Length);
             }
             // Keyed by the tiling the list came from (the manifest's format), never a fallback: a client without the
-            // plugin misses next run and re-indexes plain (F12).
+            // plugin misses next run and re-indexes plain.
             cache.Set(new CachedFile(path, info.Length, info.LastWriteTimeUtc.Ticks,
                 Hash256.FromHexString(file.File.Sha256), chunks, observed, file.File.Format ?? ""));
         }
@@ -669,7 +658,7 @@ internal sealed class PatchEngineOptions
     public IChunkerRegistry Chunkers { get; init; } = ChunkerRegistry.Default;
 
     /// <summary>
-    /// Format plugins (P6) used to cut local format files the way the release builder cut them, so their unchanged units
+    /// Format plugins used to cut local format files the way the release builder cut them, so their unchanged units
     /// are copied instead of downloaded. A release format missing here only costs delta efficiency (warning
     /// <see cref="PatchWarningCodes.FormatNotRegistered"/>).
     /// </summary>

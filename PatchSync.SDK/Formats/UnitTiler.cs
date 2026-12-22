@@ -6,7 +6,7 @@ using PatchSync.Common.Release;
 namespace PatchSync.SDK.Formats;
 
 /// <summary>
-/// Turns a plugin's unit ranges into a chunk list that tiles the file (P6 decision e). The output for a given file,
+/// Turns a plugin's unit ranges into a chunk list that tiles the file. The output for a given file,
 /// unit list and options is a wire format: the builder and every client must produce it identically.
 /// </summary>
 /// <remarks>
@@ -158,7 +158,7 @@ public static class UnitTiler
     internal readonly record struct TilePlan(List<(long Offset, int Length)> Groups, long ShortPieces, long Cap, bool Fragmented);
 
     /// <summary>
-    /// Walks the units once, cutting the small-unit groups (decision e, rule 4) and counting the short pieces: gaps
+    /// Walks the units once, cutting the small-unit groups and counting the short pieces: gaps
     /// between units shorter than <c>MinSize</c>, and groups shorter than <c>MinSize</c> ended by a content cut before
     /// the run's last unit (a crafted unit whose hash always cuts). Each becomes its own chunk, so a crafted layout of them would make a chunk every byte or two:
     /// more than <see cref="ShortPieceCap"/> makes the file fragmented. Every other chunk is at least <c>MinSize</c>

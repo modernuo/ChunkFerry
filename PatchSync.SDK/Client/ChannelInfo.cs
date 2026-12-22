@@ -4,10 +4,7 @@ using PatchSync.Common.Release;
 
 namespace PatchSync.SDK.Client;
 
-/// <summary>
-/// What a channel's <c>channel.json</c> says, as read by <see cref="PatchSyncClient.GetChannelAsync"/>. Only the client
-/// creates it; later versions may add properties.
-/// </summary>
+/// <summary>The parsed <c>channel.json</c>, as returned by <see cref="PatchSyncClient.GetChannelAsync"/>.</summary>
 public sealed class ChannelInfo
 {
     internal ChannelInfo(string channelId, long sequence, string currentVersion, string currentManifestSha256)
@@ -22,25 +19,19 @@ public sealed class ChannelInfo
     public string ChannelId { get; }
 
     /// <summary>
-    /// Write counter of this channel's <c>channel.json</c> (1 or more). Every publish and rollback writes a higher one,
-    /// so an install that saw a higher value can refuse this file as a replay.
+    /// Write counter (1 or more); every publish and rollback increases it, so an install that saw a higher value refuses
+    /// this file as a replay.
     /// </summary>
     public long Sequence { get; }
 
-    /// <summary>
-    /// The version players should be on. Always one valid path segment, so it can only address
-    /// <c>versions/{version}/</c> under the channel root.
-    /// </summary>
+    /// <summary>The version players should be on; always a single path segment.</summary>
     public string CurrentVersion { get; }
 
     /// <summary>Lowercase hex SHA-256 of the exact <c>manifest.json</c> bytes of <see cref="CurrentVersion"/>.</summary>
     public string CurrentManifestSha256 { get; }
 }
 
-/// <summary>
-/// Parses <c>channel.json</c>. <c>channelId</c>, <c>sequence</c>, <c>current.version</c> and
-/// <c>current.manifestSha256</c> are required; every other field is ignored.
-/// </summary>
+// channelId, sequence, current.version and current.manifestSha256 are required; other fields are ignored.
 internal static class ChannelParser
 {
     internal const int MaxChannelIdLength = 128;

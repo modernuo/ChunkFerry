@@ -19,7 +19,7 @@ public sealed class RepairOptions
 /// <see cref="Patch"/> holds the counts of what actually ran.</param>
 /// <param name="Kept">Paths that differ but were kept as the player's (<c>CreateOnly</c>, edited
 /// <c>UpdateIfNotModified</c>).</param>
-/// <param name="Deleted">Paths planned for deletion (planned, like <see cref="Repaired"/>; present <c>Delete</c> entries, and previously managed files in the
+/// <param name="Deleted">Paths planned for deletion: present <c>Delete</c> entries and managed files in the
 /// way of a restored path).</param>
 public sealed record RepairResult(
     PatchResult Patch,

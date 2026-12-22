@@ -5,10 +5,7 @@ using PatchSync.SDK.Storage;
 
 namespace PatchSync.SDK.Signing;
 
-/// <summary>
-/// Verifies <c>manifest.json</c> against the <c>manifest.json.sig</c> envelope beside it and a set of trusted keys. The
-/// algorithm is chosen per envelope entry (<see cref="SignatureEnvelopeVerifier"/>), so this class is not tied to one.
-/// </summary>
+/// <summary>Verifies <c>manifest.json</c> against the <c>manifest.json.sig</c> envelope beside it and a set of trusted keys.</summary>
 public sealed class SignatureManifestVerifier : IAuthenticatingManifestVerifier
 {
     private readonly TrustedKey[] _trusted;
@@ -34,11 +31,8 @@ public sealed class SignatureManifestVerifier : IAuthenticatingManifestVerifier
         await VerifyFileAsync(context.Storage, context.ManifestPath, context.ManifestBytes, ct).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Fetches <paramref name="path"/> + <see cref="SignatureEnvelope.SignatureSuffix"/> (at most <see cref="SignatureEnvelope.MaxBytes"/>
-    /// + 1 bytes are read) and checks it over <paramref name="content"/>. A not-found answer (HTTP 404/403, missing
-    /// file) is <see cref="SignatureFailure.Missing"/>; other storage errors propagate unchanged so they can be retried.
-    /// </summary>
+    // Reads at most MaxBytes + 1 of the .sig. Not found (404/403) is Missing; other storage errors propagate so they
+    // can be retried.
     internal async Task VerifyFileAsync(IStorageProvider storage, string path, ReadOnlyMemory<byte> content, CancellationToken ct)
     {
         var sigPath = path + SignatureEnvelope.SignatureSuffix;

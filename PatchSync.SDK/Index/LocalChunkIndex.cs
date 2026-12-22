@@ -17,7 +17,7 @@ internal readonly record struct IndexProgress(int FilesDone, int FilesTotal, lon
 /// <summary>
 /// Chunk hash to on-disk location for every readable file in the index scope. Reads only the given managed
 /// paths, never follows a link or junction out of the install root, and is deterministic (first occurrence wins).
-/// Format files are cut by their plugin (P6), so their units are found wherever they now live.
+/// Format files are cut by their plugin, so their units are found wherever they live.
 /// </summary>
 internal sealed class LocalChunkIndex
 {
@@ -137,7 +137,7 @@ internal sealed class LocalChunkIndex
         public void AddCacheHit() => Interlocked.Increment(ref _cacheHits);
     }
 
-    /// <summary>A plugin failed on the file (P6 decision f, central degrade): the file is indexed plain instead.</summary>
+    /// <summary>A plugin failed on the file: the file is indexed plain instead.</summary>
     private sealed class PluginFailedException(string stage, Exception inner)
         : Exception($"A format plugin failed ({stage}): {inner.Message}", inner);
 
@@ -275,7 +275,7 @@ internal sealed class LocalChunkIndex
     }
 
     /// <summary>
-    /// Runs the plugin (P6 decision f, central degrade wrapper): any exception other than the caller's cancellation, or a list that
+    /// Runs the plugin: any exception other than the caller's cancellation, or a list that
     /// does not tile the file with chunks of 1..<see cref="ReleaseValidator.MaxChunkSize"/> bytes, is a
     /// <see cref="PluginFailedException"/>. Returns the chunks and the bytes they cover.
     /// </summary>

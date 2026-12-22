@@ -5,19 +5,12 @@ using PatchSync.SDK.Storage;
 
 namespace PatchSync.SDK.Signing;
 
-/// <summary>
-/// Reads a small signed file that has no loader of its own (<c>channel.json</c>): the file, then its <c>.sig</c>, checked
-/// with the same trusted keys as the manifest.
-/// </summary>
+/// <summary>Reads a small signed file (<c>channel.json</c>) and checks its <c>.sig</c> with the manifest's trusted keys.</summary>
 internal static class VerifiedBlobReader
 {
-    /// <summary>Largest file accepted, in bytes; channel.json is a small pointer file.</summary>
     public const int MaxBlobBytes = 1024 * 1024;
 
-    /// <summary>
-    /// Returns the bytes of <paramref name="path"/>, verified by <paramref name="verifier"/> when it is not null and
-    /// unverified otherwise. Storage errors on <paramref name="path"/> itself propagate unchanged.
-    /// </summary>
+    /// <summary>A null <paramref name="verifier"/> returns the bytes unverified.</summary>
     /// <exception cref="InvalidReleaseException">The file is over <see cref="MaxBlobBytes"/>.</exception>
     /// <exception cref="ManifestSignatureException">The signature is missing, malformed, untrusted or invalid.</exception>
     public static async Task<ReadOnlyMemory<byte>> ReadAsync(IStorageProvider storage, string path,
