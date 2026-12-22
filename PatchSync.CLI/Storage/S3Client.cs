@@ -208,7 +208,6 @@ public sealed class S3Client : IDisposable
         var request = CreateSignedRequest(HttpMethod.Post, uri, null);
         if (cacheControl is not null)
             request.Headers.CacheControl = CacheControlHeaderValue.Parse(cacheControl);
-        request.Headers.Add("x-amz-content-sha256", "UNSIGNED-PAYLOAD");
 
         using var response = await _httpClient.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response);
@@ -291,6 +290,9 @@ public sealed class S3Client : IDisposable
         }
     }
 
+    /// <summary>Clock used for request signing; tests pin it.</summary>
+    internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
     private HttpRequestMessage CreateSignedRequest(
         HttpMethod method, Uri uri, HttpContent? content)
     {
@@ -298,71 +300,22 @@ public sealed class S3Client : IDisposable
         if (content != null)
             request.Content = content;
 
-        var now = DateTime.UtcNow;
-        var dateStamp = now.ToString("yyyyMMdd");
-        var amzDate = now.ToString("yyyyMMddTHHmmssZ");
-
+        var now = UtcNow();
+        var amzDate = now.ToString("yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture);
         request.Headers.Add("x-amz-date", amzDate);
-        request.Headers.Add("x-amz-content-sha256", "UNSIGNED-PAYLOAD");
+        request.Headers.Add("x-amz-content-sha256", SigV4.UnsignedPayload);
         request.Headers.Host = uri.Host;
 
-        // Build canonical request
-        var canonicalUri = Uri.EscapeDataString(uri.AbsolutePath).Replace("%2F", "/");
-        var canonicalQueryString = uri.Query.TrimStart('?');
-        var signedHeaders = "host;x-amz-content-sha256;x-amz-date";
-        var canonicalHeaders =
-            $"host:{uri.Host}\n" +
-            $"x-amz-content-sha256:UNSIGNED-PAYLOAD\n" +
-            $"x-amz-date:{amzDate}\n";
-
-        var canonicalRequest =
-            $"{method}\n{canonicalUri}\n{canonicalQueryString}\n{canonicalHeaders}\n{signedHeaders}\nUNSIGNED-PAYLOAD";
-
-        // Create string to sign
-        var region = _config.Region ?? "us-east-1";
-        var credentialScope = $"{dateStamp}/{region}/{_service}/aws4_request";
-        var hashedCanonicalRequest = HashSha256(canonicalRequest);
-        var stringToSign =
-            $"AWS4-HMAC-SHA256\n{amzDate}\n{credentialScope}\n{hashedCanonicalRequest}";
-
-        // Calculate signature
-        var signingKey = GetSignatureKey(_config.SecretKey!, dateStamp, region, _service);
-        var signature = HmacSha256Hex(signingKey, stringToSign);
-
-        // Add authorization header
-        var authorization =
-            $"AWS4-HMAC-SHA256 Credential={_config.AccessKey}/{credentialScope}, " +
-            $"SignedHeaders={signedHeaders}, Signature={signature}";
-
-        request.Headers.TryAddWithoutValidation("Authorization", authorization);
-
+        var signature = SigV4.Sign(
+            method.Method, uri,
+            [
+                new("host", uri.Host),
+                new("x-amz-content-sha256", SigV4.UnsignedPayload),
+                new("x-amz-date", amzDate),
+            ],
+            SigV4.UnsignedPayload, now, _config.Region ?? "us-east-1", _service, _config.AccessKey!, _config.SecretKey!);
+        request.Headers.TryAddWithoutValidation("Authorization", signature.Authorization);
         return request;
-    }
-
-    private static byte[] GetSignatureKey(string key, string dateStamp, string region, string service)
-    {
-        var kDate = HmacSha256(Encoding.UTF8.GetBytes("AWS4" + key), dateStamp);
-        var kRegion = HmacSha256(kDate, region);
-        var kService = HmacSha256(kRegion, service);
-        var kSigning = HmacSha256(kService, "aws4_request");
-        return kSigning;
-    }
-
-    private static byte[] HmacSha256(byte[] key, string data)
-    {
-        using var hmac = new HMACSHA256(key);
-        return hmac.ComputeHash(Encoding.UTF8.GetBytes(data));
-    }
-
-    private static string HmacSha256Hex(byte[] key, string data)
-    {
-        return Convert.ToHexString(HmacSha256(key, data)).ToLowerInvariant();
-    }
-
-    private static string HashSha256(string data)
-    {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(data));
-        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     private static async Task EnsureSuccessAsync(HttpResponseMessage response)
