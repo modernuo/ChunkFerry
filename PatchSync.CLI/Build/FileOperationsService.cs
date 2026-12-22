@@ -6,9 +6,6 @@ using PatchSync.Common.Signing;
 
 namespace PatchSync.CLI.Build;
 
-/// <summary>
-/// Result of a file operation.
-/// </summary>
 public sealed class FileOperationResult
 {
     public bool Success { get; init; }
@@ -18,9 +15,6 @@ public sealed class FileOperationResult
     public UpdateStrategy? NewStrategy { get; init; }
 }
 
-/// <summary>
-/// Batch operation result for multiple files.
-/// </summary>
 public sealed class BatchOperationResult
 {
     public int SuccessCount { get; init; }
@@ -28,9 +22,6 @@ public sealed class BatchOperationResult
     public List<FileOperationResult> Results { get; init; } = [];
 }
 
-/// <summary>
-/// File information with strategy and override status.
-/// </summary>
 public sealed class VersionFileInfo
 {
     public required string Path { get; init; }
@@ -59,9 +50,6 @@ public sealed class FileOperationsService
         _progress = progress;
     }
 
-    /// <summary>
-    /// Lists all files in a version with their current strategies.
-    /// </summary>
     public async Task<List<VersionFileInfo>> ListFilesAsync(
         string channel,
         string version,
@@ -99,9 +87,6 @@ public sealed class FileOperationsService
         return files;
     }
 
-    /// <summary>
-    /// Sets the update strategy for a specific file.
-    /// </summary>
     public async Task<FileOperationResult> SetStrategyAsync(
         string channel,
         string version,

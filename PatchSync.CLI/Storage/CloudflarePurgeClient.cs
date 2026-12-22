@@ -6,10 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace PatchSync.CLI.Storage;
 
-/// <summary>
-/// Client for Cloudflare Cache Purge API.
-/// Requires an API token with Zone.Cache Purge permission.
-/// </summary>
+/// <summary>Cloudflare cache purge; the API token needs Zone.Cache Purge permission.</summary>
 public sealed class CloudflarePurgeClient : IDisposable
 {
     private readonly HttpClient _httpClient;
@@ -72,9 +69,7 @@ public sealed class CloudflarePurgeClient : IDisposable
         };
     }
 
-    /// <summary>
-    /// Purges all content with a URL prefix (Enterprise only).
-    /// </summary>
+    /// <summary>Enterprise plans only.</summary>
     public async Task<PurgeResult> PurgeByPrefixAsync(
         string urlPrefix,
         CancellationToken cancellationToken = default)
@@ -91,9 +86,7 @@ public sealed class CloudflarePurgeClient : IDisposable
         return new PurgeResult { Success = false, Errors = [error] };
     }
 
-    /// <summary>
-    /// Purges everything in the zone. Use sparingly as it clears all cached content.
-    /// </summary>
+    /// <summary>Clears all cached content in the zone.</summary>
     public async Task<PurgeResult> PurgeEverythingAsync(CancellationToken cancellationToken = default)
     {
         var json = JsonSerializer.Serialize(new CloudflarePurgeEverythingRequest { PurgeEverything = true },
@@ -104,9 +97,6 @@ public sealed class CloudflarePurgeClient : IDisposable
             : new PurgeResult { Success = false, Errors = [error] };
     }
 
-    /// <summary>
-    /// Verifies the API token has correct permissions.
-    /// </summary>
     public async Task<bool> VerifyTokenAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -160,9 +150,6 @@ public sealed class CloudflarePurgeClient : IDisposable
     }
 }
 
-/// <summary>
-/// Result of a cache purge operation
-/// </summary>
 public sealed class PurgeResult
 {
     public bool Success { get; init; }
@@ -170,8 +157,6 @@ public sealed class PurgeResult
     public string? Message { get; init; }
     public List<string> Errors { get; init; } = [];
 }
-
-// JSON serialization types for Cloudflare API
 
 internal sealed class CloudflarePurgeRequest
 {
@@ -209,9 +194,7 @@ internal sealed class CloudflareError
     public string Message { get; set; } = "";
 }
 
-/// <summary>
-/// JSON serialization context for Cloudflare API types (AOT-compatible)
-/// </summary>
+/// <summary>Source-generated for NativeAOT.</summary>
 [JsonSerializable(typeof(CloudflarePurgeRequest))]
 [JsonSerializable(typeof(CloudflarePrefixPurgeRequest))]
 [JsonSerializable(typeof(CloudflarePurgeEverythingRequest))]

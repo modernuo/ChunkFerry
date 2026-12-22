@@ -1,7 +1,7 @@
 namespace PatchSync.CLI.Services.Credentials;
 
 /// <summary>
-/// Where publish credentials come from (D12). Implementations never throw from <see cref="Load"/>: a missing, partial or
+/// Where publish credentials come from. Implementations never throw from <see cref="Load"/>: a missing, partial or
 /// unreadable source is reported through <see cref="CredentialLoad.Error"/>. Messages never contain secret values.
 /// </summary>
 public interface ICredentialStore

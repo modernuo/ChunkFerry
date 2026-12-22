@@ -15,13 +15,10 @@ public sealed class S3Credentials
     public string? Prefix { get; set; }
     public string? PublicUrl { get; set; }
 
-    /// <summary>Cloudflare API token for cache purging</summary>
     public string? CloudflareToken { get; set; }
 }
 
-/// <summary>
-/// AOT-compatible JSON context for credentials. The camelCase, unindented shape is the stored format.
-/// </summary>
+/// <summary>Source-generated for NativeAOT; the camelCase, unindented shape is the stored format.</summary>
 [JsonSourceGenerationOptions(
     WriteIndented = false,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]

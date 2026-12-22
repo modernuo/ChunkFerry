@@ -45,9 +45,8 @@ public interface IUploadTarget
 public sealed class VersionConflictException(string message) : InvalidOperationException(message);
 
 /// <summary>
-/// The ordered, resumable upload of one v2 version directory. Shared by the CLI command and the TUI service.
-/// Order: bundles, chunks.bin, manifest.json, manifest.json.sig (signed releases); the caller then writes
-/// channel.json.sig and channel.json, strictly last.
+/// The ordered, resumable upload of one version directory, shared by CLI and TUI. Order: bundles, chunks.bin,
+/// manifest.json, manifest.json.sig (signed releases); the caller then writes channel.json.sig and channel.json last.
 /// </summary>
 public static class ReleaseUploadPlan
 {

@@ -4,10 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace PatchSync.CLI.Workspace;
 
-/// <summary>
-/// Core workspace operations manager.
-/// Handles loading, saving, and validating workspace configuration and state.
-/// </summary>
+/// <summary>Loads, saves and validates workspace configuration and state.</summary>
 public sealed class WorkspaceManager
 {
     /// <summary>The schema version of every workspace file; loading refuses any other.</summary>
@@ -26,39 +23,19 @@ public sealed class WorkspaceManager
     private WorkspaceConfig? _config;
     private WorkspaceState? _state;
 
-    /// <summary>
-    /// Path to the workspace root directory
-    /// </summary>
     public string WorkspacePath => _workspacePath;
 
-    /// <summary>
-    /// Path to the workspace configuration file
-    /// </summary>
     public string ConfigPath => Path.Combine(_workspacePath, WorkspaceConfigFileName);
 
-    /// <summary>
-    /// Path to the internal .patchsync directory
-    /// </summary>
     public string InternalPath => Path.Combine(_workspacePath, InternalDirName);
 
-    /// <summary>
-    /// Path to the channels directory
-    /// </summary>
     public string ChannelsPath => Path.Combine(_workspacePath, ChannelsDirName);
 
-    /// <summary>
-    /// Path to the state file
-    /// </summary>
     public string StatePath => Path.Combine(InternalPath, StateFileName);
 
-    /// <summary>
-    /// Loaded workspace configuration (null if not loaded)
-    /// </summary>
+    /// <summary>Null until loaded.</summary>
     public WorkspaceConfig? Config => _config;
 
-    /// <summary>
-    /// Whether a workspace exists at the configured path
-    /// </summary>
     public bool Exists => File.Exists(ConfigPath);
 
     private WorkspaceManager(string workspacePath)
@@ -66,18 +43,13 @@ public sealed class WorkspaceManager
         _workspacePath = Path.GetFullPath(workspacePath);
     }
 
-    /// <summary>
-    /// Creates a workspace manager for the specified path.
-    /// Does not load or validate the workspace.
-    /// </summary>
+    /// <summary>Does not load or validate the workspace.</summary>
     public static WorkspaceManager ForPath(string path)
     {
         return new WorkspaceManager(path);
     }
 
-    /// <summary>
-    /// Finds a workspace by searching upward from the specified path.
-    /// </summary>
+    /// <summary>Searches upward from <paramref name="startPath"/>.</summary>
     public static WorkspaceManager? FindWorkspace(string startPath)
     {
         var current = Path.GetFullPath(startPath);
@@ -98,9 +70,6 @@ public sealed class WorkspaceManager
         return null;
     }
 
-    /// <summary>
-    /// Loads the workspace configuration from disk.
-    /// </summary>
     public async Task<WorkspaceConfig> LoadConfigAsync(CancellationToken ct = default)
     {
         if (!File.Exists(ConfigPath))
@@ -117,9 +86,7 @@ public sealed class WorkspaceManager
         return _config;
     }
 
-    /// <summary>
-    /// Saves the workspace configuration to disk atomically.
-    /// </summary>
+    /// <summary>Writes atomically.</summary>
     public async Task SaveConfigAsync(WorkspaceConfig config, CancellationToken ct = default)
     {
         var tempPath = ConfigPath + ".tmp";
@@ -133,9 +100,6 @@ public sealed class WorkspaceManager
         _config = config;
     }
 
-    /// <summary>
-    /// Loads the workspace runtime state.
-    /// </summary>
     public async Task<WorkspaceState> LoadStateAsync(CancellationToken ct = default)
     {
         if (!File.Exists(StatePath))
@@ -152,9 +116,7 @@ public sealed class WorkspaceManager
         return _state;
     }
 
-    /// <summary>
-    /// Saves the workspace runtime state atomically.
-    /// </summary>
+    /// <summary>Writes atomically.</summary>
     public async Task SaveStateAsync(WorkspaceState state, CancellationToken ct = default)
     {
         Directory.CreateDirectory(InternalPath);
@@ -171,57 +133,36 @@ public sealed class WorkspaceManager
         _state = state;
     }
 
-    /// <summary>
-    /// Gets the path to a channel directory.
-    /// </summary>
     public string GetChannelPath(string channelId)
     {
         return Path.Combine(ChannelsPath, channelId);
     }
 
-    /// <summary>
-    /// Gets the path to a channel's state file.
-    /// </summary>
     public string GetChannelStatePath(string channelId)
     {
         return Path.Combine(GetChannelPath(channelId), ChannelStateFileName);
     }
 
-    /// <summary>
-    /// Gets the path to a version directory.
-    /// </summary>
     public string GetVersionPath(string channelId, string version)
     {
         return Path.Combine(GetChannelPath(channelId), VersionsDirName, version);
     }
 
-    /// <summary>
-    /// Gets the path to a version's metadata file.
-    /// </summary>
     public string GetVersionMetadataPath(string channelId, string version)
     {
         return Path.Combine(GetVersionPath(channelId, version), VersionMetadataFileName);
     }
 
-    /// <summary>
-    /// Gets the path to a version's bundles directory (zstd chunk bundles).
-    /// </summary>
     public string GetBundlesPath(string channelId, string version)
     {
         return Path.Combine(GetVersionPath(channelId, version), BundlesDirName);
     }
 
-    /// <summary>
-    /// Gets the path to a version's manifest file.
-    /// </summary>
     public string GetManifestPath(string channelId, string version)
     {
         return Path.Combine(GetVersionPath(channelId, version), ReleaseLayout.ManifestFileName);
     }
 
-    /// <summary>
-    /// Loads a channel's state from disk.
-    /// </summary>
     public async Task<ChannelState?> LoadChannelStateAsync(string channelId, CancellationToken ct = default)
     {
         var path = GetChannelStatePath(channelId);
@@ -233,9 +174,7 @@ public sealed class WorkspaceManager
             s => s.SchemaVersion, path);
     }
 
-    /// <summary>
-    /// Saves a channel's state atomically.
-    /// </summary>
+    /// <summary>Writes atomically.</summary>
     public async Task SaveChannelStateAsync(string channelId, ChannelState state, CancellationToken ct = default)
     {
         var path = GetChannelStatePath(channelId);
@@ -251,9 +190,6 @@ public sealed class WorkspaceManager
         File.Move(tempPath, path, overwrite: true);
     }
 
-    /// <summary>
-    /// Loads a version's metadata from disk.
-    /// </summary>
     public async Task<VersionMetadata?> LoadVersionMetadataAsync(string channelId, string version, CancellationToken ct = default)
     {
         var path = GetVersionMetadataPath(channelId, version);
@@ -271,9 +207,7 @@ public sealed class WorkspaceManager
             ? value
             : throw new JsonException($"'{path}': unsupported schemaVersion {schemaVersion(value)} (expected {SchemaVersion}).");
 
-    /// <summary>
-    /// Saves a version's metadata atomically.
-    /// </summary>
+    /// <summary>Writes atomically.</summary>
     public async Task SaveVersionMetadataAsync(string channelId, string version, VersionMetadata metadata, CancellationToken ct = default)
     {
         var path = GetVersionMetadataPath(channelId, version);
@@ -289,9 +223,7 @@ public sealed class WorkspaceManager
         File.Move(tempPath, path, overwrite: true);
     }
 
-    /// <summary>
-    /// Gets all version directories for a channel, sorted by creation time descending.
-    /// </summary>
+    /// <summary>Newest first by creation time.</summary>
     public IEnumerable<string> GetVersions(string channelId)
     {
         var versionsPath = Path.Combine(GetChannelPath(channelId), VersionsDirName);
@@ -304,17 +236,11 @@ public sealed class WorkspaceManager
             .Where(n => n != null)!;
     }
 
-    /// <summary>
-    /// Checks if a version exists for a channel.
-    /// </summary>
     public bool VersionExists(string channelId, string version)
     {
         return Directory.Exists(GetVersionPath(channelId, version));
     }
 
-    /// <summary>
-    /// Validates a version string against a channel's pattern.
-    /// </summary>
     public bool ValidateVersionPattern(string channelId, string version)
     {
         if (_config == null)
@@ -333,14 +259,11 @@ public sealed class WorkspaceManager
         }
         catch (RegexParseException)
         {
-            // Invalid regex pattern in config, allow all versions
+            // An invalid pattern in the config allows every version.
             return true;
         }
     }
 
-    /// <summary>
-    /// Gets the default channel ID from configuration.
-    /// </summary>
     public string? GetDefaultChannelId()
     {
         if (_config == null)
@@ -352,13 +275,9 @@ public sealed class WorkspaceManager
                 return id;
         }
 
-        // Return first channel if none marked as default
         return _config.Channels.Keys.FirstOrDefault();
     }
 
-    /// <summary>
-    /// Resolves a publish profile for a channel.
-    /// </summary>
     public PublishProfile? GetPublishProfile(string channelId)
     {
         if (_config == null)
@@ -375,9 +294,6 @@ public sealed class WorkspaceManager
         return profile;
     }
 
-    /// <summary>
-    /// Creates the initial workspace directory structure.
-    /// </summary>
     public void CreateDirectoryStructure()
     {
         Directory.CreateDirectory(_workspacePath);
@@ -385,9 +301,6 @@ public sealed class WorkspaceManager
         Directory.CreateDirectory(ChannelsPath);
     }
 
-    /// <summary>
-    /// Creates directory structure for a channel.
-    /// </summary>
     public void CreateChannelStructure(string channelId)
     {
         var channelPath = GetChannelPath(channelId);
@@ -395,9 +308,6 @@ public sealed class WorkspaceManager
         Directory.CreateDirectory(Path.Combine(channelPath, VersionsDirName));
     }
 
-    /// <summary>
-    /// Creates directory structure for a version.
-    /// </summary>
     public void CreateVersionStructure(string channelId, string version)
     {
         var versionPath = GetVersionPath(channelId, version);
@@ -405,9 +315,6 @@ public sealed class WorkspaceManager
         Directory.CreateDirectory(GetBundlesPath(channelId, version));
     }
 
-    /// <summary>
-    /// Creates the default .gitignore file for the workspace.
-    /// </summary>
     public async Task CreateGitIgnoreAsync(CancellationToken ct = default)
     {
         var gitignorePath = Path.Combine(_workspacePath, ".gitignore");
@@ -436,9 +343,6 @@ public sealed class WorkspaceManager
     }
 }
 
-/// <summary>
-/// Exception thrown for workspace-related errors.
-/// </summary>
 public class WorkspaceException : Exception
 {
     public WorkspaceException(string message) : base(message) { }

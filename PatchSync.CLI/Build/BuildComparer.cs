@@ -4,87 +4,61 @@ using PatchSync.Common.Release;
 
 namespace PatchSync.CLI.Build;
 
-/// <summary>
-/// Type of change detected for a file.
-/// </summary>
 public enum FileChangeType
 {
-    /// <summary>File exists in new version but not in base</summary>
     New,
 
-    /// <summary>File exists in both but content differs</summary>
     Modified,
 
-    /// <summary>File exists in base but not in new version</summary>
     Deleted,
 
-    /// <summary>File exists in both with identical content</summary>
     Unchanged
 }
 
-/// <summary>
-/// Comparison entry for a single file.
-/// </summary>
 public sealed class FileComparisonEntry
 {
-    /// <summary>Relative file path</summary>
     public required string Path { get; init; }
 
-    /// <summary>Size in current version (null if deleted)</summary>
+    /// <summary>Null if deleted.</summary>
     public long? CurrentSize { get; init; }
 
-    /// <summary>Size in base version (null if new)</summary>
+    /// <summary>Null if new.</summary>
     public long? BaseSize { get; init; }
 
-    /// <summary>Hash in current version (null if deleted)</summary>
+    /// <summary>Null if deleted.</summary>
     public string? CurrentHash { get; init; }
 
-    /// <summary>Hash in base version (null if new)</summary>
+    /// <summary>Null if new.</summary>
     public string? BaseHash { get; init; }
 
-    /// <summary>Type of change detected</summary>
     public FileChangeType ChangeType { get; init; }
 
-    /// <summary>Strategy from base version (null if new)</summary>
+    /// <summary>Null if new.</summary>
     public UpdateStrategy? BaseStrategy { get; init; }
 
-    /// <summary>Suggested strategy for new version</summary>
     public UpdateStrategy SuggestedStrategy { get; init; }
 }
 
-/// <summary>
-/// Result of comparing input files against a base version.
-/// </summary>
 public sealed class BuildComparisonResult
 {
-    /// <summary>Files that are new in this version</summary>
     public List<FileComparisonEntry> NewFiles { get; init; } = [];
 
-    /// <summary>Files that were modified from base version</summary>
     public List<FileComparisonEntry> ModifiedFiles { get; init; } = [];
 
-    /// <summary>Files that were deleted from base version</summary>
     public List<FileComparisonEntry> DeletedFiles { get; init; } = [];
 
-    /// <summary>Files that are unchanged from base version</summary>
     public List<FileComparisonEntry> UnchangedFiles { get; init; } = [];
 
-    /// <summary>Total number of files in the comparison</summary>
     public int TotalFiles => NewFiles.Count + ModifiedFiles.Count + DeletedFiles.Count + UnchangedFiles.Count;
 
-    /// <summary>Base version channel</summary>
     public string? BaseChannel { get; init; }
 
-    /// <summary>Base version string</summary>
     public string? BaseVersion { get; init; }
 
-    /// <summary>When the base version was built</summary>
     public DateTime? BaseBuiltAt { get; init; }
 }
 
-/// <summary>
-/// Compares input files against a base version's manifest.
-/// </summary>
+/// <summary>Compares input files against a base version's manifest.</summary>
 public sealed class BuildComparer
 {
     private readonly IProgress<string>? _progress;
@@ -94,9 +68,6 @@ public sealed class BuildComparer
         _progress = progress;
     }
 
-    /// <summary>
-    /// Compare input directory against a base manifest.
-    /// </summary>
     public async Task<BuildComparisonResult> CompareAsync(
         string inputDirectory,
         ReleaseManifest baseManifest,
@@ -110,13 +81,11 @@ public sealed class BuildComparer
             BaseBuiltAt = baseManifest.BuildDate
         };
 
-        // Build lookup of base files
         var baseFiles = baseManifest.Files.ToDictionary(
             f => NormalizePath(f.Path),
             f => f,
             StringComparer.OrdinalIgnoreCase);
 
-        // Scan input directory
         var inputFiles = Directory.GetFiles(inputDirectory, "*", SearchOption.AllDirectories);
         var processedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -133,7 +102,6 @@ public sealed class BuildComparer
 
             if (baseFiles.TryGetValue(normalizedPath, out var baseFile))
             {
-                // File exists in both versions
                 if (currentHash == baseFile.Sha256)
                 {
                     result.UnchangedFiles.Add(new FileComparisonEntry
@@ -165,7 +133,6 @@ public sealed class BuildComparer
             }
             else
             {
-                // New file
                 result.NewFiles.Add(new FileComparisonEntry
                 {
                     Path = relativePath,
@@ -180,7 +147,6 @@ public sealed class BuildComparer
             }
         }
 
-        // Find deleted files (in base but not in input)
         foreach (var baseFile in baseManifest.Files)
         {
             var normalizedPath = NormalizePath(baseFile.Path);
@@ -205,12 +171,8 @@ public sealed class BuildComparer
         return result;
     }
 
-    /// <summary>
-    /// Suggests an update strategy for a modified file.
-    /// </summary>
     private static UpdateStrategy SuggestStrategy(string path, long size, UpdateStrategy? baseStrategy)
     {
-        // Preserve certain strategies from base
         if (baseStrategy == UpdateStrategy.CreateOnly ||
             baseStrategy == UpdateStrategy.UpdateIfNotModified)
         {
@@ -220,22 +182,17 @@ public sealed class BuildComparer
         return SuggestStrategyForNew(path, size);
     }
 
-    /// <summary>
-    /// Suggests an update strategy for a new file.
-    /// </summary>
     private static UpdateStrategy SuggestStrategyForNew(string path, long size)
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
 
-        // Compressed media - always download compressed
+        // Already-compressed media gains nothing from delta.
         if (IsCompressedMedia(ext))
             return UpdateStrategy.AlwaysCompressed;
 
-        // Small files - hash check
         if (size < 64 * 1024)
             return UpdateStrategy.HashCheck;
 
-        // Default to delta
         return UpdateStrategy.Delta;
     }
 

@@ -58,8 +58,8 @@ public sealed record WorkspaceBuildOutcome(
     string? PreviousRelease = null, IReadOnlyList<string>? ExcludedPaths = null);
 
 /// <summary>
-/// Builds a release into a workspace version directory and records the
-/// version metadata, channel history and pending-publish state. Shared by the CLI command and the TUI.
+/// Builds a release into a workspace version directory and records the version metadata, channel history and
+/// pending-publish state. Shared by CLI and TUI.
 /// </summary>
 public sealed class WorkspaceBuildService
 {
@@ -152,7 +152,7 @@ public sealed class WorkspaceBuildService
     }
 
     /// <summary>
-    /// The workspace's own files, which a release must never contain (R-28): when the workspace folder is
+    /// The workspace's own files, which a release must never contain: when the workspace folder is
     /// <paramref name="inputPath"/> or inside it, exactly the workspace config, <c>.patchsync</c> state and the
     /// <c>channels</c> folder (other builds); and, wherever they are, exactly the configured signing keys
     /// (<c>keyPath</c>, <c>additionalKeyPaths</c>) and trusted key files, each with its <c>.pub.pem</c>. No name patterns:

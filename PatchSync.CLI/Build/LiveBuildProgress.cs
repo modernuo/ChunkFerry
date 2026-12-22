@@ -10,8 +10,8 @@ using Spectre.Console.Rendering;
 namespace PatchSync.CLI.Build;
 
 /// <summary>
-/// Live display for <see cref="ReleaseBuilder"/> progress. Thread-safe: the builder reports from worker threads.
-/// Implements IProgress directly for synchronous updates (avoids Progress&lt;T&gt; async posting).
+/// Live display for <see cref="ReleaseBuilder"/> progress. Implements IProgress directly, not Progress&lt;T&gt;, so
+/// updates are synchronous; thread-safe because the builder reports from worker threads.
 /// </summary>
 public sealed class LiveBuildProgress : IProgress<ReleaseBuildProgress>, IProgress<OwnerEvent>
 {
@@ -51,7 +51,6 @@ public sealed class LiveBuildProgress : IProgress<ReleaseBuildProgress>, IProgre
         }
     }
 
-    /// <summary>Updates progress from a worker. Thread-safe.</summary>
     public void Update(ReleaseBuildProgress progress)
     {
         lock (_renderLock)
@@ -129,7 +128,7 @@ public sealed class LiveBuildProgress : IProgress<ReleaseBuildProgress>, IProgre
 
     private static string BuildProgressBar(double percentage, int width)
     {
-        // Use ceiling for >= 100% to ensure full bar, round otherwise
+        // Ceiling at 100% so the bar fills; round otherwise.
         var filled = percentage >= 1.0
             ? width
             : (int)Math.Round(percentage * width);

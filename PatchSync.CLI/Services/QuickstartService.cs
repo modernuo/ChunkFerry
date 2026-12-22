@@ -188,7 +188,7 @@ public sealed class QuickstartService(IWorkspaceService workspace, IKeyService k
         return slash < 0 ? "" : channelJsonUrl[..(slash + 1)];
     }
 
-    /// <summary>The launcher setup a shard owner pastes (the P8 SDK guide shows the patch flow that follows).</summary>
+    /// <summary>The launcher setup a shard owner pastes; docs/sdk-integration.md shows the patch flow that follows.</summary>
     internal static string LauncherSnippet(string publicKeyBase64, string channelUrl)
     {
         var local = Uri.TryCreate(channelUrl, UriKind.Absolute, out var uri) && uri.IsFile;

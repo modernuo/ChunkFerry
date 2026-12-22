@@ -1,9 +1,6 @@
 namespace PatchSync.CLI.Workspace;
 
-/// <summary>
-/// Manages atomic multi-file updates using a write-ahead pattern.
-/// Writes all changes to temporary files first, then commits atomically.
-/// </summary>
+/// <summary>Multi-file update: each file is written to a temp file first, then moved into place on commit.</summary>
 public sealed class WorkspaceTransaction : IDisposable
 {
     private readonly List<StagedFile> _stagedFiles = new();
@@ -11,16 +8,9 @@ public sealed class WorkspaceTransaction : IDisposable
     private bool _committed;
     private bool _disposed;
 
-    /// <summary>
-    /// Number of files staged for commit
-    /// </summary>
     public int StagedCount => _stagedFiles.Count;
 
-    /// <summary>
-    /// Stages a file write. The content is written to a temp file immediately.
-    /// </summary>
-    /// <param name="targetPath">Final path for the file</param>
-    /// <param name="content">File content</param>
+    /// <summary>The content is written to a temp file immediately.</summary>
     public void Stage(string targetPath, string content)
     {
         if (_committed)
@@ -28,7 +18,6 @@ public sealed class WorkspaceTransaction : IDisposable
         if (_disposed)
             throw new ObjectDisposedException(nameof(WorkspaceTransaction));
 
-        // Ensure directory exists
         var directory = Path.GetDirectoryName(targetPath);
         if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
         {
@@ -36,16 +25,12 @@ public sealed class WorkspaceTransaction : IDisposable
             _createdDirectories.Add(directory);
         }
 
-        // Write to temp file
         var tempPath = targetPath + ".tmp." + Guid.NewGuid().ToString("N")[..8];
         File.WriteAllText(tempPath, content);
 
         _stagedFiles.Add(new StagedFile(targetPath, tempPath));
     }
 
-    /// <summary>
-    /// Stages a file write asynchronously.
-    /// </summary>
     public async Task StageAsync(string targetPath, string content, CancellationToken ct = default)
     {
         if (_committed)
@@ -53,7 +38,6 @@ public sealed class WorkspaceTransaction : IDisposable
         if (_disposed)
             throw new ObjectDisposedException(nameof(WorkspaceTransaction));
 
-        // Ensure directory exists
         var directory = Path.GetDirectoryName(targetPath);
         if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
         {
@@ -61,16 +45,12 @@ public sealed class WorkspaceTransaction : IDisposable
             _createdDirectories.Add(directory);
         }
 
-        // Write to temp file
         var tempPath = targetPath + ".tmp." + Guid.NewGuid().ToString("N")[..8];
         await File.WriteAllTextAsync(tempPath, content, ct);
 
         _stagedFiles.Add(new StagedFile(targetPath, tempPath));
     }
 
-    /// <summary>
-    /// Stages a file write with bytes.
-    /// </summary>
     public void Stage(string targetPath, byte[] content)
     {
         if (_committed)
@@ -91,10 +71,7 @@ public sealed class WorkspaceTransaction : IDisposable
         _stagedFiles.Add(new StagedFile(targetPath, tempPath));
     }
 
-    /// <summary>
-    /// Commits all staged files atomically.
-    /// After commit, no further staging is allowed.
-    /// </summary>
+    /// <summary>No further staging is allowed after commit.</summary>
     public void Commit()
     {
         if (_committed)
@@ -102,14 +79,12 @@ public sealed class WorkspaceTransaction : IDisposable
         if (_disposed)
             throw new ObjectDisposedException(nameof(WorkspaceTransaction));
 
-        // Validate all temp files exist before committing
         foreach (var staged in _stagedFiles)
         {
             if (!File.Exists(staged.TempPath))
                 throw new WorkspaceException($"Staged file missing: {staged.TempPath}");
         }
 
-        // Move all temp files to final locations
         foreach (var staged in _stagedFiles)
         {
             File.Move(staged.TempPath, staged.TargetPath, overwrite: true);
@@ -119,9 +94,6 @@ public sealed class WorkspaceTransaction : IDisposable
         _stagedFiles.Clear();
     }
 
-    /// <summary>
-    /// Rolls back all staged changes by deleting temp files.
-    /// </summary>
     public void Rollback()
     {
         if (_committed)
@@ -136,11 +108,11 @@ public sealed class WorkspaceTransaction : IDisposable
             }
             catch
             {
-                // Best effort cleanup
+                // Best effort.
             }
         }
 
-        // Remove empty directories we created (in reverse order)
+        // Remove the directories this transaction created, deepest first.
         for (int i = _createdDirectories.Count - 1; i >= 0; i--)
         {
             try
@@ -151,7 +123,7 @@ public sealed class WorkspaceTransaction : IDisposable
             }
             catch
             {
-                // Best effort cleanup
+                // Best effort.
             }
         }
 
@@ -159,9 +131,7 @@ public sealed class WorkspaceTransaction : IDisposable
         _createdDirectories.Clear();
     }
 
-    /// <summary>
-    /// Disposes the transaction, rolling back any uncommitted changes.
-    /// </summary>
+    /// <summary>Rolls back uncommitted changes.</summary>
     public void Dispose()
     {
         if (_disposed)

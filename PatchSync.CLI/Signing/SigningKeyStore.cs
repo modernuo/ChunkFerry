@@ -131,7 +131,6 @@ public static class SigningKeyStore
             $"No signing key configured. Pass a key file path or set {EnvVar} to the PEM text of the private key.");
     }
 
-    /// <summary>True when the file starts with the DPAPI header.</summary>
     public static bool IsDpapiProtected(string path)
     {
         Span<byte> buf = stackalloc byte[9];
