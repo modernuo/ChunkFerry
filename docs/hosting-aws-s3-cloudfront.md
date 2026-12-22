@@ -1,0 +1,107 @@
+# Hosting on AWS S3 + CloudFront
+
+`patchsync publish` uploads to an S3 bucket, and players download through a CloudFront distribution in front of it.
+Players' launchers only read from the CloudFront URL; they never need AWS credentials.
+
+What a published channel looks like in the bucket (one folder per channel):
+
+```
+prod/channel.json                              current version pointer (signed)
+prod/channel.json.sig
+prod/versions/1.0.1/manifest.json              file list (signed)
+prod/versions/1.0.1/manifest.json.sig
+prod/versions/1.0.1/chunks.bin                 chunk table
+prod/versions/1.0.1/bundles/0000.psb           compressed chunks, read with range requests
+```
+
+## 1. Bucket and public URL
+
+1. Create an S3 bucket (for example `my-shard`) in the region you want. It can stay private: block public access and
+   let CloudFront read it through an origin access control.
+2. Create a CloudFront distribution with the bucket as its origin. Its domain (`dxxxxxxxx.cloudfront.net`) or a custom
+   domain you attach to it is the public URL.
+3. Create an IAM user (or role) for publishing and give it access to this bucket only: `s3:PutObject`, `s3:GetObject`
+   and `s3:AbortMultipartUpload` on `arn:aws:s3:::my-shard/*`, and `s3:ListBucket` on `arn:aws:s3:::my-shard`.
+   `publish` reads back what is already uploaded (to skip it and to detect a conflicting build), and without
+   `s3:ListBucket` S3 answers a missing object with `403` instead of `404`. Create an access key for it: these are
+   the credentials `patchsync publish` needs.
+
+## 2. CLI profile values
+
+| Option | Value |
+|---|---|
+| `--endpoint` | `https://s3.<region>.amazonaws.com`, for example `https://s3.eu-central-1.amazonaws.com` |
+| `--bucket` | The bucket name, for example `my-shard`. |
+| `--region` | The bucket's region, for example `eu-central-1` (the default `auto` is for R2; set it for S3). |
+| `--public-url` | The CloudFront URL, for example `https://dxxxxxxxx.cloudfront.net` or your custom domain. |
+| `--prefix` | Optional: a folder inside the bucket. The public URL must then point at that folder. |
+
+```bash
+patchsync init --endpoint https://s3.eu-central-1.amazonaws.com --bucket my-shard --region eu-central-1 \
+  --public-url https://patch.example.com
+```
+
+(or the same options on `init --quickstart`, see the [quickstart](shard-owner-quickstart.md#publish-to-your-cdn)).
+Credentials: `PATCHSYNC_S3_ACCESS_KEY` / `PATCHSYNC_S3_SECRET_KEY`, or the prompt in `publish`
+([credentials](shard-owner-quickstart.md#credentials)). The launcher's channel URL is then
+`https://patch.example.com/prod/`.
+
+## 3. CORS
+
+Not required. Launchers are native programs, not web pages, and CORS only applies to browsers. No CORS configuration
+is needed on the bucket or the distribution.
+
+## 4. Cache rules
+
+`publish` sets a `Cache-Control` header on every object it uploads, and S3 serves it back to CloudFront:
+
+| Objects | `Cache-Control` | Why |
+|---|---|---|
+| `bundles/*.psb`, `chunks.bin`, `versions/<v>/manifest.json` | `public, max-age=31536000, immutable` (one year) | A published version never changes; a new build is a new version folder. |
+| `channel.json`, `channel.json.sig`, `manifest.json.sig` | `no-cache` | `channel.json` is the pointer that moves on every publish and rollback; signatures can be replaced when you rotate keys. |
+
+Use a CloudFront cache policy that honours the origin's `Cache-Control` headers. Do not use a policy whose minimum
+TTL forces caching of `channel.json` or the `.sig` files, or players keep seeing the old version after a publish.
+`patchsync` does not create CloudFront invalidations; if you ever cache `channel.json` anyway, invalidate it by hand
+after each publish and rollback.
+
+## 5. Range requests
+
+What PatchSync requires (enforced by the client and covered by its tests):
+
+- Each bundle read is an HTTP `GET` with one `Range: bytes=<from>-<to>` header.
+- The answer must be `206 Partial Content` with a `Content-Range` that names exactly the requested bytes, a matching
+  length, and no `Content-Encoding`. A `200` with the whole file, any other range, or a compressed body is refused
+  with `network.cdnError` (exit 5) after retries.
+- Multi-range requests (several ranges in one request, answered as `multipart/byteranges`) are used only when the
+  launcher enables them with `new HttpStorageProvider(uri, supportsMultiRange: true)` (CLI: `--multi-range`). The
+  default is one range per request.
+
+S3 + CloudFront behaviour is **unverified: measure it with a test patch before relying on it.** No measurement of
+single-range or multi-range behaviour through CloudFront is recorded for 1.0, so keep the default
+`supportsMultiRange: false` unless your own test shows multi-range works. To check your setup, publish a version and
+patch an empty folder from the public URL:
+
+```bash
+patchsync patch --url https://patch.example.com/prod/ --install ./cf-test --trusted-key patchsync-signing.key.pub.pem
+```
+
+It succeeds only if every range was answered exactly. Then try `--multi-range` into another empty folder: if the host
+does not honour it, the patch still succeeds and reports `multirange-unsupported`, and you keep multi-range off.
+
+## 6. Never compress `bundles/`
+
+Turn off **Compress objects automatically** for the cache behaviour that serves `bundles/` and `chunks.bin` (or for
+the whole distribution), and do not attach functions that rewrite response bodies. Bundles are already
+zstd-compressed, and a compressed range response no longer matches the byte offsets the manifest records, so
+PatchSync refuses it (`network.cdnError`). Nothing may rewrite `channel.json`, `manifest.json` or the `.sig` files
+either: any byte change breaks the signature.
+
+## 7. Cost notes
+
+S3 bills for storage and requests, and CloudFront for data transferred to players and for requests. A player's update
+is a small number of range requests over large, rarely changing bundles, so transfer out grows with your player count.
+Old versions stay in the bucket until you delete them (`rollback` needs them). Check AWS's current pricing; this guide
+does not quote numbers.
+
+See also: [signing and keys](signing-and-keys.md), [troubleshooting](troubleshooting.md#server-ignores-ranges).

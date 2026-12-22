@@ -1,0 +1,126 @@
+using System.Net;
+using System.Text.Json;
+using PatchSync.CLI.Cdn;
+using PatchSync.CLI.Workspace;
+using PatchSync.SDK.Client;
+using PatchSync.SDK.Net;
+using PatchSync.SDK.Storage;
+using PatchSync.Tests.Infrastructure;
+
+namespace PatchSync.CLI.Tests;
+
+public sealed class ReleaseVersionResolverTests : IDisposable
+{
+    private static readonly RetryPolicy NoDelay = new() { Delay = (_, _) => Task.CompletedTask };
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "patchsync_channel_" + Guid.NewGuid().ToString("N"));
+    private readonly FakeCdn _cdn;
+    private readonly HttpClient _client;
+    private readonly PatchSyncClient _patchClient;
+
+    public ReleaseVersionResolverTests()
+    {
+        Directory.CreateDirectory(_root);
+        _cdn = new FakeCdn(_root, CdnRangeMode.SingleRange);
+        _client = new HttpClient(new FakeCdnHandler(_cdn)) { BaseAddress = new Uri("http://cdn.test/prod/") };
+        // Unsigned: channel.json is read unverified (the signed path is covered by the SDK's channel tests).
+        _patchClient = new PatchSyncClient(new HttpStorageProvider(_client), new PatchClientOptions { RequireSignature = false, Retry = NoDelay });
+        Directory.CreateDirectory(Path.Combine(_root, "prod"));
+    }
+
+    public void Dispose()
+    {
+        _patchClient.Dispose();
+        _client.Dispose();
+        if (Directory.Exists(_root)) Directory.Delete(_root, true);
+    }
+
+    private void WriteChannel(string text) => File.WriteAllText(Path.Combine(_root, "prod", "channel.json"), text);
+
+    private void WriteChannelFor(string version) => WriteChannel(JsonSerializer.Serialize(new ChannelJson
+    {
+        ChannelId = "prod",
+        Current = new ChannelVersionInfo { Version = version, ManifestUrl = $"versions/{version}/manifest.json" },
+    }, WorkspaceJsonContext.Default.ChannelJson));
+
+    private Task<string> Resolve(string? version) =>
+        ReleaseVersionResolver.ResolveAsync(_patchClient, version, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task ExplicitVersion_IsUsed_WithoutReadingChannelJson()
+    {
+        Assert.Equal("1.2.0", await Resolve("1.2.0"));
+        Assert.Empty(_cdn.Requests);
+    }
+
+    [Theory]
+    [InlineData("../1.0")]
+    [InlineData("a/b")]
+    [InlineData("..")]
+    public async Task ExplicitVersion_NotASingleSegment_Rejected(string version)
+    {
+        var ex = await Assert.ThrowsAsync<ReleaseVersionException>(() => Resolve(version));
+        Assert.Contains("Invalid version", ex.Message);
+        Assert.Equal(ReleaseVersionFailure.InvalidVersion, ex.Failure);
+    }
+
+    [Fact]
+    public async Task NoVersion_UsesChannelCurrent()
+    {
+        WriteChannelFor("2.0.0");
+        Assert.Equal("2.0.0", await Resolve(null));
+    }
+
+    [Fact]
+    public async Task NoVersion_MissingChannelJson_ClearError()
+    {
+        var ex = await Assert.ThrowsAsync<ReleaseVersionException>(() => Resolve(null));
+        Assert.Contains("No channel.json", ex.Message);
+        Assert.Contains("--version", ex.Message);
+        Assert.Equal(ReleaseVersionFailure.ChannelNotFound, ex.Failure);
+    }
+
+    [Theory]
+    [InlineData("../../secret")]
+    [InlineData("1.0/../../x")]
+    public async Task NoVersion_ChannelNamesUnsafeVersion_Rejected(string version)
+    {
+        WriteChannelFor(version);
+        var ex = await Assert.ThrowsAsync<ReleaseVersionException>(() => Resolve(null));
+        Assert.Contains("invalid current version", ex.Message);
+        Assert.Equal(ReleaseVersionFailure.ChannelInvalid, ex.Failure);
+    }
+
+    [Fact]
+    public async Task NoVersion_MalformedChannelJson_Rejected()
+    {
+        WriteChannel("{\"channelId\":\"prod\"}"); // no "current"
+        var ex = await Assert.ThrowsAsync<ReleaseVersionException>(() => Resolve(null));
+        Assert.Contains("names no current version", ex.Message);
+        Assert.Equal(ReleaseVersionFailure.ChannelInvalid, ex.Failure);
+    }
+
+    [Fact]
+    public async Task NoVersion_OversizedChannelJson_RejectedBeforeParsing()
+    {
+        WriteChannel(new string(' ', PatchSyncClient.MaxChannelFileBytes + 1));
+        var ex = await Assert.ThrowsAsync<ReleaseVersionException>(() => Resolve(null));
+        Assert.Contains("limit", ex.Message);
+        Assert.Equal(ReleaseVersionFailure.ChannelInvalid, ex.Failure);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task NoVersion_ChannelJson404Or403_NotRetried(HttpStatusCode status)
+    {
+        WriteChannelFor("2.0.0");
+        _cdn.Faults = (r, _) => r.Path.EndsWith("channel.json", StringComparison.Ordinal) ? new CdnFault.Status(status) : null;
+
+        var ex = await Assert.ThrowsAsync<ReleaseVersionException>(() => Resolve(null));
+
+        Assert.Contains("No channel.json", ex.Message);
+        Assert.Equal(ReleaseVersionFailure.ChannelNotFound, ex.Failure);
+        Assert.Single(_cdn.Requests); // a permanent answer: one request, no retries
+    }
+}

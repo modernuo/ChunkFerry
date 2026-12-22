@@ -1,0 +1,171 @@
+using System.Net;
+using PatchSync.Common.Manifest;
+using PatchSync.Common.Release;
+using PatchSync.Common.Signing;
+using PatchSync.Common.Storage;
+using PatchSync.Formats.UoPack;
+using PatchSync.Formats.Uop;
+using PatchSync.SDK.Client;
+using PatchSync.SDK.Engine;
+using PatchSync.SDK.Formats;
+using PatchSync.SDK.Install;
+using PatchSync.SDK.Storage;
+
+namespace MinimalLauncher;
+
+/// <summary>
+/// The patch step of a shard launcher: read the signed channel, load the signed release, bring the install folder to
+/// it. Exit codes match the <c>patchsync</c> CLI, so scripts treat both alike.
+/// </summary>
+public static class Program
+{
+    public const int Success = 0, Failure = 1, Usage = 2, NotConfigured = 3, VerificationFailed = 4, Network = 5, Cancelled = 130;
+
+    public static async Task<int> Main(string[] args)
+    {
+        using var cts = new CancellationTokenSource();
+        // The first Ctrl+C cancels the update; a second one ends the process at once.
+        ConsoleCancelEventHandler onCancel = (_, e) =>
+        {
+            if (cts.IsCancellationRequested) return;
+            e.Cancel = true;
+            cts.Cancel();
+        };
+        Console.CancelKeyPress += onCancel;
+        try
+        {
+            return await RunAsync(args, Console.Out, cts.Token);
+        }
+        finally
+        {
+            Console.CancelKeyPress -= onCancel;
+        }
+    }
+
+    public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken ct = default)
+    {
+        var positional = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+        if (positional.Length != 3 || args.Except(positional).Any(a => a != "--multi-range"))
+        {
+            output.WriteLine("usage: MinimalLauncher <channelUrlOrPath> <installDir> <publicKeyBase64> [--multi-range]");
+            return Usage;
+        }
+        var (channelUrl, installDir, publicKey) = (positional[0], positional[1], positional[2]);
+        var multiRange = args.Contains("--multi-range");
+
+        TrustedKey[] trustedKeys;
+        try
+        {
+            // The base64 public key `patchsync quickstart` prints (a PUBLIC KEY PEM block works too).
+            trustedKeys = PatchClientOptions.ParseTrustedKeys([publicKey]);
+        }
+        catch (ArgumentException ex)
+        {
+            output.WriteLine($"bad public key: {ex.Message}");
+            return NotConfigured;
+        }
+
+        try
+        {
+            await UpdateAsync(channelUrl, installDir, trustedKeys, multiRange, output, ct);
+            return Success;
+        }
+        catch (Exception ex)
+        {
+            var (code, message) = DescribeFailure(ex, ct);
+            output.WriteLine(message);
+            return code;
+        }
+    }
+
+    // docs:begin patch-flow
+    /// <summary>
+    /// Brings <paramref name="installDir"/> to the channel's current release. <paramref name="trustedKeys"/> come from
+    /// <see cref="PatchClientOptions.ParseTrustedKeys"/> of your public key; failures throw (see DescribeFailure).
+    /// </summary>
+    public static async Task UpdateAsync(string channelUrl, string installDir, IReadOnlyList<TrustedKey> trustedKeys,
+        bool multiRange, TextWriter output, CancellationToken ct)
+    {
+        // The channel root: an http(s) URL in production; a folder (or file:// URI) for local testing.
+        IStorageProvider storage = Uri.TryCreate(channelUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+            ? new HttpStorageProvider(uri, supportsMultiRange: multiRange)
+            : new LocalStorageProvider(uri is { IsFile: true } ? uri.LocalPath : channelUrl);
+
+        var options = new PatchClientOptions
+        {
+            // An unsigned, untrusted or tampered release is refused. Several keys are allowed (key rotation).
+            TrustedKeys = trustedKeys,
+            // Fail closed: with an empty key list the constructor throws instead of patching without verification.
+            RequireSignature = true,
+            Formats = FormatRegistry.Empty.Add(new UopFormat()).Add(new UoPackFormat()),
+        };
+        using var client = new PatchSyncClient(storage, options); // the client disposes the storage
+
+        // Reads channel.json at the channel root (signature checked), then loads and verifies its current release.
+        var release = await client.GetCurrentReleaseAsync(ct);
+        var result = await client.PatchAsync(installDir, release, new ConsoleProgress(output), ct);
+
+        var version = release.Manifest.Version;
+        output.WriteLine(result.FilesCommitted == 0 && result.FilesDeleted == 0
+            ? $"Already up to date ({version})."
+            : $"Updated to {version}: {result.FilesCommitted} files, {result.BytesDownloaded} bytes downloaded, " +
+              $"{result.BytesFromLocal} bytes reused, {result.BytesResumed} bytes resumed.");
+    }
+
+    /// <summary>
+    /// Prints a line when the phase, whole percentage or file count changes. It runs on the reporting thread; a GUI
+    /// launcher would use <c>new Progress&lt;PatchProgress&gt;(...)</c> created on the UI thread instead.
+    /// </summary>
+    private sealed class ConsoleProgress(TextWriter output) : IProgress<PatchProgress>
+    {
+        private readonly Lock _gate = new();
+        private string? _last;
+
+        public void Report(PatchProgress p)
+        {
+            var line = $"{p.Phase} {p.OverallPercentage:P0} (files {p.FilesComplete}/{p.FilesTotal})";
+            lock (_gate)
+            {
+                if (line == _last) return;
+                _last = line;
+                output.WriteLine(line);
+            }
+        }
+    }
+    // docs:end patch-flow
+
+    /// <summary>
+    /// The exit code and message for a failed update, mapped the way the <c>patchsync</c> CLI maps the same exceptions
+    /// (PlayerToolsService.MapFailure).
+    /// </summary>
+    public static (int ExitCode, string Message) DescribeFailure(Exception ex, CancellationToken ct) => ex switch
+    {
+        // Ctrl+C. A cancel before the commit leaves the install as it was; the next run reuses what was downloaded
+        // up to the last checkpoint. Once the commit has started it is completed (here or by the next run).
+        OperationCanceledException when ct.IsCancellationRequested =>
+            (Cancelled, "cancelled: run again to resume."),
+        // RequireSignature = true with no trusted key: the launcher is misconfigured (exit 3, as the CLI
+        // exits for an invalid trusted key, trust.keyInvalid).
+        ArgumentException { ParamName: nameof(PatchClientOptions.TrustedKeys) } =>
+            (NotConfigured, $"no trusted public key is configured: {ex.Message}"),
+        InstallLockedException =>
+            (Failure, "another launcher or the patchsync CLI is using this install; close it and try again."),
+        PatchVerificationException or ChunkIntegrityException =>
+            (VerificationFailed, $"update rejected: downloaded data does not match the release: {ex.Message}"),
+        PatchDownloadException =>
+            (Network, $"download failed: {ex.Message} Run again to resume."),
+        // channel.json or manifest.json is unsigned, signed by a key you do not trust, or tampered with.
+        ManifestSignatureException s =>
+            (VerificationFailed, $"update rejected: signature ({s.Reason}): {s.Message}"),
+        // A release (or channel.json) that fails its own checks. Nothing was changed.
+        ManifestVerificationException or InvalidReleaseException or UnsafeManifestPathException =>
+            (VerificationFailed, $"update rejected: invalid release: {ex.Message}"),
+        HttpRequestException { StatusCode: HttpStatusCode.NotFound } or FileNotFoundException =>
+            (Failure, $"not found: {ex.Message} Check the channel URL."),
+        // After retries. An OperationCanceledException that is not Ctrl+C is an HTTP timeout.
+        HttpRequestException or RangeNotSatisfiedException or OperationCanceledException =>
+            (Network, $"download failed: {ex.Message} Run again to resume."),
+        // Files in use, disk full, a path conflict, an interrupted commit that could not be finished, ...
+        _ => (Failure, $"update failed: {ex.Message}"),
+    };
+}

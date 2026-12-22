@@ -1,0 +1,35 @@
+# PatchSync documentation
+
+PatchSync delivers game client updates from a plain CDN or bucket: players download only the parts of files that
+changed, every release is signed with your key, and an interrupted update resumes safely. Version 1 targets Ultima
+Online shards (vanilla UOP/MUL clients and ModernUO client packs).
+
+## Start here
+
+- [Shard owner quickstart](shard-owner-quickstart.md): download `patchsync`, go from an empty folder to a published,
+  signed channel, then publish, promote and roll back versions.
+- [SDK integration guide](sdk-integration.md): add PatchSync to a launcher: packages and format plugins, the
+  patch flow, trusted keys, progress, download size, cancel and resume, repair, errors.
+
+## Hosting
+
+One guide per CDN, each with the same sections: bucket and public URL, CLI profile values, CORS, cache rules, range
+requests, compression, cost notes.
+
+- [Cloudflare R2](hosting-cloudflare-r2.md) (the reference host)
+- [AWS S3 + CloudFront](hosting-aws-s3-cloudfront.md)
+- [Bunny](hosting-bunny.md)
+
+## Reference
+
+- [Signing and keys](signing-and-keys.md): key generation, key ids, backups, key rotation, verification in the CLI
+  and the SDK, and the threat model.
+- [CLI reference](cli-reference.md): every command and option, JSON output, exit codes, error and warning codes,
+  credentials, managed rules.
+- [Troubleshooting](troubleshooting.md): what each exit code means, common problems and fixes, known limitations.
+
+## Releases
+
+- [Changelog](../CHANGELOG.md): what each release added, changed and removed.
+- [Release checklist](release-checklist.md): each 1.0 release criterion and the test or manual step that proves it,
+  the owner-only release steps, decisions awaiting owner sign-off, and known limitations.

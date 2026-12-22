@@ -1,0 +1,295 @@
+name: Release
+
+# Tag vX.Y.Z or vX.Y.Z-<suffix> -> CI on all OSes, NuGet packages, five NativeAOT CLI archives, and a DRAFT
+# GitHub release. Nothing is published: the owner reviews the draft and publishes it (and pushes packages to
+# nuget.org) by hand. workflow_dispatch with dry_run=true builds everything and skips the draft release.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build, test, pack and smoke-test everything; skip the draft release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  verify-version:
+    name: Verify version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      version-suffix: ${{ steps.version.outputs.suffix }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Check tag against VersionPrefix
+        id: version
+        run: |
+          prefix="$(dotnet msbuild Directory.Build.props -getProperty:VersionPrefix | tr -d '\r\n ')"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            suffix="$(bash tools/release/check-version.sh "$GITHUB_REF_NAME")"
+          else
+            # workflow_dispatch from a branch: a clearly marked dry-run version; the release job is skipped.
+            suffix="dryrun.${GITHUB_RUN_NUMBER}"
+          fi
+          version="$prefix${suffix:+-$suffix}"
+          prerelease=false; [ -n "$suffix" ] && prerelease=true
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "suffix=$suffix" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "Release version: $version (prerelease: $prerelease)"
+
+      - name: Dry-run notice
+        if: github.event_name == 'workflow_dispatch' && github.ref_type != 'tag' && !inputs.dry_run
+        run: echo "::notice title=No release::dry_run=false only creates a draft release from a tag ref; $GITHUB_REF_NAME is a branch, so the release job is skipped."
+
+      - name: Signing hook notice
+        if: vars.PATCHSYNC_SIGN_HOOK != 'true'
+        run: echo "::notice title=Unsigned build::Repository variable PATCHSYNC_SIGN_HOOK is not 'true'; the sign-hook job is skipped and the CLI archives are unsigned."
+
+  ci:
+    name: CI
+    needs: verify-version
+    uses: ./.github/workflows/ci.yml
+
+  pack:
+    name: Pack NuGet packages
+    needs: [verify-version, ci]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Pack
+        env:
+          VERSION_SUFFIX: ${{ needs.verify-version.outputs.version-suffix }}
+        run: dotnet pack -c Release -o artifacts/nupkg -p:ContinuousIntegrationBuild=true -p:VersionSuffix="$VERSION_SUFFIX"
+
+      - name: Verify packages
+        run: bash tools/release/verify-packages.sh artifacts/nupkg
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: nupkg
+          path: artifacts/nupkg/*
+          if-no-files-found: error
+
+  # One native runner per RID (NativeAOT does not cross-compile across OSes). Runs alongside ci; the release
+  # job waits for both. ubuntu-24.04-arm and windows-11-arm are free for public repositories only: a private
+  # repository needs paid larger runners for those two labels.
+  cli:
+    name: CLI (${{ matrix.rid }})
+    needs: verify-version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+          - rid: win-arm64
+            os: windows-11-arm
+          - rid: linux-x64
+            os: ubuntu-latest
+          - rid: linux-arm64
+            os: ubuntu-24.04-arm
+          - rid: osx-arm64
+            os: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Install NativeAOT prerequisites (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Publish (NativeAOT)
+        env:
+          VERSION_SUFFIX: ${{ needs.verify-version.outputs.version-suffix }}
+        run: dotnet publish PatchSync.CLI -c Release -r ${{ matrix.rid }} --self-contained -p:TreatWarningsAsErrors=true -p:VersionSuffix="$VERSION_SUFFIX" -o out 2>&1 | tee publish.log
+
+      - name: Check AOT warnings
+        run: bash tools/release/check-aot-warnings.sh publish.log
+
+      - name: Check --version
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+        run: |
+          bin=out/patchsync; [ "$RUNNER_OS" = Windows ] && bin=out/patchsync.exe
+          actual="$("$bin" --version | tr -d '\r')"
+          case "$actual" in
+            "$VERSION" | "$VERSION+"*) echo "ok: $actual" ;;
+            *) echo "::error::$bin --version printed '$actual', expected $VERSION"; exit 1 ;;
+          esac
+
+      # Criterion-8 walkthrough against the AOT binary: pwsh script on Windows, bash script elsewhere.
+      - name: Smoke test (quickstart walkthrough)
+        env:
+          PATCHSYNC_CLI: ${{ github.workspace }}/${{ runner.os == 'Windows' && 'out/patchsync.exe' || 'out/patchsync' }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            pwsh -NoProfile -File tools/walkthrough/quickstart-smoke.ps1
+          else
+            bash tools/walkthrough/quickstart-smoke.sh
+          fi
+
+      - name: Archive
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          RID: ${{ matrix.rid }}
+        run: |
+          shopt -s nullglob
+          name="patchsync-${VERSION}-${RID}"
+          bin=patchsync; [ "$RUNNER_OS" = Windows ] && bin=patchsync.exe
+          mkdir -p dist "stage/$name" "symbols/$name-symbols"
+
+          # Native symbols (patchsync.pdb on Windows, patchsync.dbg on Linux, patchsync.dSYM or .dwarf on
+          # macOS) plus the libraries' managed .pdb files go to the -symbols archive, never the main one.
+          syms=(out/*.pdb out/*.dbg out/*.dSYM out/*.dwarf)
+          [ ${#syms[@]} -gt 0 ] || { echo "::error::no symbol files in out/"; ls -la out; exit 1; }
+          mv "${syms[@]}" "symbols/$name-symbols/"
+          rm -f out/*.xml   # the libraries' XML doc files; useless beside a native binary
+
+          # The main archive is exactly the binary, the license and a README. Anything else left in out/ is new
+          # (e.g. a native side-car library) and must be added here deliberately.
+          extra="$(ls -A out | grep -vx "$bin" || true)"
+          [ -z "$extra" ] || { echo "::error::unexpected publish output: $extra"; exit 1; }
+          cp "out/$bin" LICENSE "stage/$name/"
+          {
+            echo "PatchSync CLI ${VERSION} (${RID})"
+            echo ""
+            echo "This is an unsigned build. Windows SmartScreen and macOS Gatekeeper may warn on first run"
+            echo "(macOS: xattr -d com.apple.quarantine ./patchsync). Verify the download against SHA256SUMS.txt"
+            echo "from the GitHub release. Docs: https://github.com/${GITHUB_REPOSITORY}"
+          } > "stage/$name/README.txt"
+
+          if [ "$RUNNER_OS" = Windows ]; then
+            pwsh -NoProfile -Command "Compress-Archive -Path 'stage/$name' -DestinationPath 'dist/$name.zip'"
+            pwsh -NoProfile -Command "Compress-Archive -Path 'symbols/$name-symbols' -DestinationPath 'dist/$name-symbols.zip'"
+          else
+            tar -C stage -czf "dist/$name.tar.gz" "$name"
+            tar -C symbols -czf "dist/$name-symbols.tar.gz" "$name-symbols"
+          fi
+          ls -la dist
+
+      - name: Upload CLI archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+
+  # Opt-in signing hook (repository variable PATCHSYNC_SIGN_HOOK = 'true'; verify-version posts a notice when it
+  # is off). The shipped scripts are stubs that print the owner's steps and exit 1, so enabling the variable
+  # without implementing them fails the release before the draft is created. No secret is referenced here.
+  sign-hook:
+    name: Sign hook (${{ matrix.os }})
+    needs: cli
+    if: vars.PATCHSYNC_SIGN_HOOK == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            script: pwsh -NoProfile -File tools/release/sign-artifacts.ps1 artifacts
+          - os: macos-latest
+            script: bash tools/release/sign-artifacts.sh artifacts
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download CLI archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: cli-*
+          path: artifacts
+
+      - name: Sign
+        run: ${{ matrix.script }}
+
+  release:
+    name: Draft GitHub release
+    needs: [verify-version, pack, cli, sign-hook]
+    # always() so a skipped sign-hook does not skip this job; every real dependency must still have succeeded.
+    if: >-
+      always() && github.ref_type == 'tag' && !inputs.dry_run &&
+      needs.verify-version.result == 'success' && needs.pack.result == 'success' &&
+      needs.cli.result == 'success' &&
+      (needs.sign-hook.result == 'success' || needs.sign-hook.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The tag's CHANGELOG.md section (a pre-release uses its version's section); empty when there is none.
+      - name: Release notes from CHANGELOG.md
+        run: bash tools/release/changelog-notes.sh "$GITHUB_REF_NAME" > release-notes.md
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Compute SHA256SUMS.txt
+        working-directory: artifacts
+        run: |
+          sha256sum -- * > ../SHA256SUMS.txt
+          mv ../SHA256SUMS.txt .
+          cat SHA256SUMS.txt
+
+      # Draft only: the owner reviews and publishes it. Packages are never pushed to nuget.org from here.
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.verify-version.outputs.prerelease }}
+        run: |
+          notes=(--generate-notes); [ -s release-notes.md ] && notes=(--notes-file release-notes.md)
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag "${notes[@]}" --title "PatchSync $GITHUB_REF_NAME" --prerelease="$PRERELEASE" artifacts/*

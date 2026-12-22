@@ -1,0 +1,714 @@
+# PatchSync CLI reference
+
+`patchsync` is the owner tool ([design](../dev-docs/design.md#owner-tool)): the command line is the API, and the TUI (`patchsync tui`, or
+`patchsync` with no arguments in a terminal) is a thin shell over the same services.
+
+```
+patchsync <command> [options]
+```
+
+| Group | Commands |
+|---|---|
+| Workspace | [`init`](#patchsync-init), [`status`](#patchsync-status), [`files`](#patchsync-files), [`versions`](#patchsync-versions-cleanup) |
+| Release | [`build`](#patchsync-build), [`publish`](#patchsync-publish), [`promote`](#patchsync-promote), [`rollback`](#patchsync-rollback) |
+| Keys | [`keygen`](#patchsync-keygen), [`sign`](#patchsync-sign) |
+| Player-side tools | [`patch`](#patchsync-patch), [`repair`](#patchsync-repair), [`scan`](#patchsync-scan), [`verify`](#patchsync-verify) |
+| UI | [`tui`](#patchsync-tui) |
+
+With no command: in a terminal the TUI opens (on `--workspace`, else the workspace found from the current folder);
+otherwise help is printed and the exit code is 0. With `--json` and no command the result is exit 2,
+`usage.noCommand`.
+
+## Global options
+
+Every command accepts these (they may come before or after the command name).
+
+| Option | Meaning |
+|---|---|
+| `--workspace`, `-w <path>` | Workspace folder. Default: the current folder; the workspace is the nearest folder at or above it holding `patchsync.workspace.json`. |
+| `--json` | Write exactly one JSON object (the [envelope](#json-output)) to stdout and nothing else. Progress is silent. Implies `--non-interactive`. |
+| `--non-interactive` | Never prompt. Also implied by `--json`, redirected stdin/stdout, or the environment variable `CI=true`. A missing required input is exit 2. |
+| `--help`, `-h` | Help for the command (exit 0). Help is always text, also with `--json`: `--json --help` is the one exception to the one-envelope rule. |
+
+Prompts that exist in a terminal session (and nowhere else): `publish` (and `init --quickstart` at its publish step)
+asks for missing S3 credentials once and then whether to save them (see [credentials](#credentials)); `promote` asks before replacing an existing target version;
+`rollback` without `--to` shows the planned rollback and asks for confirmation (declining is exit 130, `cancelled`).
+
+## Exit codes
+
+| Code | Constant | Meaning |
+|---|---|---|
+| 0 | `Success` | The operation succeeded (possibly with warnings). |
+| 1 | `Failure` | The operation failed. |
+| 2 | `Usage` | Bad or missing arguments, an unknown option, an unknown or removed command. |
+| 3 | `NotConfigured` | No workspace, a corrupt or invalid `patchsync.workspace.json`, missing credentials, or a configured key that cannot be loaded. |
+| 4 | `VerificationFailed` | Signature, hash or release-validation failure. |
+| 5 | `Network` | Network or storage failure after retries, or a network timeout (`network.timeout`). |
+| 6 | `IntegrityMismatch` | `verify` found missing, damaged or outdated files. |
+| 7 | `UpdatesPending` | `scan --fail-if-outdated` found pending updates. |
+| 130 | `Cancelled` | Cancelled (Ctrl+C), or a confirmation declined. Nothing half-done is left live: `publish` writes `channel.json` last. |
+
+The process exit code always equals the envelope's `exitCode`. An unexpected internal error is exit 1 with
+`internal.unexpected` and its message only (with `--json`, still one envelope); set `PATCHSYNC_DEBUG=1` to also get
+the stack trace on stderr.
+
+## JSON output
+
+With `--json`, stdout holds one line: a JSON object, and nothing else (warnings and errors are inside it; stderr stays
+empty). Property names are camelCase; enums are camelCase strings (`"status":"live"`, `"strategy":"alwaysCompressed"`);
+null values are written, not omitted. The output is UTF-8: apostrophes, `<`, `>`, `&` and non-ASCII text are written as
+is (`"Can't open 'Données'"`, never `\u0027`); quotes, backslashes and control characters are escaped.
+
+The workspace's own files (`patchsync.workspace.json` and the `.patchsync/` state: `version.json`, `channel.json`,
+`state.json`) write the same camelCase enum values and read any casing, so files written before 1.0 (`"Live"`,
+`"Delta"`) still load. Strategy arguments on the command line (`files set-strategy *.uop alwayscompressed`) are
+case-insensitive too. The release manifest on the CDN is a separate wire format and keeps its own casing.
+
+```json
+{"command":"<name>","ok":true,"exitCode":0,"data":{...},"error":null,"warnings":[]}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `command` | string | The command that ran (`patchsync` for an error before any command was recognized). `init --quickstart` reports `init`. |
+| `ok` | bool | `exitCode == 0`. |
+| `exitCode` | int | See [exit codes](#exit-codes). |
+| `data` | object or null | The command's result (below). May accompany a failure (for example `verify`'s mismatch list). |
+| `error` | object or null | `{"code", "message", "hint", "inner"}`. `code` is stable and machine-readable (`workspace.notFound`, `credentials.missing`, `usage.invalid`, `cancelled`, ...; all of them: [error and warning codes](#error-and-warning-codes)). `hint` says what to do. `inner` is the code of the inner step's error for a composed operation (quickstart). |
+| `warnings` | array | `{"code", "message", "path"}` for each non-fatal problem, e.g. `signing.unsigned`, `trust.unverified`, `signing.keyBackup`. |
+
+A parse error with `--json`:
+
+```json
+{"command":"status","ok":false,"exitCode":2,"data":null,"error":{"code":"usage.invalid","message":"Unrecognized command or argument '--bogus'.","hint":"run 'patchsync status --help'","inner":null},"warnings":[]}
+```
+
+Human output (without `--json`): the result on stdout; warnings (`warning: ...`), errors (`error: ...`, `cause: ...`,
+`hint: ...`) and progress lines on stderr. Control characters (ANSI escapes included) are removed from everything
+printed, since file names and messages can come from untrusted input; in single-line messages (warnings, errors,
+progress, the live build view) line breaks become spaces, so a message cannot forge another line.
+
+---
+
+## `patchsync init`
+
+```
+patchsync init [folder] [--name <name>] [--channels <a,b>] [--channel <id>] [--key <file>]
+               [--endpoint <url> --bucket <name> --public-url <url> [--region <r>] [--prefix <p>]] [--reconfigure]
+patchsync init [folder] --quickstart --source <folder> --target <dir:path|profile> [--version <v>] [--channel <id>] [--key <file>]
+patchsync init --clear-credentials
+```
+
+Creates a workspace in `folder` (default: `--workspace`, else the current folder), or updates the one already there
+without overwriting it. Never stores secrets: credentials go to the credential store, and the private key stays a file.
+
+| Option | Meaning |
+|---|---|
+| `folder` | Folder to make a workspace. |
+| `--name`, `-n` | Project name. |
+| `--channels` | Comma-separated channels of a new workspace. Default `prod,beta,dev`. |
+| `--channel`, `-c` | The default channel. Default: the first of `--channels` (quickstart: `prod`). |
+| `--key` | Private signing key file to record as `signing.keyPath`; its `.pub.pem` becomes a trusted key. |
+| `--endpoint` | S3 endpoint URL (http/https). Storage applies to every channel's publish profile. |
+| `--bucket` | S3 bucket. |
+| `--region` | S3 region. Default `auto` (Cloudflare R2). |
+| `--prefix` | Key prefix inside the bucket. |
+| `--public-url` | Public base URL players download from. |
+| `--reconfigure` | Replace storage or signing settings that are already configured differently. |
+| `--quickstart` | Empty folder to a signed, published channel in one step: init, keygen (unless a key exists), build, publish. Re-running resumes; nothing existing is overwritten. |
+| `--source` | Quickstart: the game files. |
+| `--target` | Quickstart: `dir:<folder>`, or a publish profile name. Required unless storage options are given (then the channel's profile). |
+| `--version`, `-v` | Quickstart: the first version. Default `1.0.0`. |
+| `--clear-credentials` | Delete the stored publish credentials (the file in [credentials](#credentials)) and do nothing else. Warns when `PATCHSYNC_S3_*` variables are still set. |
+
+Storage options given with `--quickstart` are applied first, then quickstart runs. Hidden alias: `--path`/`-p` for `folder`.
+
+```json
+{"command":"init","ok":true,"exitCode":0,"data":{"workspacePath":"C:\\shard\\ws","channel":"prod","alreadyExisted":false,"channels":["prod","beta"],"updated":true,"storageConfigured":false},"error":null,"warnings":[]}
+```
+
+`--clear-credentials`:
+
+```json
+{"command":"init","ok":true,"exitCode":0,"data":{"deleted":true,"store":"DPAPI-encrypted file C:\\Users\\me\\.patchsync\\credentials.protected","environmentConfigured":false},"error":null,"warnings":[]}
+```
+
+Quickstart (`data` is the launcher hand-off: public key and channel URL):
+
+```json
+{"command":"init","ok":true,"exitCode":0,"data":{"workspacePath":"C:\\shard\\qs","keyId":"66346cb37ed57634","keyPath":"C:\\shard\\qs\\patchsync-signing.key","publicKeyBase64":"MFkwEwYH...","channelUrl":"file:///C:/shard/qscdn/prod","launcherSnippet":"// PatchSync launcher setup: ...","channel":"prod","version":"1.0.0","keyReused":false,"buildReused":false},"error":null,"warnings":[{"code":"signing.keyBackup","message":"Back up the private key ...","path":"C:\\shard\\qs\\patchsync-signing.key"}]}
+```
+
+## `patchsync status`
+
+```
+patchsync status [--channel <id>] [--versions] [--files <version>] [--manifest <path|url>]
+```
+
+The workspace and each channel's live version and pending work. Absorbs the removed `info`, and the listings of
+`versions` and `files`.
+
+| Option | Meaning |
+|---|---|
+| `--channel`, `-c` | Only this channel (`--files`: default channel). |
+| `--versions` | List built versions (newest first) with their status and sizes. |
+| `--files` | List the files of a built version with their update strategy (`*` = set by hand). |
+| `--manifest` | Summarize a `manifest.json` or version folder (path, `file://` or http(s) URL). Needs no workspace. |
+
+```json
+{"command":"status","ok":true,"exitCode":0,"data":{"workspace":{"path":"C:\\shard\\ws","projectName":"ws","projectId":"ws","defaultChannel":"prod"},"channels":[{"id":"prod","displayName":"Prod","isDefault":true,"currentVersion":"1.0.0","publishedAt":"2026-12-07T16:06:50.6512127Z","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json","pending":[]}],"versions":[{"channel":"prod","version":"1.0.0","status":"live","builtAt":"2026-12-07T16:06:50.2766629Z","publishedAt":"2026-12-07T16:06:50.6512127Z","fileCount":3,"totalSize":250004,"uniqueChunks":5,"storedBytes":250057}],"files":null,"manifestInfo":null},"error":null,"warnings":[]}
+```
+
+Outside a workspace (exit 3):
+
+```json
+{"command":"status","ok":false,"exitCode":3,"data":null,"error":{"code":"workspace.notFound","message":"No PatchSync workspace (patchsync.workspace.json) found in 'C:\\shard' or any parent folder.","hint":"run: patchsync init","inner":null},"warnings":[]}
+```
+
+## `patchsync files`
+
+```
+patchsync files set-strategy <pattern> <strategy> [--channel <id>] [--version <v>] [--reason <text>]
+patchsync files add <pattern> [--strategy <strategy>]
+patchsync files remove <pattern>
+```
+
+Subcommands `patchsync files set-strategy`, `patchsync files add` and `patchsync files remove`. Listing a version's
+files is `status --files <version>`. Patterns are [`GlobPattern`s](#managed-rules); an invalid
+one is exit 2 `files.invalidPattern`. Strategies: `Delta`, `AlwaysCompressed`, `HashCheck` (`Delete` entries come
+only from `build`).
+
+- `set-strategy` changes the strategy of every matching file in one **built** version (default: the default channel's
+  most recently built version). It rewrites that version's `manifest.json` and drops its stale signature: `publish`
+  signs and uploads it (warning `files.republish`). A rebuild resets these overrides; for a lasting change use
+  `files add <pattern> --strategy <s>`. No match is exit 1 `files.noMatch`.
+- `add` and `remove` edit the workspace's [managed rules](#managed-rules) (`defaults.managed`), from the next build on.
+  `add` adds an include rule (with an optional strategy) and drops the same pattern from `exclude`; `remove` drops
+  include rules with exactly that pattern and adds it to `exclude`. The result must pass the same validation as the
+  config on load (`files.invalidRule`, exit 2, nothing written; for example `rules` mode needs an include rule).
+  A workspace in `exact` mode (the default without rules: a release is exactly the source folder) has no rules: the
+  first `files add` or `files remove` switches it to `rules` mode seeded with an include rule for `**` (default
+  strategy) and then appends your rule, so every file that shipped before still ships (warning `files.rulesMode`;
+  from then on, files you drop from the source are deleted from players' machines by the next release).
+  Removing the last include rule is exit 2 `files.invalidRule`.
+- `remove` makes the matching paths unmanaged (warning `files.unmanaged`): later releases neither ship nor delete
+  them, so copies that earlier releases installed stay on players' machines.
+
+| Option | Meaning |
+|---|---|
+| `pattern` | Glob over release paths, e.g. `*.uop`, `Data/**`, `/settings.json`. |
+| `strategy` | `set-strategy`: the new strategy. |
+| `--channel`, `-c` | `set-strategy`: channel. Default: the workspace's default channel. |
+| `--version`, `-v` | `set-strategy`: built version. Default: the channel's most recently built. |
+| `--reason` | `set-strategy`: recorded with the override. |
+| `--strategy` | `add`: strategy for the files the rule includes. |
+
+```json
+{"command":"files set-strategy","ok":true,"exitCode":0,"data":{"channel":"prod","version":"1.0.0","pattern":"*.uop","changed":[{"path":"Data/map0LegacyMUL.uop","previous":"delta","strategy":"alwaysCompressed"}]},"error":null,"warnings":[{"code":"files.republish","message":"The manifest of prod/1.0.0 changed and its signature was dropped: publish it to sign and upload it; a rebuild resets these overrides.","path":null}]}
+{"command":"files add","ok":true,"exitCode":0,"data":{"pattern":"Data/**","include":true,"changed":true,"mode":"rules","preset":null,"rules":[{"kind":"include","pattern":"**","strategy":null},{"kind":"include","pattern":"Data/**","strategy":null}],"exclude":[]},"error":null,"warnings":[{"code":"files.rulesMode","message":"The workspace switched to rules mode; all files remain included via '**'. Files you drop from the source from now on are deleted from players' machines.","path":null}]}
+```
+
+## `patchsync versions cleanup`
+
+```
+patchsync versions cleanup [--channel <id>] [--keep <n>] [--dry-run]
+```
+
+Deletes old local version folders of a channel to free disk space. Keeps the `--keep` most recent versions (by publish
+time, else build time) and never deletes a version that is `Building`, `Staged`, `Publishing` or `Live`, the channel's
+current version or one its history records as live (whatever its `version.json` says), a version whose `version.json`
+is missing or unreadable, or one whose folder is locked by a running build. Remote objects are never deleted, and the channel history keeps the versions, so
+`rollback` to one still works while its objects are on the remote. Listing versions is `status --versions`.
+(`versions check`, which compared the local and remote listings, needed S3 credentials and a full remote listing; it
+is not part of v1.)
+
+| Option | Meaning |
+|---|---|
+| `--channel`, `-c` | Channel. Default: the workspace's default channel. |
+| `--keep`, `-k` | How many recent versions to keep. Default 10, at least 1. |
+| `--dry-run` | List what would be deleted; delete nothing. |
+
+```json
+{"command":"versions cleanup","ok":true,"exitCode":0,"data":{"channel":"prod","keep":2,"dryRun":true,"deleted":[{"version":"1.0.0","status":"superseded","bytes":250311}],"protected":[],"bytesFreed":250311},"error":null,"warnings":[]}
+```
+
+## `patchsync build`
+
+```
+patchsync build --version <v> [--source <folder>] [--channel <id>] [--key <file>] [--base <v|channel:v>] [--managed <preset>]
+                [--notes <text>] [--tags <a,b>] [--force] [--dry-run]
+                [--algorithm <name>] [--min-chunk <n>] [--avg-chunk <n>] [--max-chunk <n>]
+```
+
+Chunks (FastCDC) and bundles the game files into a staged version of the channel. Signs `manifest.json` when a key is
+configured (`signing.keyPath`, `--key` or `PATCHSYNC_SIGNING_KEY`); without one the build is unsigned with warning
+`signing.unsigned`. The external pack converter, when used, runs before `build`.
+
+Format detection is always on: a file that a format plugin recognises from its path and first 64 bytes is chunked on
+its container's unit boundaries and records the format id in the manifest. The CLI registers `uop-v1` (vanilla UO
+`.uop` containers: one unit per entry) and `uopack-v1` (ModernUO client packs: Kind 3 zstd frames and compressed
+record-store records). A recognised file whose structure the plugin cannot use (for example a Brotli-era pack) is
+chunked exactly like any other file. A recognised file the plugin cannot read (a truncated or corrupt container) is
+built as a plain file with warning `build.formatFallback`; the build still succeeds.
+
+| Option | Meaning |
+|---|---|
+| `--version`, `-v` | Version to build. Required. |
+| `--source` | The game files. Default: the workspace's `defaults.inputPath`. Hidden alias `--input`/`-i`. |
+| `--channel`, `-c` | Channel. Default: the workspace's default channel. |
+| `--key` | Sign with this private key file instead of the workspace's. |
+| `--base`, `-b` | Compare with this version (`version` or `channel:version`) in the report. |
+| `--managed` | Managed-set preset `uo-pack` or `vanilla-uo`; replaces the workspace's `defaults.managed` for this build. |
+| `--notes` | Release notes. |
+| `--tags` | Comma-separated tags. |
+| `--force` | Rebuild a version that already exists. |
+| `--dry-run` | Validate and report what would be built; write nothing. |
+| `--algorithm` | Advanced: chunking algorithm (`fastcdc-v1`). |
+| `--min-chunk` | Advanced: minimum chunk size in bytes. |
+| `--avg-chunk` | Advanced: average chunk size in bytes. |
+| `--max-chunk` | Advanced: maximum chunk size in bytes. |
+
+```json
+{"command":"build","ok":true,"exitCode":0,"data":{"version":"1.0.0","files":3,"rawBytes":250004,"uniqueRawBytes":250004,"storedBytes":250057,"bundles":1,"signed":true,"keyId":"a0a915ed933501c5","channel":"prod","versionPath":"C:\\shard\\ws\\channels\\prod\\versions\\1.0.0","inputPath":"C:\\shard\\game","algorithm":"fastcdc-v1","uniqueChunks":5,"deleteEntries":0,"managedMode":"exact","managedRules":0,"previousRelease":null,"comparison":null,"durationSeconds":0.07,"keyIds":["a0a915ed933501c5"],"dryRun":false},"error":null,"warnings":[]}
+```
+
+## `patchsync publish`
+
+```
+patchsync publish [--version <v>] [--channel <id>] [--target <dir:path|profile>] [--force] [--key <file>] [--skip-channel-json]
+```
+
+Uploads a built version (bundles, chunk table, `manifest.json`, then its `.sig`) and makes it current by writing
+`channel.json` (and its `.sig`) last, so players never see a version whose objects are not all uploaded. Absorbs the
+removed `upload`. Credentials: see [credentials](#credentials). In a terminal, missing credentials are asked for
+once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses them for this run only.
+
+| Option | Meaning |
+|---|---|
+| `--version`, `-v` | Version to publish. Default: the channel's newest version (by build time) that is staged, or whose publish failed or was interrupted (so a re-run resumes it), and newer than the live version. A bare `publish` never moves a channel backwards: if the only candidates are not newer than the live version, it is exit 1 `publish.nothingStaged` naming them; publish one with `-v` if you mean it (`rollback` is the tool for going back). |
+| `--channel`, `-c` | Channel. Default: the workspace's default channel. |
+| `--target` | `dir:<folder>` (a local mirror, tests, quickstart) or a publish profile name. Default: the channel's profile. |
+| `--force` | Re-upload everything, even over a different build already published as this version. |
+| `--key` | Sign with this private key file instead of the workspace's. |
+| `--skip-channel-json` | Upload the version but leave `channel.json` alone (stage now, publish again later to flip). |
+
+```json
+{"command":"publish","ok":true,"exitCode":0,"data":{"uploadedObjects":4,"skippedObjects":0,"uploadedBytes":251815,"channelJsonUrl":"https://cdn.example.com/prod/channel.json","channel":"prod","version":"1.0.0","remotePath":"prod/versions/1.0.0","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json","channelJsonUpdated":true,"signed":true,"keyIds":["a0a915ed933501c5"]},"error":null,"warnings":[]}
+```
+
+## `patchsync promote`
+
+```
+patchsync promote --version <v> --from <channel> --to <channel> [--as <v>] [--force]
+```
+
+Copies a built version into another channel as a staged version (local only; `publish` uploads and re-signs it).
+The as-built form `patchsync promote beta:1.0.0 prod` is still accepted.
+
+| Option | Meaning |
+|---|---|
+| `--version`, `-v` | The built version. Required. |
+| `--from` | Source channel. Required. |
+| `--to` | Target channel. Required. |
+| `--as` | Version name in the target channel. Default: the same. A rename rewrites `manifest.json` and drops its stale `.sig`. |
+| `--force`, `-f` | Replace a target version that already exists (a terminal session asks instead). The target channel's live version is never replaced: exit 1 `promote.targetLive`, even with `--force`. |
+
+```json
+{"command":"promote","ok":true,"exitCode":0,"data":{"newVersion":"1.0.0","channel":"beta","sourceChannel":"prod","sourceVersion":"1.0.0","replaced":false},"error":null,"warnings":[]}
+```
+
+## `patchsync rollback`
+
+```
+patchsync rollback --to <v> [--channel <id>] [--target <dir:path|profile>] [--key <file>]
+```
+
+Points a channel back at a version that was published to it before: only `channel.json` (and its `.sig`) is
+rebuilt, re-signed and uploaded; nothing remote is deleted. The target's `manifest.json` must still be on the remote.
+In a terminal, missing credentials are asked for as for `publish` (saved only if you answer yes to `[Y/n]`).
+
+| Option | Meaning |
+|---|---|
+| `--to` | Published version to go back to. Required outside a terminal. In a terminal it may be omitted: the previous version is resolved, shown and confirmed first. |
+| `--channel`, `-c` | Channel. Default: the workspace's default channel. |
+| `--target` | As `publish --target`. |
+| `--key` | Sign `channel.json` with this private key file. |
+
+```json
+{"command":"rollback","ok":true,"exitCode":0,"data":{"channel":"prod","from":"1.0.1","to":"1.0.0"},"error":null,"warnings":[]}
+```
+
+## `patchsync keygen`
+
+```
+patchsync keygen [--out <file>] [--plaintext] [--force]
+```
+
+Generates an ECDSA P-256 signing key pair: the private key at `--out`, the public key at `<out>.pub.pem`.
+
+| Option | Meaning |
+|---|---|
+| `--out`, `-o` | Private key file. Default `./patchsync-signing.key`. |
+| `--plaintext` | Write a portable PEM. Otherwise the private key is DPAPI-protected on Windows (a `0600` PEM elsewhere). For CI, use a plaintext key and pass its PEM text in `PATCHSYNC_SIGNING_KEY`. |
+| `--force` | Overwrite existing key files. |
+
+```json
+{"command":"keygen","ok":true,"exitCode":0,"data":{"keyId":"a0a915ed933501c5","privatePath":"C:\\shard\\ws\\keys\\release.key","publicPemPath":"C:\\shard\\ws\\keys\\release.key.pub.pem","publicKeyBase64":"MFkwEwYH...","dpapiProtected":false},"error":null,"warnings":[]}
+```
+
+## `patchsync sign`
+
+```
+patchsync sign <path> [--key <file>]... [--add]
+```
+
+Signs `manifest.json` or `channel.json` (or every such file under a folder), writing `.sig` beside each.
+
+| Option | Meaning |
+|---|---|
+| `path` | A `manifest.json`, a `channel.json`, or a folder holding them. |
+| `--key`, `-k` | Private key file; repeat for several keys. Default: `PATCHSYNC_SIGNING_KEY`. |
+| `--add` | Keep the existing signatures and add these (key rotation). |
+
+```json
+{"command":"sign","ok":true,"exitCode":0,"data":{"signed":["ws/channels/prod/versions/1.0.0/manifest.json.sig"],"keyIds":["a0a915ed933501c5"]},"error":null,"warnings":[]}
+```
+
+## Player-side tools
+
+`patch`, `repair`, `scan` and `verify` run the SDK client against a channel, exactly as a launcher would.
+
+```
+patchsync patch|repair|scan|verify --url <channel-root> --install <folder> [--version <v>] [--trusted-key <file>]...
+                                   [--insecure-no-verify] [--multi-range]
+```
+
+| Option | Meaning |
+|---|---|
+| `--url`, `-u` | Channel root (holds `channel.json` and `versions/`): http(s) URL, `file://` URI or folder. Required. |
+| `--install` | Installation folder. Required. Only `patch` creates it. Hidden aliases `--path`/`-p`. |
+| `--version` | Release to use. Default: `channel.json`'s current version. |
+| `--trusted-key` | Public key file (PEM or DER) trusted to sign releases; repeatable. Any key makes a valid signature required; none means the release is used unverified (warning `trust.unverified`). |
+| `--insecure-no-verify` | Skip signature verification even with `--trusted-key` (development only; warning `trust.disabled`). |
+| `--multi-range` | The CDN answers multi-range requests (fewer requests). |
+
+### `patchsync patch`
+
+Updates the installation to the release. Every chunk and file is SHA-256-verified before commit; an interrupted
+update resumes.
+
+Warnings from the local index, in `patch`, `repair` and `scan` (the installed files are still byte-identical to the
+release; only delta efficiency is lost). `format-plugin-failed` names the file in `path`; `format-not-registered` has no
+`path` (it concerns a format, named in the message). All codes: [patch warnings](#patch-warnings).
+
+| Code | Meaning |
+|---|---|
+| `format-not-registered` | The release cut files with a format this client does not have; they are indexed as plain files. Reported once per format id, with no `path`. |
+| `format-plugin-failed` | A format plugin failed on a local file (an exception or a chunk list that does not cover the file); the file is indexed as a plain file and not cached, so the plugin is tried again next time. |
+
+```json
+{"command":"patch","ok":true,"exitCode":0,"data":{"version":"1.0.0","trustedKeyIds":["a0a915ed933501c5"],"message":"Patched to 1.0.0: 3 file(s) updated, 0 deleted.","filesCommitted":3,"filesDeleted":0,"bytesDownloaded":250057,"bytesFromLocal":0,"bytesResumed":0,"requestCount":1,"elapsedSeconds":0.122},"error":null,"warnings":[]}
+```
+
+### `patchsync repair`
+
+Re-hashes every managed file and restores the ones that are missing or damaged.
+
+| Option | Meaning |
+|---|---|
+| `--restore-modified` | Also restore `UpdateIfNotModified` files the player edited (`CreateOnly` files are always kept). |
+
+```json
+{"command":"repair","ok":true,"exitCode":0,"data":{"patch":{"version":"1.0.0","trustedKeyIds":["a0a915ed933501c5"],"message":"Every managed file matches 1.0.0; nothing to repair.","filesCommitted":0,"filesDeleted":0,"bytesDownloaded":0,"bytesFromLocal":0,"bytesResumed":0,"requestCount":0,"elapsedSeconds":0.066},"filesVerified":3,"repaired":[],"kept":[],"deleted":[],"restoreModified":false},"error":null,"warnings":[]}
+```
+
+### `patchsync scan`
+
+What the next patch would download, reuse and change, from the same plan `patch` executes (the dry run).
+
+| Option | Meaning |
+|---|---|
+| `--details`, `-d` | List the files that would change. |
+| `--fail-if-outdated` | Exit 7 when the installation is not up to date (for scripts). |
+
+```json
+{"command":"scan","ok":true,"exitCode":0,"data":{"version":"1.0.0","trustedKeyIds":["a0a915ed933501c5"],"upToDate":true,"filesUpToDate":3,"filesToUpdate":0,"filesToDelete":0,"filesSkipped":0,"wireBytes":0,"requestCount":0,"bytesFromLocal":0,"bytesAlreadyStaged":0,"stagingBytesRequired":0,"freeSpaceBytes":1054323187712,"freeSpaceRequiredBytes":0,"recoveredInterruptedCommit":false,"changes":[]},"error":null,"warnings":[]}
+```
+
+### `patchsync verify`
+
+Hashes every managed file against the release (read-only; `repair` fixes). Exit 6 when files are missing, damaged or
+outdated.
+
+```json
+{"command":"verify","ok":true,"exitCode":0,"data":{"version":"1.0.0","trustedKeyIds":["a0a915ed933501c5"],"checked":3,"passed":3,"allowed":[],"outdated":[],"mismatched":[]},"error":null,"warnings":[]}
+```
+
+## `patchsync tui`
+
+```
+patchsync tui [--workspace <path>]
+```
+
+Opens the terminal user interface on the workspace. Without a workspace it opens on the Quickstart screen (the same
+service as `init --quickstart`). It has no `--json` output (exit 2).
+
+---
+
+## Credentials
+
+Publishing to S3-compatible storage needs an access key and secret. They are looked up in this order:
+
+1. The environment: `PATCHSYNC_S3_ACCESS_KEY`, `PATCHSYNC_S3_SECRET_KEY` (and optionally `PATCHSYNC_S3_ENDPOINT`,
+   `PATCHSYNC_S3_BUCKET`, `PATCHSYNC_S3_REGION`, `PATCHSYNC_S3_PREFIX`, `PATCHSYNC_S3_PUBLIC_URL`). When any is set,
+   the environment is used alone. This is the CI path, and the recommended one on Linux and macOS.
+2. The credential store file, written only when you answer yes to the prompt in `publish`:
+   - Windows: `%USERPROFILE%\.patchsync\credentials.protected`, encrypted with DPAPI for the current user.
+   - Elsewhere: `$XDG_CONFIG_HOME/patchsync/credentials.json` (default `~/.config/patchsync/credentials.json`),
+     unencrypted with mode `0600` in a folder with mode `0700` (an existing folder is tightened on save).
+
+The Cloudflare purge token comes from `CLOUDFLARE_API_TOKEN`, else from the stored file; a stored file that holds only
+a token (as older versions saved it) still provides it.
+
+To remove stored credentials run `patchsync init --clear-credentials` (or delete that file). Credentials are never
+written to the workspace.
+
+## Managed rules
+
+A release's managed set (D7) says which installed files the release owns: `patch` and `repair` may change or delete
+only those. A workspace sets it in `patchsync.workspace.json` under `defaults.managed`:
+
+```json
+"defaults": {
+  "managed": {
+    "preset": "vanilla-uo",
+    "rules": [ { "kind": "include", "pattern": "Data/**", "strategy": "delta" } ],
+    "exclude": [ "Mods/**" ]
+  }
+}
+```
+
+- `mode`: `exact` (exactly the files in the release) or `rules`. Default: `rules` when there is any rule, else `exact`.
+- The rules are, in order: the preset's, then `rules`, then one exclude rule per `exclude` pattern. The last matching
+  rule decides, so excludes win. `build --managed <preset>` replaces the whole `defaults.managed` for one build.
+- Presets: `uo-pack` (exact) and `vanilla-uo` (everything except `Desktop/**`, `*.cfg`, `*.log`, `Logs/**`,
+  `Screenshots/**`, `Data/Profiles/**`, `settings.json`).
+
+Pattern syntax (`GlobPattern`; stricter than earlier versions, and an invalid pattern makes every workspace command
+fail with exit 3 `workspace.invalid` naming the rule):
+
+- Case-insensitive, over `/`-separated relative paths. `*` matches within one path segment, `?` one character, and a
+  `**` segment whole segments (zero or more; one or more when it is the last segment).
+- A pattern without `/` matches at any depth (`*.log`); a leading `/` anchors it to the install root (`/settings.json`).
+- Rejected: `[`, `]`, `{`, `}`, `\`, `:`, `!`, and `.`, `..` or empty segments. At most 260 characters and 32 segments.
+
+Deletion: the client never scans the install for unknown files. It deletes only (a) paths that an earlier release of
+this channel listed and the new release no longer ships, while they are still inside the managed patterns (delete
+entries, "tombstones", carried forward across releases so a version jump still removes them), and (b) a previously
+installed managed file that blocks a new managed path. A player file at a path no release ever shipped is never
+deleted, even under `**`. A player file placed later at a path a release once shipped *is* deleted, so keep
+player-owned content (mods, overrides, screenshots, logs) in folders outside anything you ship. See [the managed set](../dev-docs/design.md#managed-set).
+
+## Error and warning codes
+
+Every `error.code` and `warnings[].code` the CLI writes. Codes are stable from 1.0: a code is never reused for a
+different condition. Messages and hints are for people and may change. (A test compares these tables with the CLI
+sources in both directions.)
+
+`workspace.corrupt` vs `workspace.invalid`: *corrupt* means a workspace file does not parse as JSON, or names a value
+this build does not know (for example a removed strategy in a `version.json`); restore the file. *invalid* means
+`patchsync.workspace.json` parses but its content is wrong (an unknown managed preset, a bad rule); the message names
+the field to fix. Both are exit 3.
+
+### Errors
+
+| Code | Exit | Meaning |
+|---|---|---|
+| `build.baseInvalid` | 4 | The base version's manifest (`build --base`) is empty or not a valid manifest. |
+| `build.baseNotBuilt` | 1 | The base version has no `manifest.json` (an incomplete build). |
+| `build.baseNotFound` | 2 | The base version given with `--base` does not exist. |
+| `build.failed` | 1 | The build failed (the message says why); nothing was staged. |
+| `build.sourceMissing` | 2 | No source folder given and the workspace has no `defaults.inputPath`. |
+| `build.sourceNotFound` | 1 | The source folder does not exist. |
+| `build.versionExists` | 1 | The version is already built in this channel; pass `--force` to rebuild it. |
+| `build.versionInvalid` | 2 | The version is not a single path segment. |
+| `build.versionMissing` | 2 | No `--version` given. |
+| `build.versionPattern` | 2 | The version does not match the channel's `versionPattern`. |
+| `cancelled` | 130 | Cancelled (Ctrl+C), or a confirmation was declined. |
+| `credentials.deleteFailed` | 1 | `init --clear-credentials` could not delete a saved credentials file. |
+| `credentials.missing` | 3 | No S3 credentials (environment, saved file, or prompt). In a terminal, `publish`, `rollback` and `init --quickstart` ask for them instead. |
+| `files.editFailed` | 1 | `files set-strategy` could not change some of the matching files (the message lists them). |
+| `files.invalidPattern` | 2 | The pattern is not a valid [managed-rule pattern](#managed-rules). |
+| `files.invalidRule` | 2 | `files add`/`remove` would leave an invalid managed-set rule (the message says which). |
+| `files.invalidStrategy` | 2 | `Delete` given as a strategy (delete entries come from `build`), or a strategy on an excluded pattern. |
+| `files.noMatch` | 1 | No file of the version matches the pattern. |
+| `files.versionNotFound` | 2 | The version is not built in the channel (or the channel has no built version). |
+| `init.folderInvalid` | 2 | The workspace folder path is invalid. |
+| `init.folderMissing` | 2 | No workspace folder given. |
+| `init.invalidChannel` | 2 | No channel names, or a channel name with characters other than letters, digits, `-` and `_`. |
+| `init.invalidStorage` | 2 | Incomplete or invalid storage options (`--endpoint`, `--bucket`, `--public-url`, ...). |
+| `init.io` | 1 | The workspace could not be written. |
+| `init.signingConfigured` | 2 | The workspace already signs with another key; pass `--reconfigure` to replace it. |
+| `init.storageConfigured` | 2 | The publish profile already points at different storage; pass `--reconfigure` to replace it. |
+| `install.diskFull` | 1 | Not enough free disk space for the update; nothing was downloaded. |
+| `install.filesInUse` | 1 | Files to update are open in another program (is the game running?). |
+| `install.invalid` | 2 | The `--install` path is invalid. |
+| `install.locked` | 1 | Another PatchSync operation (a launcher or the CLI) is using this install. |
+| `install.missing` | 2 | No `--install` given. |
+| `install.notFound` | 2 | The install folder does not exist (only `patch` creates it). |
+| `install.pathConflict` | 1 | A file is in the way of a path the release needs (for example a folder where a file goes). |
+| `install.pendingCommit` | 1 | An update was half-applied and could not be finished; the next run retries it. |
+| `install.unsafeJournal` | 1 | The install's pending commit journal names paths outside the managed set (it was not written for this install); nothing was changed and the journal is kept. |
+| `install.unsafePath` | 1 | A managed path runs through a symbolic link or junction inside the install; refused before anything was staged. |
+| `internal.unexpected` | 1 | An unexpected internal error; `PATCHSYNC_DEBUG=1` prints the stack trace on stderr. |
+| `keygen.exists` | 1 | The key file already exists (`keygen` never overwrites; pass `--force`). |
+| `keygen.io` | 1 | The key pair could not be written. |
+| `keygen.pathInvalid` | 2 | The key path is invalid. |
+| `manifest.forbidden` | 5 | `status --manifest <url>`: the server refused access (HTTP 403). |
+| `manifest.invalid` | 4 | `status --manifest`: the file is not a valid release manifest. |
+| `manifest.invalidPath` | 2 | `status --manifest`: the path is invalid. |
+| `manifest.notFound` | 1 | `status --manifest`: the file or URL does not exist. |
+| `manifest.unreadable` | 1 | `status --manifest`: the file could not be read. |
+| `network.cdnError` | 5 | A range request was not answered with exactly the requested bytes (a 200 full body, or a `Content-Range` or length mismatch), after retries. |
+| `network.downloadFailed` | 5 | Some chunks could not be downloaded after retries; what was staged is kept and the next run resumes. |
+| `network.failed` | 5 | A network or HTTP error after retries. |
+| `network.timeout` | 5 | A network operation timed out (after retries). |
+| `patch.failed` | 1 | `patch` failed for a reason not listed here (the message says why). |
+| `patch.verificationFailed` | 4 | A staged file did not match its SHA-256 even after downloading it again; nothing was committed. |
+| `promote.io` | 1 | The promoted version could not be written. |
+| `promote.notBuilt` | 1 | The source version has no `manifest.json` or `version.json` (an incomplete build). |
+| `promote.sameVersion` | 2 | Source and target are the same channel and version. |
+| `promote.targetExists` | 1 | The target version exists; outside a terminal pass `--force` to replace it (a terminal asks). |
+| `promote.targetLive` | 1 | The target version is live in its channel and is never replaced; promote under a new version. |
+| `promote.versionInvalid` | 2 | The target version (`--as`) is not a single path segment. |
+| `promote.versionNotFound` | 2 | The source version is not built in the source channel. |
+| `publish.channelJsonFailed` | 5, 1 | Uploading `channel.json` failed (5 for a storage error); the uploaded objects stay and a re-run skips them. |
+| `publish.notBuilt` | 1 | The version has no `version.json`; build it first. |
+| `publish.nothingStaged` | 1 | The channel has no staged version to publish. |
+| `publish.profileMissing` | 3 | The channel has no publish profile, or `--target` names one the workspace does not have. |
+| `publish.targetInvalid` | 2 | `--target dir:` has no folder path, or an invalid one. |
+| `publish.targetUnreachable` | 5 | The publish target could not be read. |
+| `publish.uploadFailed` | 5, 1 | Uploading the release failed (5 for a storage error); `channel.json` still points at the previous version. |
+| `publish.versionConflict` | 1 | The target already holds this version with different content; publish a new version, or pass `--force`. |
+| `publish.versionNotFound` | 2 | The version is not built in the channel. |
+| `quickstart.channelLive` | 1 | The channel is already live; quickstart only publishes a channel's first version. |
+| `quickstart.folderMissing` | 2 | No workspace folder given. |
+| `quickstart.pathInvalid` | 2 | A path given to quickstart is invalid. |
+| `quickstart.sourceMissing` | 2 | No `--source` given. |
+| `quickstart.sourceNotFound` | 2 | The source folder does not exist. |
+| `quickstart.stepFailed` | the step's | A quickstart step failed; `inner` holds that step's code, and the exit code is the step's. Run quickstart again to resume. |
+| `quickstart.targetMissing` | 2 | No `--target` given. |
+| `release.channelInvalid` | 4 | The channel's `channel.json` is not valid, so the current version cannot be determined. |
+| `release.chunkCorrupt` | 4 | A downloaded chunk did not match its hash after retries; nothing was committed. |
+| `release.invalid` | 4 | The release (manifest or bundle data) is not valid; for `publish`/`promote`, the built version is not. |
+| `release.locked` | 1 | The version is being built or published by another process. |
+| `release.notFound` | 1 | The CDN or channel folder has no such release or file. |
+| `release.rejected` | 4 | The release manifest failed verification. |
+| `release.signatureInvalid` | 4 | A signature does not match: the release may have been tampered with, or changed without being re-signed. |
+| `release.signatureMalformed` | 4 | A `.sig` file is not a valid signature file. |
+| `release.unsafePath` | 4 | The manifest names a path outside the install; nothing was written. |
+| `release.unsigned` | 4 | A trusted key was given but the release is not signed. |
+| `release.untrustedSigner` | 4 | The release is signed, but not by a key given with `--trusted-key`. |
+| `release.versionInvalid` | 2 | `--version` is not a valid version name. |
+| `repair.failed` | 1 | `repair` failed for a reason not listed here. |
+| `rollback.alreadyLive` | 1 | The version is already live. |
+| `rollback.channelJsonFailed` | 5 | Writing `channel.json` to the target failed; the channel is unchanged. |
+| `rollback.noPrevious` | 1 | Nothing is live, or there is no earlier published version to roll back to. |
+| `rollback.notOnRemote` | 1 | The version's files are no longer on the remote. |
+| `rollback.profileMissing` | 3 | The channel has no publish profile, or `--target` names one the workspace does not have. |
+| `rollback.stateNotRecorded` | 1 | `channel.json` was rolled back, but the local workspace state could not be updated. |
+| `rollback.targetInvalid` | 2 | `--target dir:` has no folder path, or an invalid one. |
+| `rollback.targetNotTrusted` | 4 | The version on the remote is unsigned or its signature does not verify; `channel.json` was not changed. |
+| `rollback.targetUnreachable` | 5 | The rollback target could not be read. |
+| `rollback.unknownVersion` | 1 | The version was never published to the channel. |
+| `scan.failed` | 1 | `scan` failed for a reason not listed here. |
+| `scan.updatesPending` | 7 | `scan --fail-if-outdated`: the install is not up to date (the result is still in `data`). |
+| `sign.failed` | 4 | Signing failed (for example an unusable key). |
+| `sign.io` | 1 | A file could not be read or written while signing. |
+| `sign.noTargets` | 1 | No `manifest.json` or `channel.json` under the given folder. |
+| `sign.pathMissing` | 2 | No file or folder to sign given. |
+| `sign.pathNotFound` | 1 | The file or folder does not exist. |
+| `signing.keyUnavailable` | 3 | The configured signing key cannot be loaded (for example the private key file is missing). |
+| `signing.publicKeyInvalid` | 3 | The public key file cannot be read. |
+| `signing.publicKeyMissing` | 3 | The private key exists but its `.pub.pem` does not (quickstart). As a warning: see below. |
+| `trust.keyInvalid` | 3 | A `--trusted-key` file is not an ECDSA P-256 public key (PEM or DER). |
+| `tui.busy` | 1 | TUI only: another operation is still running. |
+| `tui.unexpected` | 1 | TUI only: an operation failed unexpectedly. |
+| `url.invalid` | 2 | `--url` is not an http(s) URL, a `file://` URI or an existing folder. |
+| `url.missing` | 2 | No `--url` given. |
+| `usage.invalid` | 2 | A parse error: unknown option or argument, missing value, or a removed subcommand. |
+| `usage.noCommand` | 2 | `--json` without a command. |
+| `usage.removedCommand` | 2 | A command removed in v1 (see [removed commands](#removed-commands)). |
+| `verify.failed` | 1 | `verify` failed for a reason not listed here. |
+| `verify.mismatch` | 6 | Files are missing, damaged or outdated (the list is in `data`). |
+| `versions.deleteFailed` | 1 | `versions cleanup` could not delete a version folder. |
+| `versions.invalidKeep` | 2 | `--keep` is less than 1. |
+| `workspace.channelNotFound` | 2 | The workspace has no such channel. |
+| `workspace.corrupt` | 3 | A workspace file does not parse, or names a value this build does not know (see above). The message names the file. |
+| `workspace.invalid` | 3 | `patchsync.workspace.json` parses but its content is invalid (see above). |
+| `workspace.io` | 1 | Workspace state could not be written. |
+| `workspace.manifestMissing` | 1 | `status --files`: the version has no manifest. |
+| `workspace.notFound` | 3 | No `patchsync.workspace.json` in the folder or any parent folder. |
+| `workspace.unreadable` | 1 | A workspace file could not be read (I/O or permissions). |
+| `workspace.versionInvalid` | 2 | The version name is not valid. |
+| `workspace.versionNotFound` | 2 | The version is not built in the channel. |
+
+### Warnings
+
+| Code | Meaning |
+|---|---|
+| `build.formatFallback` | A format plugin could not read a file it detected; the file was built as a plain file. |
+| `build.excludedWorkspacePaths` | The source folder contains the workspace's own files (config, state, keys); they were left out of the release. |
+| `cdn.purgeFailed` | The Cloudflare cache purge after publishing failed; players may see the old `channel.json` until it expires. |
+| `cdn.purgeSkipped` | No Cloudflare API token (`CLOUDFLARE_API_TOKEN`), so the cache was not purged. |
+| `credentials.environment` | `init --clear-credentials`: `PATCHSYNC_S3_*` environment variables are set and still supply credentials. |
+| `credentials.warning` | A problem with the saved credentials file (for example its permissions, or a save that failed). |
+| `files.republish` | `files set-strategy` changed a built manifest and dropped its signature: publish the version to sign and upload it. |
+| `files.rulesMode` | `files add`/`remove` switched the workspace from the exact file list to rules mode (`**` keeps every file). |
+| `files.unmanaged` | `files remove`: matching files are no longer managed from the next build on; installed copies stay. |
+| `patch.warning` | A patch warning the SDK reported without a code. |
+| `quickstart.buildReused` | The version was already built; quickstart reused it. |
+| `quickstart.keyReused` | The signing key already existed; quickstart reused it. |
+| `signature.forbidden` | `status --manifest <url>`: the server refused the signature file (HTTP 403); reported as unsigned. |
+| `signature.malformed` | `status --manifest`: the signature file is malformed. |
+| `signing.ciKey` | The private key is protected for this Windows user only; for CI create a portable key (`keygen --plaintext`). |
+| `signing.keyBackup` | Back up the private key; never upload it. |
+| `signing.keyPermissions` | The private key file is readable by other users. |
+| `signing.publicKeyMissing` | `init --key`: the public key does not exist yet; builds fail until it does. |
+| `signing.staleSignatureIgnored` | A `manifest.json.sig` in the version folder was not made by this publish and was ignored. |
+| `signing.unsigned` | The workspace has no signing key: the release was published unsigned. |
+| `trust.disabled` | `--insecure-no-verify`: release signatures were not checked. |
+| `trust.unverified` | No `--trusted-key`: the release was used without checking who published it. |
+| `workspace.invalidVersion` | A channel's state lists an invalid version name; it was skipped. |
+
+### Patch warnings
+
+`patch`, `repair` and `scan` also pass on the SDK's warning codes (kebab-case). None of them means the install is
+wrong: the files are still byte-identical to the release.
+
+| Code | Meaning |
+|---|---|
+| `delete-target-is-directory` | A delete entry names a directory; directories are never deleted, so it was skipped. |
+| `format-not-registered` | The release cut files with a format this client does not have; they are indexed as plain files (only delta efficiency is lost). Once per format id, with no `path`: the message names the format. |
+| `format-plugin-failed` | A format plugin failed on the local file in `path` (an exception or a chunk list that does not cover the file); it is indexed as a plain file and not cached, so the plugin is tried again next time. |
+| `link-in-path` | A pending move or delete runs through a symlink or junction, so it was skipped. |
+| `multirange-unsupported` | `--multi-range` was given but the host did not honour a multi-range request; single-range requests are used from then on. |
+| `no-base-hash` | An `UpdateIfNotModified` file differs from the release and there is no base hash to tell whether the player edited it, so it was kept. |
+
+## Removed commands
+
+Removed commands exit 2 with `usage.removedCommand` and say what replaces them; removed subcommands of `files` and
+`versions` exit 2 with `usage.invalid`.
+
+| Removed | Use instead |
+|---|---|
+| `info` | `status --manifest <path\|url>` |
+| `versions list`, `versions check` | `status --versions`; `rollback` to roll a channel back. `versions check` is not part of v1. (`versions cleanup` remains.) |
+| `files list` | `status --files <version>`. (`files set-strategy`, `add` and `remove` remain.) |
+| `upload` | `publish` |
+| `cdn` (`cdn setup`, `cdn test`) | Storage: `init --endpoint ... --bucket ... --public-url ... [--reconfigure]`. Credentials: the `PATCHSYNC_S3_*` environment variables, or the terminal prompt in `publish` (see [credentials](#credentials)). `cdn test` has no v1 replacement: `publish --target <profile>` reports storage errors with exit 5. |
+| `fonts` | No longer part of PatchSync. |
+
+Removed options: `build --output`/`-o` (the standalone build without a workspace; use a workspace, or `init --quickstart`),
+`build --base-url`/`-u` and `--fallback-url` (ignored since v2 manifests carry no URLs), `build --staged` (every build is
+staged), the local `status --json` (now the global `--json`).

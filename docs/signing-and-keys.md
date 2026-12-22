@@ -1,0 +1,310 @@
+# Signing and keys
+
+PatchSync releases are served from a plain CDN, so anyone who controls the bucket, the CDN, or the network path
+could otherwise change what clients install. Signing closes that gap: the publisher signs `manifest.json` and
+`channel.json` with a private key that never leaves the publishing machine, and clients refuse any release that is
+not signed by a key they were built to trust.
+
+- Algorithm: ECDSA P-256 with SHA-256 (`ecdsa-p256-sha256`), using .NET's built-in crypto only. This is what 1.0 is
+  built with; the algorithm choice is still pending the owner's sign-off before 1.0. The `.sig` format
+  carries an algorithm id, so another algorithm can be added later without breaking existing signatures.
+- A signature covers the exact bytes of the file as uploaded. There is no canonicalization, so any byte change,
+  including whitespace, invalidates it.
+- Signatures live beside the file they sign: `versions/{version}/manifest.json.sig` and `channel.json.sig`.
+- `chunks.bin` and the bundles are not signed separately. The manifest pins the size and SHA-256 of `chunks.bin`,
+  `chunks.bin` pins every chunk, and every file is hashed before it is committed, so one verified manifest covers
+  the whole release.
+
+## The `.sig` file
+
+A `.sig` file is a JSON array of up to 8 entries:
+
+```json
+[
+  { "alg": "ecdsa-p256-sha256", "keyId": "3f9a0c1d2e4b5a67", "sig": "<base64 of the 64-byte r||s signature>" }
+]
+```
+
+`keyId` is the first 16 lowercase hex characters of the SHA-256 of the public key (SubjectPublicKeyInfo DER). It is
+an array so that signatures from two keys can sit side by side during key rotation. A client accepts the file when
+at least one entry from a key it trusts verifies. Entries with unknown algorithms or untrusted key ids are ignored.
+
+## 1. Generate a key pair
+
+```bash
+patchsync keygen                       # ./patchsync-signing.key and ./patchsync-signing.key.pub.pem
+patchsync keygen --out keys/release-a.key
+patchsync keygen --out ci.key --plaintext
+```
+
+`keygen` prints the key id and the two paths. It never overwrites an existing key file unless you pass `--force`,
+because a lost private key cannot be recovered. Real output (Windows, paths shortened):
+
+```
+$ patchsync keygen --out other.key
+keyId:       d83b8dda0f9cd3ac
+private key: C:\shard\other.key (DPAPI-protected, this Windows user only)
+public key:  C:\shard\other.key.pub.pem
+Never commit or upload the private key. Give clients the public key.
+```
+
+The **key id** is how every message and every `.sig` entry names a key (see [the `.sig` file](#the-sig-file)). It is
+derived from the public key, so the same key always has the same id, and you can tell which key signed a release
+without opening any file.
+
+`init --quickstart` runs `keygen` for you and writes `patchsync-signing.key` and `patchsync-signing.key.pub.pem` into
+the workspace folder (the workspace's `.gitignore` excludes `*.key`). The workspace records them as
+`signing.keyPath` and `signing.trustedKeyPaths`.
+
+- **Private key** (`<path>`): on Windows it is protected with DPAPI by default, so only the same Windows user on
+  the same machine can read it. Use `--plaintext` to get a portable PKCS#8 PEM, for example for CI or another
+  machine. On Linux and macOS the file is always a PEM created with mode `0600`.
+- **Public key** (`<path>.pub.pem`): a `PUBLIC KEY` PEM. This is what you ship to clients. It is not secret.
+
+Keep private keys out of source control. On Windows a new file inherits the access rules of its folder, so keep
+the key in your user profile (for example `%USERPROFILE%\.patchsync\`) rather than in a shared or synced folder. If
+you move the key, update `signing.keyPath` in `patchsync.workspace.json`.
+
+### Back up the private key
+
+Every launcher you ship trusts a fixed list of public keys. If you lose the private key, you cannot publish an update
+those launchers accept: you have to ship new launchers that trust a new key, and players must install them by hand.
+Back the key up as soon as you create it (the CLI reminds you with warning `signing.keyBackup`):
+
+- A DPAPI-protected key (the Windows default) can only be read by the same Windows user on the same machine, so a
+  copy of the file is not a backup once that machine or profile is gone. For an off-machine backup, create the key
+  with `patchsync keygen --plaintext` and store the PEM in a password manager or an encrypted offline store.
+- Keep at least two copies in different places, and never in the bucket, the workspace's source control or a chat.
+
+Decide between a DPAPI and a plaintext key **before you ship launchers**, because the launchers trust the key itself.
+If you want a portable key (backups, CI, a second machine), create it first and give it to quickstart:
+`patchsync keygen --out release.key --plaintext`, then `patchsync init <folder> --quickstart --key release.key ...`.
+`patchsync` has no command that exports a DPAPI key as a portable PEM; switching to a new key after launchers shipped is a
+[key rotation](#5-key-rotation).
+
+### Why the private key is never uploaded
+
+The bucket and the CDN are exactly what signing protects against: anyone who can change files there could also take
+a private key stored there and sign whatever they want. `publish` uploads only the release objects (`bundles/`,
+`chunks.bin`, `manifest.json`, the `.sig` files and `channel.json`); the workspace, its keys and `.patchsync/` state are
+never uploaded. Clients only ever need the public key, which you ship inside the launcher.
+
+### CI: the `PATCHSYNC_SIGNING_KEY` environment variable
+
+In CI, store the private key as a secret and expose it as `PATCHSYNC_SIGNING_KEY`. The variable holds the PEM
+**text** of the private key (generate it with `keygen --plaintext`), not a file path. Every command that signs
+reads it when no key file is configured.
+
+## 2. Sign
+
+### Automatically on build and publish
+
+`patchsync build` and `patchsync publish` sign whenever a signing key is available:
+
+- With a `signing` section in `patchsync.workspace.json`, its keys are used and a missing key is an error.
+- Without one, `PATCHSYNC_SIGNING_KEY` is used when it is set. Otherwise the release is unsigned and the commands
+  say so.
+
+```json
+{
+  "signing": {
+    "keyPath": "C:/Users/me/.patchsync/release-a.key",
+    "additionalKeyPaths": [],
+    "trustedKeyPaths": ["keys/release-a.key.pub.pem"]
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `keyPath` | Private key file. Relative paths are resolved against the workspace root. Omit it to use `PATCHSYNC_SIGNING_KEY`. |
+| `additionalKeyPaths` | More private key files. Each adds its own entry to the `.sig` (key rotation). |
+| `trustedKeyPaths` | Public key files (one `PUBLIC KEY` PEM each) your clients trust. When set, a build or publish where none of the signing keys is among them fails before anything is built or uploaded, so a wrong key never reaches clients. When empty, the signing keys' own public halves are used. |
+
+The workspace file only names paths. Private key material never goes into it.
+
+`publish` always signs the exact `manifest.json` bytes it is about to upload, and signs `channel.json` when it
+rewrites it. It writes a fresh `manifest.json.sig` with one entry per workspace key (`keyPath` plus
+`additionalKeyPaths`), replacing whatever `.sig` was there, including entries added by hand with `sign --add`. A
+leftover `.sig` (for example after `promote` rewrote a manifest) is never uploaded as-is, and an unsigned publish
+uploads no `.sig` at all. `publish` prints the key ids that signed, or an "Unsigned release" warning. The TUI
+shows the same line in its status bar, and its final line says `Publish completed — signed by <key ids>` or
+`Publish completed — UNSIGNED release`.
+
+### By hand: `patchsync sign`
+
+```bash
+patchsync sign path/to/versions/1.2.0/manifest.json --key release-a.key
+patchsync sign path/to/output-dir --key release-a.key            # every manifest.json and channel.json under it
+patchsync sign path/to/manifest.json --key a.key --key b.key     # two signatures in one .sig
+patchsync sign path/to/manifest.json --key b.key --add           # keep existing entries, add b's
+```
+
+`--key` may be repeated. Without `--key`, `PATCHSYNC_SIGNING_KEY` is used. `--add` keeps the entries already in the
+`.sig` and adds or replaces the given keys' entries. Without `--add` the `.sig` is rewritten.
+
+`sign` is for release trees you host and upload yourself. It does not feed `publish`: `publish` re-signs with the
+workspace keys and replaces any `.sig` that `sign` wrote. To sign published releases with more than one key, use
+`additionalKeyPaths` (see [Key rotation](#5-key-rotation)).
+
+## 3. Upload order
+
+`publish` uploads in this order, and you should use the same order if you upload by hand:
+
+1. bundles, `chunks.bin`
+2. `versions/{version}/manifest.json`
+3. `versions/{version}/manifest.json.sig`
+4. `channel.json.sig`
+5. `channel.json` (always last)
+
+`channel.json` and every `.sig` are uploaded with `Cache-Control: no-cache`, so a re-signed release reaches clients
+right away. Release content is immutable and cached for a year.
+
+The file and its `.sig` are separate objects, so for a moment a client can see a new file with an old signature
+or the other way round. The CLI handles this: when a signature check on `channel.json` or `manifest.json` fails, it
+fetches both once more before it reports the failure. Launchers built on the SDK should do the same.
+
+## 4. Verify on the client
+
+### CLI
+
+`patch`, `scan` and `verify` take:
+
+| Flag | Effect |
+| --- | --- |
+| `--trusted-key <file>` | A public key file (one `PUBLIC KEY` PEM block, or DER) trusted to sign releases. Repeat it to trust several keys; a file holding more than one key is refused. Any key makes a valid signature required. |
+| `--insecure-no-verify` | Turns signature checking off even when `--trusted-key` is given. It prints a red warning. Development only. |
+
+```bash
+patchsync patch --url https://cdn.example.com/prod/ --install C:/Games/MyShard --trusted-key release-a.key.pub.pem
+```
+
+With a trusted key, `channel.json` is checked against `channel.json.sig` before it is read, and `manifest.json`
+against `manifest.json.sig` before it is parsed. With `--version`, `channel.json` is not read at all (and so not
+verified); only `manifest.json` and its `.sig` are checked. On success the command prints
+`Signature verified against trusted key(s) <key ids>`. On failure it names the file whose check failed, fetches once
+more, and if it still fails nothing in the install is touched and the command exits with code 4
+(`VerificationFailed`) and one of these messages:
+
+| Failure | Message |
+| --- | --- |
+| `.sig` missing | The release is not signed (`<file>.sig` missing). |
+| Signature does not match | The signature on `<file>` is invalid: the release may have been tampered with, or was changed without being re-signed. |
+| Signed only by other keys | `<file>` is signed by an untrusted key (the message lists the key ids found). |
+| `.sig` unreadable | The signature file `<file>.sig` is not valid. |
+
+What a rejected signature looks like (real output; `other.key.pub.pem` is a key that did not sign the release):
+
+```
+$ patchsync patch --url ./cdn/prod --install ./install --trusted-key other.key.pub.pem
+warning: Signature check of channel.json failed (NoTrustedSignature); fetching again in case a publish is in progress...
+error: channel.json is signed by an untrusted key: None of the 1 signature(s) is from a trusted key (signed by key id b94d30723df84214).
+hint: Check --trusted-key. Nothing was changed.
+$ echo $?
+4
+```
+
+and for a `channel.json` that was edited after it was signed:
+
+```
+error: The signature on channel.json is invalid: the release may have been tampered with, or was changed without being re-signed.
+hint: Nothing was changed.
+```
+
+With `--json` the same failures are `release.untrustedSigner`, `release.signatureInvalid`, `release.unsigned` and
+`release.signatureMalformed` (see the [error codes](cli-reference.md#errors)). [Troubleshooting](troubleshooting.md#signature-rejected)
+says what to do about each.
+
+Without `--trusted-key`, the commands print a one-line notice that the release is not verified and behave as
+before. The interactive wizards do not ask for trusted keys, so they never verify.
+
+### SDK
+
+Trust is configuration. The SDK never downloads keys from the CDN, because then whoever controls the CDN would
+choose the keys. Ship the public key with your launcher (embedded resource, config file, or constant).
+
+```csharp
+var options = new PatchClientOptions
+{
+    // One entry per trusted key; during a key rotation, ship both the old and the new key.
+    TrustedKeys = PatchClientOptions.ParseTrustedKeys([ReleaseKeyA, ReleaseKeyB]),
+    // The default, shown for clarity: with an empty key list the constructor throws instead of patching unverified.
+    RequireSignature = true,
+};
+using var client = new PatchSyncClient(storage, options); // storage rooted at the channel URL
+
+// Reads channel.json (checked against channel.json.sig), then loads the current release (checked against
+// manifest.json.sig).
+var release = await client.GetCurrentReleaseAsync(ct);
+await client.PatchAsync(installRoot, release, progress, ct);
+```
+
+The [SDK integration guide](sdk-integration.md) has the complete launcher flow, error handling and the rest of the
+client API.
+
+- `PatchClientOptions.ParseTrustedKeys` takes one key per string, as a PEM block or the base64 of the
+  SubjectPublicKeyInfo DER, which is convenient for keys stored as strings. `TrustedKey.FromPem` reads a `.pub.pem`
+  file and refuses text with more than one `PUBLIC KEY` block.
+- `RequireSignature` defaults to `true`: with no keys the `PatchSyncClient` constructor throws, so a launcher whose
+  key configuration is missing cannot silently accept unsigned releases. `false` is the explicit opt-out that turns
+  verification off, even when keys are configured; use it only in development (unsigned local builds).
+- Failures throw `ManifestSignatureException` (a `ManifestVerificationException`) with `Reason` = `Missing`,
+  `Malformed`, `NoTrustedSignature` or `Invalid`, and `SignedPath` naming the file.
+- Trust is established in two places only: `GetReleaseAsync` (through the `IManifestVerifier` hook, before the
+  manifest is parsed and before `chunks.bin` is requested) and `GetVerifiedChannelBytesAsync`.
+  `GetChannelAsync` and `GetCurrentReleaseAsync` build on these two. Read `channel.json` only through
+  `GetChannelAsync` (or `GetVerifiedChannelBytesAsync` for its raw bytes). The channel check uses
+  `TrustedKeys` only (a custom `ManifestVerifier` is not used for it); when signatures are not required the bytes are
+  returned unverified.
+- When a signature is required, `PatchAsync`, `ScanAsync`, `VerifyAsync` and `RepairAsync` refuse a
+  `LoadedRelease` that was built by hand or loaded with a verifier that does not authenticate.
+- A custom launcher can supply its own `IManifestVerifier` through `PatchClientOptions.ManifestVerifier`. When
+  signatures are required it must implement `IAuthenticatingManifestVerifier`, or its releases are refused. An
+  `IAuthenticatingManifestVerifier` must throw unless it cryptographically verified the manifest bytes: returning
+  normally marks the release authenticated.
+- The envelope primitives live in `PatchSync.Common.Signing`: `SignatureEnvelopeVerifier` checks a `.sig` against
+  content and trusted keys, `EnvelopeSigner` produces entries with a `SigningKey`. Both serve `manifest.json` and
+  `channel.json`.
+
+## 5. Key rotation
+
+Clients trust a fixed list of keys, so rotation goes through a period where both keys are trusted:
+
+1. Generate key B: `patchsync keygen --out release-b.key`.
+2. Ship launcher builds that trust both A and B.
+3. Publish with both keys, so every `.sig` carries an entry from A and one from B. Old launchers that trust only A
+   still verify through A's entry, and new launchers verify through either. A's signature over the same bytes is
+   what endorses B.
+   - **With `publish`:** keep A as `keyPath`, add B to `additionalKeyPaths`, and add B's public key to
+     `trustedKeyPaths` if you list trusted keys. Every publish from then on signs `manifest.json` and `channel.json`
+     with both keys. Do not use `sign --add` for published releases: `publish` re-signs with the workspace keys and
+     drops entries it did not make.
+   - **Hand-hosted trees** (you upload the files yourself): `patchsync sign <dir> --key A --key B`, or
+     `patchsync sign <dir> --key B --add` to append B to the existing envelopes, then upload the `.sig` files.
+4. When the old launchers are gone, sign with B only: set `keyPath` to B, remove it from `additionalKeyPaths`, and
+   remove A from `trustedKeyPaths` (by hand: `patchsync sign <dir> --key B`).
+
+If a private key leaks, start this procedure at once and ship launchers that no longer trust the leaked key. Until
+those launchers are installed, anyone with the leaked key can sign releases that old launchers accept.
+
+## Threat model
+
+Signing protects against:
+
+- A compromised CDN, bucket or storage account serving modified files or a different release.
+- Tampering in transit (for example a proxy or a plain-HTTP mirror).
+- A release published with the wrong key, when the workspace lists `trustedKeyPaths`.
+
+Signing does not protect against:
+
+- **Rollback by replay.** An attacker who controls the CDN can serve an older `channel.json` together with its
+  valid `.sig`, and clients will install that older, genuinely signed release. Clients do not yet reject a channel
+  that points to an older version than the one installed. This is planned after v1.
+- **Channel substitution under one key.** A launcher cannot pin the channel id it expects. Channels signed with the
+  same key are interchangeable: an attacker who controls the CDN can serve the signed `prod` `channel.json` (and its
+  releases) at the `beta` URL, or the reverse, and clients accept it. Use a separate key per channel if that matters.
+- **Withholding updates.** The attacker can serve nothing, or keep serving the current release.
+- **A stolen private key.** Protect the key (DPAPI, CI secrets) and rotate if it leaks.
+- **A compromised launcher or client machine.** Whoever can replace the launcher can replace the trusted keys.
+
+`--insecure-no-verify` and `RequireSignature = false` turn all of this off. Use them only in development.

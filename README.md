@@ -1,2 +1,37 @@
 # PatchSync
-File Patching &amp; Upload SDK &amp; CLI
+
+CDN-only delta patching for game clients: a .NET SDK for launchers and the `patchsync` command-line tool (with a
+terminal UI) for publishing. Players download only the parts of files that changed, straight from a plain CDN or
+bucket; every release is signed with your key; an interrupted update resumes safely. Version 1 targets Ultima Online
+shards (vanilla UOP/MUL clients and ModernUO client packs).
+
+- **Shard owners:** start with the [quickstart](docs/shard-owner-quickstart.md), then the hosting guide for your CDN.
+- **Launcher developers:** read the [SDK integration guide](docs/sdk-integration.md) and the
+  [MinimalLauncher sample](samples/MinimalLauncher/README.md).
+- **All documentation:** [docs/](docs/README.md), including [signing and keys](docs/signing-and-keys.md),
+  [troubleshooting](docs/troubleshooting.md) and the [CLI reference](docs/cli-reference.md).
+
+```bash
+patchsync init shard --quickstart --source ./game --target dir:./cdn
+```
+
+## Packages
+
+| Package | Purpose |
+|---|---|
+| `PatchSync.Common` | Chunking, release manifest, hashing and signing primitives. |
+| `PatchSync.SDK` | The client engine a launcher uses to patch, scan, verify and repair an install. |
+| `PatchSync.Formats.Uop`, `PatchSync.Formats.UoPack` | Format plugins for UO `.uop` containers and ModernUO client packs. |
+
+## Building from source
+
+```bash
+dotnet build -v q -clp:ErrorsOnly
+dotnet test --output minimal
+dotnet run --project PatchSync.CLI -- --help
+```
+
+Contributors: [dev-docs/](dev-docs/README.md) covers the design, architecture, release format, format plugins and
+testing. Pull requests target `main` and are squash-merged.
+
+See [LICENSE](LICENSE).

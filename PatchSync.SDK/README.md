@@ -1,0 +1,35 @@
+# PatchSync.SDK
+
+The PatchSync client engine for launchers: verifies a signed release, plans range downloads from a CDN, stages and commits file changes crash-safely, and tracks install state. Includes local and HTTP storage providers. Contains no game-specific code; add a format package such as `PatchSync.Formats.Uop`.
+
+## Install
+
+```
+dotnet add package PatchSync.SDK
+```
+
+## Usage
+
+Ship the shard owner's public release key in the launcher, point a storage provider at the channel URL, then load
+the channel's current release and patch the install folder to it:
+
+```csharp
+using PatchSync.SDK.Client;
+using PatchSync.SDK.Storage;
+
+const string ReleaseKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE..."; // from `patchsync keygen`; never download it
+var options = new PatchClientOptions
+{
+    TrustedKeys = PatchClientOptions.ParseTrustedKeys([ReleaseKey]),
+    RequireSignature = true, // the default: unsigned or tampered releases are refused, and no key throws
+};
+using var client = new PatchSyncClient(new HttpStorageProvider(new Uri("https://patch.example.com/prod/")), options);
+var release = await client.GetCurrentReleaseAsync();   // channel.json and manifest.json, both signature-checked
+await client.PatchAsync(@"C:\Games\MyShard", release); // downloads only what changed; crash-safe commit
+```
+
+Register format plugins (`PatchSync.Formats.Uop`, `PatchSync.Formats.UoPack`) in `PatchClientOptions.Formats` so
+unchanged `.uop` entries and pack records are reused. `ScanAsync`, `VerifyAsync` and `RepairAsync` take the same
+release. Failures throw typed exceptions; the SDK integration guide maps each one to a launcher message.
+
+See the [PatchSync documentation](https://github.com/modernuo/PatchSync/tree/main/docs) for the release layout, CLI and hosting guides.
