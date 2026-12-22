@@ -1,8 +1,8 @@
 namespace PatchSync.CLI.Services.Credentials;
 
 /// <summary>
-/// Builds the credential chain (D12, P7 rulings R-4/R-13): environment variables first, then the stored file (DPAPI on
-/// Windows, a 0600 file elsewhere). A publish profile's <c>CredentialSource</c> is advisory and does not change the order.
+/// Builds the credential chain: environment variables first, then the stored file (DPAPI on Windows, a 0600 file
+/// elsewhere).
 /// </summary>
 public static class CredentialStoreFactory
 {
@@ -26,7 +26,7 @@ public static class CredentialStoreFactory
     }
 
     /// <summary>
-    /// Windows: <c>%USERPROFILE%\.patchsync</c>, where credentials have always lived (existing files keep loading).
+    /// Windows: <c>%USERPROFILE%\.patchsync</c>.
     /// Elsewhere: <c>$XDG_CONFIG_HOME/patchsync</c>, falling back to <c>~/.config/patchsync</c>.
     /// </summary>
     public static string DefaultConfigDirectory(Func<string, string?> getenv, bool isWindows)

@@ -9,10 +9,10 @@ public sealed class InvalidReleaseException : FormatException
     public InvalidReleaseException(string message) : base(message) { }
 }
 
-/// <summary>The schema 2 release manifest (<c>manifest.json</c>).</summary>
+/// <summary>The release manifest (<c>manifest.json</c>).</summary>
 public sealed record ReleaseManifest
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 1;
 
     public required int SchemaVersion { get; init; }
     public required string Version { get; init; }
@@ -21,8 +21,8 @@ public sealed record ReleaseManifest
     public required ChunkTableRef ChunkTable { get; init; }
     public required IReadOnlyList<BundleRef> Bundles { get; init; }
     public required IReadOnlyList<ReleaseFile> Files { get; init; }
-    /// <summary>The managed set (D7). Always written; absent in JSON = exact (the listed files).</summary>
-    public ManagedSet Managed { get; init; } = ManagedSet.Exact;
+    /// <summary>The managed set: which install paths the release owns.</summary>
+    public required ManagedSet Managed { get; init; }
     public IReadOnlyDictionary<string, string>? Metadata { get; init; }
 }
 

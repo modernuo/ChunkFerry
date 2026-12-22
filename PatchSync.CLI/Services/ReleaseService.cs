@@ -785,7 +785,7 @@ public sealed class ReleaseService : IReleaseService
     /// <summary>
     /// Rewrites only <c>Version</c> in a copied release's manifest. <c>chunks.bin</c> and the bundles are pinned by
     /// size/SHA-256 and do not mention the version, so they stay valid. A rewrite deletes the now-stale
-    /// <c>manifest.json.sig</c>; publish signs the rewritten manifest again (R-18).
+    /// <c>manifest.json.sig</c>; publish signs the rewritten manifest again.
     /// </summary>
     internal static async Task UpdateManifestVersionAsync(string manifestPath, string newVersion, CancellationToken ct = default)
     {
@@ -825,11 +825,11 @@ public sealed class ReleaseService : IReleaseService
 
     /// <summary>
     /// Re-points the channel at an earlier published version by uploading a newly built and signed <c>channel.json</c>
-    /// (<c>.sig</c> first, R-19). Nothing else is uploaded and nothing remote is deleted.
+    /// (<c>.sig</c> first). Nothing else is uploaded and nothing remote is deleted.
     /// </summary>
     /// <remarks>
-    /// Before anything is written, the target's <c>manifest.json</c> must still be on the remote (<c>rollback.notOnRemote</c>,
-    /// R-22) and, when the workspace signs, carry a signature by a trusted key (<c>rollback.targetNotTrusted</c>): clients that
+    /// Before anything is written, the target's <c>manifest.json</c> must still be on the remote (<c>rollback.notOnRemote</c>)
+    /// and, when the workspace signs, carry a signature by a trusted key (<c>rollback.targetNotTrusted</c>): clients that
     /// require signatures would otherwise refuse the release the channel points at. Clients accept a channel that names an
     /// older version than the one installed (docs/signing-and-keys.md, "Rollback by replay"; downgrade refusal is
     /// post-v1), and the new channel.json's <c>updatedAt</c> is the rollback time, newer than the file it replaces.
@@ -876,7 +876,7 @@ public sealed class ReleaseService : IReleaseService
                 warnings.Add(new ServiceWarning(ChannelPublisher.UnsignedCode,
                     "channel.json is unsigned: no signing key is configured, so clients that require signatures will refuse it."));
 
-            // The target version folder (when it is still here) is ours until the rollback is recorded (R-21 pattern).
+            // The target version folder (when it is still here) is ours until the rollback is recorded.
             var versionPath = manager.GetVersionPath(channel, to);
             var hasLocalFolder = manager.VersionExists(channel, to);
             using var versionLock = hasLocalFolder ? BuildLock.TryAcquire(versionPath) : null;
@@ -960,9 +960,8 @@ public sealed class ReleaseService : IReleaseService
         }
     }
 
-    /// <summary>A history entry that went live on the channel at some point (PublishedAt, or a post-live status in older state files).</summary>
-    private static bool WasPublished(VersionHistoryEntry entry) =>
-        entry.PublishedAt is not null || entry.Status is VersionStatus.Live or VersionStatus.Superseded or VersionStatus.RolledBack;
+    /// <summary>A history entry that went live on the channel at some point.</summary>
+    private static bool WasPublished(VersionHistoryEntry entry) => entry.PublishedAt is not null;
 
     /// <summary>
     /// The default rollback target: the first published entry below the live one in the history (newest first) that was not
@@ -976,7 +975,7 @@ public sealed class ReleaseService : IReleaseService
     }
 
     /// <summary>
-    /// The target's manifest.json must be on the remote (R-22); when the workspace signs, its manifest.json.sig must verify
+    /// The target's manifest.json must be on the remote; when the workspace signs, its manifest.json.sig must verify
     /// with the trusted keys, or clients that require signatures would refuse the release channel.json points at.
     /// </summary>
     private static async Task<ServiceResult<RollbackResult>?> CheckRollbackTargetAsync(IUploadTarget target, string channel,

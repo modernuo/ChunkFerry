@@ -35,7 +35,7 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 #### Hosting format
 
 - A published release is plain static files, so any CDN or bucket that serves HTTP range requests can host it:
-  `channel.json` points at the current version, and `versions/<version>/` holds `manifest.json` (schema 2), its
+  `channel.json` points at the current version, and `versions/<version>/` holds `manifest.json` (schema 1), its
   signature `manifest.json.sig`, the chunk table `chunks.bin` and the chunk bundles `bundles/*.psb`. No server-side
   code, no per-version patch files.
 - Files are split with content-defined chunking (`fastcdc-v1`: 16 KiB minimum, 64 KiB average, 256 KiB maximum
@@ -118,8 +118,7 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
   compressed record-store record is a unit.
 - Installed files are always byte-identical to the published ones. A launcher without a plugin still installs
   correct files and only downloads more (warning `format-not-registered`).
-- Pre-1.6 (Brotli) packs are chunked as plain files. Moving from Brotli to zstd packs is a full download of the
-  changed files, by design.
+- A pack file of a kind, version or record codec the plugin does not know is chunked as a plain file.
 - `IFormatPlugin` and `FormatRegistry` in the SDK for registering plugins.
 - Measurements on real client packs are in [`dev-docs/benchmarks.md`](dev-docs/benchmarks.md).
 
@@ -134,7 +133,8 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 - Publishes to S3-compatible storage (Cloudflare R2, AWS S3 and others) or to a local folder (`dir:<folder>`).
   `channel.json` is uploaded last, so players never see a version whose files are not all uploaded.
 - Publish credentials come from the `PATCHSYNC_S3_*` environment variables or a stored credentials file
-  (DPAPI-encrypted on Windows, `0600` on Linux and macOS).
+  (DPAPI-encrypted on Windows, `0600` on Linux and macOS). S3 uploads use a built-in request signer, with no AWS SDK
+  dependency.
 - Global `--json` output with stable error and warning codes, and documented exit codes. See the
   [CLI reference](docs/cli-reference.md) and [troubleshooting](docs/troubleshooting.md).
 
@@ -145,24 +145,6 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 - Self-contained NativeAOT `patchsync` binaries for win-x64, win-arm64, linux-x64, linux-arm64 and osx-arm64, each
   with a separate `-symbols` archive, and `SHA256SUMS.txt` to verify the downloads. The Linux binaries need glibc
   2.35 or later (Ubuntu 22.04, Debian 12); musl (Alpine) is not supported.
-
-### Changed
-
-Compared with the pre-release builds:
-
-- Releases use the schema 2 manifest and the chunk bundle layout above. Releases built by pre-release builds must be
-  rebuilt.
-- Format plugins replace the earlier UOP-specific delta.
-- The CLI executable is named `patchsync`, and its JSON output uses camelCase names and enum values.
-- `status` now covers what `info`, `versions list` and `files list` used to show.
-
-### Removed
-
-- Commands `info` (use `status --manifest`), `upload` (use `publish`), `cdn` (use `init` storage options and the
-  credential environment variables) and `fonts`; subcommands `versions list`, `versions check` and `files list`.
-  Each exits with code 2 and names its replacement.
-- `build` options `--output`, `--base-url`, `--fallback-url` and `--staged`.
-- The AWS SDK dependency: S3 uploads use a built-in signer.
 
 [Unreleased]: https://github.com/modernuo/PatchSync/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/modernuo/PatchSync/releases/tag/v1.0.0

@@ -88,10 +88,6 @@ internal static class PackMagic
     public const uint RMDT = 0x54444D52;
 
     /// <summary>True for a magic pack-format.md documents for a current file type.</summary>
-    /// <remarks>
-    /// The retired magics <c>HUES</c> (<c>hues.bin</c>), <c>TLTD</c> (the compact <c>tiledata.bin</c> of older packs)
-    /// and <c>TLDX</c> (<c>tiledata_ext.bin</c>) are deliberately not known: readers ignore or refuse those files.
-    /// </remarks>
     public static bool IsKnown(uint magic) => magic switch
     {
         PPAK or SPRS or UORG or TILE or HERW or RADC or MLTI or LGHT or TART or EQCV or LAYR or LCLS

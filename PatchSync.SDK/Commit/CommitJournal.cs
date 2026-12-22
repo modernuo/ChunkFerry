@@ -20,7 +20,7 @@ internal sealed record JournalMove(string From, string To, string Sha256);
 /// </summary>
 /// <param name="Managed">
 /// The release's managed set. Replay refuses a <c>rules</c> journal that deletes a path outside it and outside the
-/// previous install's managed files. Absent (older journals) = <c>exact</c>, whose scope is the listed paths.
+/// previous install's managed files.
 /// </param>
 internal sealed record CommitJournal(
     int Schema,
@@ -29,7 +29,7 @@ internal sealed record CommitJournal(
     IReadOnlyList<JournalMove> Moves,
     IReadOnlyList<string> Deletes,
     InstallState State,
-    ManagedSet? Managed = null)
+    ManagedSet Managed)
 {
     public const int CurrentSchema = 1;
 }
@@ -161,11 +161,9 @@ internal static partial class CommitJournalStore
                 if (!deletes.Add(delete)) return Fail($"duplicate delete '{delete}'", out problem);
             }
 
-            if (journal.Managed is not null)
-            {
-                try { ManagedScope.Create(journal.Managed, []); }
-                catch (InvalidReleaseException ex) { return Fail($"invalid managed set: {ex.Message}", out problem); }
-            }
+            if (journal.Managed is null) return Fail("no managed set", out problem);
+            try { ManagedScope.Create(journal.Managed, []); }
+            catch (InvalidReleaseException ex) { return Fail($"invalid managed set: {ex.Message}", out problem); }
 
             if (!InstallState.TryNormalize(journal.State, out var state, out var stateProblem))
                 return Fail($"state with {stateProblem}", out problem);

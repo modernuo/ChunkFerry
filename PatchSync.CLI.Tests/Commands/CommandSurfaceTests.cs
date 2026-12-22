@@ -6,10 +6,9 @@ using PatchSync.CLI.Services;
 
 namespace PatchSync.CLI.Tests.Commands;
 
-/// <summary>The D13 command table, removed commands, parse errors, help and the documented exit codes.</summary>
+/// <summary>The command table, parse errors, help and the documented exit codes.</summary>
 public sealed class CommandSurfaceTests
 {
-    /// <summary>D13's commands plus <c>files</c> and <c>versions</c> (kept as maintenance commands, P7 R-32).</summary>
     private static readonly string[] Surface =
         ["init", "status", "files", "versions", "build", "publish", "promote", "rollback", "keygen", "sign", "patch", "repair", "scan",
          "verify", "tui"];
@@ -27,7 +26,6 @@ public sealed class CommandSurfaceTests
         Assert.Equal(Surface, CliBuilder.CommandNames);
         Assert.Equal(["add", "remove", "set-strategy"], root.Subcommands.Single(c => c.Name == "files").Subcommands.Select(c => c.Name).Order());
         Assert.Equal(["cleanup"], root.Subcommands.Single(c => c.Name == "versions").Subcommands.Select(c => c.Name));
-        Assert.DoesNotContain(names, CliBuilder.RemovedCommands.ContainsKey);
     }
 
     /// <summary>
@@ -53,45 +51,10 @@ public sealed class CommandSurfaceTests
     }
 
     [Theory]
-    [InlineData("upload")]
-    [InlineData("info")]
-    [InlineData("cdn")]
-    [InlineData("fonts")]
-    public async Task RemovedCommands_Exit2(string command)
-    {
-        var cli = new CliHarness();
-
-        Assert.Equal(ExitCodes.Usage, await cli.RunAsync(command));
-
-        Assert.Empty(cli.Services.Requests);
-        var stderr = cli.Stderr.ToString();
-        Assert.Contains($"'{command}' was removed", stderr);
-        Assert.Contains("hint: ", stderr);
-        Assert.Equal("", cli.Stdout.ToString());
-    }
-
-    [Theory]
-    [InlineData("upload")]
-    [InlineData("cdn")]
-    public async Task RemovedCommands_Json_OneUsageEnvelope(string command)
-    {
-        var cli = new CliHarness();
-
-        Assert.Equal(ExitCodes.Usage, await cli.RunAsync(command, "--json"));
-
-        using var doc = JsonDocument.Parse(cli.Stdout.ToString());
-        Assert.Equal("usage.removedCommand", doc.RootElement.GetProperty("error").GetProperty("code").GetString());
-        Assert.Equal(ExitCodes.Usage, doc.RootElement.GetProperty("exitCode").GetInt32());
-        Assert.Equal("", cli.Stderr.ToString());
-    }
-
-    [Theory]
     [InlineData("frobnicate")]
     [InlineData("status", "--no-such-option")]
     [InlineData("build", "--version")]
     [InlineData("scan", "--url", "u", "--install", "i", "--fail-if-outdated", "maybe")]
-    [InlineData("build", "--output", "out", "--version", "1.0")]
-    [InlineData("build", "--base-url", "https://x", "--version", "1.0")]
     public async Task ParseErrors_Exit2_NoServiceCall(params string[] args)
     {
         var cli = new CliHarness();
@@ -114,21 +77,6 @@ public sealed class CommandSurfaceTests
 
         Assert.Contains("Usage:", cli.Stdout.ToString());
         Assert.Empty(cli.Services.Requests);
-    }
-
-    [Fact]
-    public async Task Help_HidesAliases()
-    {
-        var cli = new CliHarness();
-
-        await cli.RunAsync("build", "--help");
-        await cli.RunAsync("patch", "--help");
-
-        var help = cli.Stdout.ToString();
-        Assert.Contains("--source", help);
-        Assert.Contains("--install", help);
-        Assert.DoesNotContain("--input", help);
-        Assert.DoesNotContain("--path", help);
     }
 
     [Fact]

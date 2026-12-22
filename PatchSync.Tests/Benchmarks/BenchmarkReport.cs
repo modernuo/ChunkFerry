@@ -7,7 +7,7 @@ namespace PatchSync.Tests.Benchmarks;
 /// <param name="CompressionLevel">zstd level of every build in the run.</param>
 public sealed record BenchmarkEnvironment(DateTime DateUtc, string Machine, int Cores, int CompressionLevel, string? GitCommit);
 
-/// <summary>Writes <c>dev-docs/benchmarks.md</c> (P6 T7): the evidence for v1 release criterion 5.</summary>
+/// <summary>Writes <c>dev-docs/benchmarks.md</c>: the evidence for release criterion 5.</summary>
 public static class BenchmarkReport
 {
     public const string Command =
@@ -19,16 +19,11 @@ public static class BenchmarkReport
     /// <param name="notes">Paragraphs about the data, placed after the environment table.</param>
     /// <param name="uopNote">Context for the UOP table (for example why it has no real-data rows).</param>
     /// <param name="indexCosts">First-index timings (plain vs plugin).</param>
-    /// <param name="zstdPackPairMeasured">Whether some pack upgrade has zstd-era (Kind 3) files on both sides.</param>
-    /// <param name="epochPairs">Upgrades (<c>"from → to"</c>) that cross a codec epoch (Brotli → zstd).</param>
-    /// <param name="epochDedup">Per epoch upgrade, the in-release dedup of the new version's Kind 3 files, plain vs plugin.</param>
-    /// <param name="uopEditRows">UOP rows from real files with synthetic edits (I2), in their own section.</param>
+    /// <param name="uopEditRows">UOP rows from real files with synthetic edits, in their own section.</param>
     /// <param name="uopEditNote">How <paramref name="uopEditRows"/> were made.</param>
     public static void WriteMarkdown(string path, IReadOnlyList<BenchmarkRow> packRows, IReadOnlyList<BenchmarkRow> uopRows,
         BenchmarkEnvironment env, IReadOnlyList<string>? notes = null, string? uopNote = null, IReadOnlyList<IndexCost>? indexCosts = null,
-        bool zstdPackPairMeasured = false, IReadOnlySet<string>? epochPairs = null,
-        IReadOnlyDictionary<string, KindThreeDedup>? epochDedup = null, IReadOnlyList<BenchmarkRow>? uopEditRows = null,
-        string? uopEditNote = null)
+        IReadOnlyList<BenchmarkRow>? uopEditRows = null, string? uopEditNote = null)
     {
         ArgumentNullException.ThrowIfNull(packRows);
         ArgumentNullException.ThrowIfNull(uopRows);
@@ -109,8 +104,7 @@ public static class BenchmarkReport
             md.AppendLine();
         }
 
-        WriteCriterion(md, packRows, uopRows.Concat(uopEditRows ?? []).ToArray(), zstdPackPairMeasured, epochPairs ?? new HashSet<string>(),
-            epochDedup ?? new Dictionary<string, KindThreeDedup>());
+        WriteCriterion(md, packRows, uopRows.Concat(uopEditRows ?? []).ToArray());
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         File.WriteAllText(path, md.ToString().ReplaceLineEndings("\n"));
     }
@@ -162,7 +156,7 @@ public static class BenchmarkReport
         md.AppendLine("file at the same path in the old version. *Reused* = stored SHA-256 present in the old file. D9.3 = decoded bytes");
         md.AppendLine("present in the old file but stored bytes not (a non-deterministic or re-tuned encoder). D9.2 = Kind 3 files where");
         md.AppendLine("every frame after the first changed one also changed (≥ 2 such frames). *Opaque* = pack files whose old or new");
-        md.AppendLine("version has no units (Brotli, or a Kind 0 file that is not a record store), so nothing is compared there.");
+        md.AppendLine("version has no units (an unknown kind or codec, or a Kind 0 file that is not a record store), so nothing is compared there.");
         md.AppendLine();
         md.AppendLine("| Upgrade | Units | Reused | D9.3 decoded-same / stored-different | D9.2 frame cascades | Opaque files | Opaque reasons |");
         md.AppendLine("|---|---:|---:|---:|---:|---:|---|");
@@ -176,16 +170,14 @@ public static class BenchmarkReport
         md.AppendLine();
     }
 
-    private static void WriteCriterion(StringBuilder md, IReadOnlyList<BenchmarkRow> packRows, IReadOnlyList<BenchmarkRow> uopRows,
-        bool zstdPackPairMeasured, IReadOnlySet<string> epochPairs, IReadOnlyDictionary<string, KindThreeDedup> epochDedup)
+    private static void WriteCriterion(StringBuilder md, IReadOnlyList<BenchmarkRow> packRows, IReadOnlyList<BenchmarkRow> uopRows)
     {
         md.AppendLine("## Release criterion 5");
         md.AppendLine();
         md.AppendLine("> Formats: delta patching works for UOP containers and ModernUO packs (frame/record level), measured on real data.");
         md.AppendLine();
-        md.AppendLine("Proposed acceptance rule (**pending owner sign-off**; release criterion 5 in design.md): *plugin wire ≤ plain");
-        md.AppendLine("wire on every pair within one codec era; on a format-epoch pair, plugin ≤ plain × 1.001.* `alt:` rows are rejected");
-        md.AppendLine("designs measured for the record and are not judged.");
+        md.AppendLine("Acceptance rule (release criterion 5 in design.md): *plugin wire ≤ plain wire on every pair.* `alt:` rows are");
+        md.AppendLine("rejected designs measured for the record and are not judged.");
         md.AppendLine();
         md.AppendLine("Plugin delta vs plain delta, per upgrade:");
         md.AppendLine();
@@ -200,18 +192,15 @@ public static class BenchmarkReport
                 var excess = plugin.WireBytes > plain.WireBytes
                     ? $"; +{plugin.WireBytes - plain.WireBytes:N0} bytes, from local {Mb(plugin.BytesFromLocal)} vs {Mb(plain.BytesFromLocal)}"
                     : "";
-                var epoch = epochPairs.Contains(pair.Key);
-                var holds = epoch ? plugin.WireBytes <= plain.WireBytes * 1.001 : plugin.WireBytes <= plain.WireBytes;
+                var holds = plugin.WireBytes <= plain.WireBytes;
                 ruleHolds &= holds;
-                md.AppendLine($"- {pair.Key}{(epoch ? " (format epoch)" : "")}: {verdict} ({plugin.Mode} {Mb(plugin.WireBytes)} vs plain " +
+                md.AppendLine($"- {pair.Key}: {verdict} ({plugin.Mode} {Mb(plugin.WireBytes)} vs plain " +
                               $"{Mb(plain.WireBytes)}, {Ratio(plugin.WireBytes, plain.WireBytes)}{excess})" +
-                              $"{(IsSynthetic(plugin) ? ", synthetic data" : IsEdited(plugin) ? ", real files with synthetic edits" : "")}; proposed rule {(holds ? "holds" : "**fails**")}.");
-                if (epoch && plugin.WireBytes > plain.WireBytes)
-                    md.AppendLine("  - " + EpochCause(plugin.WireBytes - plain.WireBytes, epochDedup.GetValueOrDefault(pair.Key)));
+                              $"{(IsSynthetic(plugin) ? ", synthetic data" : IsEdited(plugin) ? ", real files with synthetic edits" : "")}; rule {(holds ? "holds" : "**fails**")}.");
             }
         }
         md.AppendLine();
-        md.AppendLine(ruleHolds ? "The proposed rule holds on every measured upgrade." : "The proposed rule **fails** on at least one upgrade above.");
+        md.AppendLine(ruleHolds ? "The rule holds on every measured upgrade." : "The rule **fails** on at least one upgrade above.");
         md.AppendLine();
 
         var diagnosed = packRows.Where(r => r.Units is not null).ToArray();
@@ -228,21 +217,6 @@ public static class BenchmarkReport
         }
         md.AppendLine();
 
-        if (diagnosed.Length > 0 && !zstdPackPairMeasured)
-        {
-            md.AppendLine("**Pack half: not yet shown on real data.** No measured pack upgrade compares two zstd-era packs (Kind 3 pages");
-            md.AppendLine("and regions, codec-2 records), so no zstd frame or record is reused at unit level and the D9 checks above see no");
-            md.AppendLine("comparable zstd units. The pack half of criterion 5 needs a second zstd-era pack, which the owner supplies (for");
-            md.AppendLine("example by re-converting an older client source with the current converter into a new `classic-*` folder outside");
-            md.AppendLine("the repo); then re-run this benchmark.");
-            md.AppendLine();
-        }
-        else if (diagnosed.Length > 0)
-        {
-            md.AppendLine("At least one measured pack upgrade compares two zstd-era packs: its *Reused* count is frame/record-level reuse.");
-            md.AppendLine();
-        }
-
         var realUop = uopRows.Where(r => !IsSynthetic(r) && !IsEdited(r)).ToArray();
         if (realUop.Length == 0)
         {
@@ -251,23 +225,6 @@ public static class BenchmarkReport
             md.AppendLine("client versions (`PATCHSYNC_UO_CLIENT_OLD` and `PATCHSYNC_UO_CLIENT`).");
             md.AppendLine();
         }
-    }
-
-    /// <summary>The excess on an epoch pair, explained only as far as the measured Kind 3 dedup supports.</summary>
-    private static string EpochCause(long excess, KindThreeDedup? d)
-    {
-        if (d is null)
-            return "Likely cause (not verified): the new version's Kind 3 frames are whole units of new content, which dedup less " +
-                   "within the release than plain FastCDC chunks.";
-        var plainSaved = d.Bytes - d.PlainUniqueBytes;
-        var pluginSaved = d.Bytes - d.PluginUniqueBytes;
-        var measured = $"Measured on the new version's {d.Files:N0} Kind 3 files ({Mb(d.Bytes)}): plain cuts {d.PlainChunks:N0} chunks " +
-                       $"and dedups {plainSaved:N0} bytes within them; the plugin cuts {d.PluginChunks:N0} (one per frame or group) " +
-                       $"and dedups {pluginSaved:N0} bytes.";
-        return plainSaved > pluginSaved
-            ? $"{measured} The plugin's whole-frame units dedup {plainSaved - pluginSaved:N0} bytes less (before compression), " +
-              $"consistent with the +{excess:N0} wire bytes; the excess was not traced chunk by chunk."
-            : $"{measured} Kind 3 dedup does not explain the +{excess:N0} wire bytes (cause not verified).";
     }
 
     private static bool IsSynthetic(BenchmarkRow r) => r.From.StartsWith("synthetic", StringComparison.Ordinal);

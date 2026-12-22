@@ -86,7 +86,7 @@ public class ManagedScopeTests
         Assert.Throws<InvalidReleaseException>(() => Rules(Include("a//b")));
 
     [Fact]
-    public void Json_RoundTrips_AndAbsentManagedIsExact()
+    public void Json_RoundTrips_AndAbsentManagedIsRejected()
     {
         var managed = new ManagedSet
         {
@@ -109,15 +109,12 @@ public class ManagedScopeTests
         foreach (var p in doc.RootElement.EnumerateObject())
             if (p.Name != "managed") withoutManaged[p.Name] = p.Value.Clone();
         var absentJson = JsonSerializer.Serialize(withoutManaged);
-        var absent = JsonSerializer.Deserialize(absentJson, ReleaseManifestJsonContext.Default.ReleaseManifest)!;
-        Assert.Equal(ManagedMode.Exact, absent.Managed.Mode);
-        Assert.Empty(absent.Managed.Rules);
-        Assert.Equal(ManagedMode.Exact, ManagedScope.Create(absent).Mode);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(absentJson, ReleaseManifestJsonContext.Default.ReleaseManifest));
     }
 
     private static ReleaseManifest ManifestWith(ManagedSet managed, params string[] paths) => new()
     {
-        SchemaVersion = 2,
+        SchemaVersion = 1,
         Version = "1.0.0",
         BuildDate = DateTime.UnixEpoch,
         Chunking = new ChunkingParameters("fastcdc-v1", 16 * 1024, 64 * 1024, 256 * 1024, 2),

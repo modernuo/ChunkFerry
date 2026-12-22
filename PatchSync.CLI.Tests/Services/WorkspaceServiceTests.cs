@@ -77,31 +77,6 @@ public sealed class WorkspaceServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Init_NewConfig_HasNoCompressionSetting()
-    {
-        var folder = Folder("ws");
-        await InitAsync(folder);
-
-        using var doc = JsonDocument.Parse(ConfigText(folder));
-        Assert.False(doc.RootElement.GetProperty("defaults").TryGetProperty("compression", out _));
-    }
-
-    [Fact]
-    public async Task Init_OldConfigWithCompression_StillLoads()
-    {
-        var folder = Folder("ws");
-        await InitAsync(folder);
-        var path = Path.Combine(folder, WorkspaceManager.WorkspaceConfigFileName);
-        var text = File.ReadAllText(path).Replace(
-            "\"defaults\": {", "\"defaults\": {\n    \"compression\": { \"enabled\": true, \"algorithm\": \"zstd\", \"level\": 9 },");
-        File.WriteAllText(path, text);
-
-        var status = await _service.StatusAsync(new StatusRequest(folder), Ct);
-
-        Assert.True(status.Ok, status.Error?.Message);
-    }
-
-    [Fact]
     public async Task Init_Twice_IsIdempotent_AlreadyExistedTrue_NoOverwrite()
     {
         var folder = Folder("ws");
@@ -645,18 +620,6 @@ public sealed class WorkspaceServiceTests : IDisposable
         Assert.Equal("staged", data.GetProperty("versions")[0].GetProperty("status").GetString());
         Assert.Equal("alwaysCompressed", data.GetProperty("files").GetProperty("entries")[0].GetProperty("strategy").GetString());
         Assert.Equal("1.0.0", data.GetProperty("manifestInfo").GetProperty("version").GetString());
-    }
-
-    [Fact]
-    public async Task Init_NewConfig_DoesNotWriteCredentialSource()
-    {
-        var folder = Folder("ws");
-
-        var result = await _service.InitAsync(new InitRequest(folder, Storage: Storage()), null, Ct);
-
-        Assert.True(result.Ok, result.Error?.Message);
-        // R-4: credentials resolve environment first, then the store; the advisory field is no longer written.
-        Assert.DoesNotContain("credentialSource", ConfigText(folder), StringComparison.OrdinalIgnoreCase);
     }
 
     // ---- fix round 1 ----

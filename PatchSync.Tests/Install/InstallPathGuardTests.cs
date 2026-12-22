@@ -96,7 +96,7 @@ public sealed class InstallPathGuardTests : IDisposable
     private static CommitJournal Journal(IReadOnlyList<JournalMove> moves, IReadOnlyList<string> deletes, ManagedSet? managed = null) =>
         new(CommitJournal.CurrentSchema, "2.0", new string('2', 64), moves, deletes,
             new InstallState { Version = "2.0", ManifestSha256 = new string('2', 64), ManagedFiles = [.. moves.Select(m => m.To)] },
-            managed);
+            managed ?? ManagedSet.Exact);
 
     [Fact]
     public async Task Replay_LinkAppearedBeforeReplay_MoveSkippedAsInconsistent()

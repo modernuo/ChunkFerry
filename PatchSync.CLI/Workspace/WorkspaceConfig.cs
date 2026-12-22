@@ -10,7 +10,7 @@ namespace PatchSync.CLI.Workspace;
 /// </summary>
 public sealed class WorkspaceConfig
 {
-    /// <summary>JSON schema version for forward compatibility</summary>
+    /// <summary>Schema version (<see cref="WorkspaceManager.SchemaVersion"/>); loading refuses any other.</summary>
     public int SchemaVersion { get; set; } = 1;
 
     /// <summary>Project identification and metadata</summary>
@@ -74,15 +74,12 @@ public sealed class BuildDefaults
     /// <summary>Chunking algorithm settings</summary>
     public ChunkingDefaults? Chunking { get; set; }
 
-    /// <summary>Compression settings for fallback files</summary>
-    public CompressionDefaults? Compression { get; set; }
-
-    /// <summary>The managed set (D7) written into every release. Null: exact (exactly the built files).</summary>
+    /// <summary>The managed set written into every release. Null: exact (exactly the built files).</summary>
     public ManagedConfig? Managed { get; set; }
 }
 
 /// <summary>
-/// The workspace's managed set (D7): a preset, rules and excludes. The rules are, in order: the preset's, then
+/// The workspace's managed set: a preset, rules and excludes. The rules are, in order: the preset's, then
 /// <see cref="Rules"/>, then one exclude rule per <see cref="Exclude"/> pattern; the last matching rule decides, so the
 /// excludes win. Patterns are <see cref="GlobPattern"/>s.
 /// </summary>
@@ -188,21 +185,6 @@ public sealed class ChunkingDefaults
 }
 
 /// <summary>
-/// Default compression settings for fallback files
-/// </summary>
-public sealed class CompressionDefaults
-{
-    /// <summary>Whether to generate compressed fallback files</summary>
-    public bool Enabled { get; set; } = true;
-
-    /// <summary>Compression algorithm (e.g., "zstd", "gzip")</summary>
-    public string Algorithm { get; set; } = "zstd";
-
-    /// <summary>Compression level (algorithm-specific)</summary>
-    public int Level { get; set; } = 9;
-}
-
-/// <summary>
 /// Configuration for a release channel (e.g., prod, beta, dev)
 /// </summary>
 public sealed class ChannelConfig
@@ -260,12 +242,6 @@ public sealed class PublishProfile
 
     /// <summary>Public URL for accessing uploaded files</summary>
     public string? PublicUrl { get; set; }
-
-    /// <summary>
-    /// Advisory only (P7 R-4): "environment", "stored" or "prompt". Credentials always resolve environment first, then the
-    /// stored file. Read so existing workspaces load; new workspaces do not write it (null).
-    /// </summary>
-    public string? CredentialSource { get; set; }
 
     /// <summary>Use path-style URLs for S3 requests</summary>
     public bool PathStyle { get; set; } = true;

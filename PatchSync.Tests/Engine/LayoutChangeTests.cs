@@ -99,7 +99,7 @@ public sealed class LayoutChangeTests : IDisposable
         await Patch("2.0.0");
         Assert.False(Directory.Exists(Full("a")), "the deletes prune the directories they empty");
         Assert.True(Directory.Exists(InstallLayout.StateDir(Install)));
-        // An older client (or a crash) left an empty directory behind: the commit removes it before the move.
+        // A crash left an empty directory behind: the commit removes it before the move.
         Directory.CreateDirectory(Full("a"));
         await Patch("3.0.0");
 
@@ -303,7 +303,7 @@ public sealed class LayoutChangeTests : IDisposable
         File.WriteAllText(Full("a/b/x.bin"), "x");
         File.WriteAllText(Full("a/player.txt"), "player");
         var journal = new CommitJournal(CommitJournal.CurrentSchema, "2.0", new string('2', 64), [], ["a/b/x.bin"],
-            new InstallState { Version = "2.0", ManifestSha256 = new string('2', 64) });
+            new InstallState { Version = "2.0", ManifestSha256 = new string('2', 64) }, ManagedSet.Exact);
         await CommitJournalStore.WriteAsync(Install, journal, Ct);
 
         await JournalReplayer.ReplayIfPresentAsync(Install, cache: null, new List<PatchWarning>());

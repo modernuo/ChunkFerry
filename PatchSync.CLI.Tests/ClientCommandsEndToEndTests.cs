@@ -92,7 +92,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         await using var host = new LoopbackCdnHost(cdn);
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "install");
-        string[] Args(params string[] extra) => ["--url", url, "--path", install, .. extra];
+        string[] Args(params string[] extra) => ["--url", url, "--install", install, .. extra];
 
         Assert.Equal(0, await TestCli.RunAsync("patch", Args("--multi-range", "true"), _writer, ct));
         AssertInstalled(install);
@@ -133,14 +133,14 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var install = Path.Combine(_root, "install");
         Directory.CreateDirectory(install);
 
-        Assert.Equal(1, await TestCli.RunAsync("scan", ["--url", url, "--path", install, "--version", "9.9"], _writer, ct));
+        Assert.Equal(1, await TestCli.RunAsync("scan", ["--url", url, "--install", install, "--version", "9.9"], _writer, ct));
         Assert.Contains("no such release", TakeOutput()); // 404 for versions/9.9/manifest.json
-        Assert.Equal(2, await TestCli.RunAsync("patch", ["--url", url, "--path", install, "--version", "../1.0"], _writer, ct));
+        Assert.Equal(2, await TestCli.RunAsync("patch", ["--url", url, "--install", install, "--version", "../1.0"], _writer, ct));
         Assert.Contains("Invalid version '../1.0'", TakeOutput());
-        Assert.Equal(1, await TestCli.RunAsync("patch", ["--url", host.BaseUrl.ToString(), "--path", install], _writer, ct));
+        Assert.Equal(1, await TestCli.RunAsync("patch", ["--url", host.BaseUrl.ToString(), "--install", install], _writer, ct));
         Assert.Contains("No channel.json", TakeOutput());
         using (InstallLock.Acquire(install))
-            Assert.Equal(1, await TestCli.RunAsync("patch", ["--url", url, "--path", install], _writer, ct));
+            Assert.Equal(1, await TestCli.RunAsync("patch", ["--url", url, "--install", install], _writer, ct));
         Assert.Contains("is using this install", TakeOutput());
         Assert.False(File.Exists(Path.Combine(install, "a.bin")));
     }
@@ -154,11 +154,11 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "never-created");
 
-        Assert.Equal(1, await TestCli.RunAsync("patch", ["--url", url, "--path", install, "--version", "9.9"], _writer, ct));
+        Assert.Equal(1, await TestCli.RunAsync("patch", ["--url", url, "--install", install, "--version", "9.9"], _writer, ct));
         Assert.Contains("no such release", TakeOutput());
         Assert.False(Directory.Exists(install));
 
-        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--path", install], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--install", install], _writer, ct));
         AssertInstalled(install);
     }
 
@@ -190,14 +190,14 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var install = Path.Combine(_root, "install");
         var trusted = WriteTrustedKey(key, "trusted.pub.pem");
 
-        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--path", install, "--trusted-key", trusted], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--install", install, "--trusted-key", trusted], _writer, ct));
         AssertInstalled(install);
         Assert.Contains($"Signature verified against trusted key(s) {key.KeyId}", Flat(TakeOutput()));
         Assert.Contains(cdn.Requests, r => r.Path == "prod/channel.json.sig");
         Assert.Contains(cdn.Requests, r => r.Path == "prod/versions/1.0/manifest.json.sig");
 
-        Assert.Equal(0, await TestCli.RunAsync("scan", ["--url", url, "--path", install, "--trusted-key", trusted], _writer, ct));
-        Assert.Equal(0, await TestCli.RunAsync("verify", ["--url", url, "--path", install, "--trusted-key", trusted], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("scan", ["--url", url, "--install", install, "--trusted-key", trusted], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("verify", ["--url", url, "--install", install, "--trusted-key", trusted], _writer, ct));
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var install = Path.Combine(_root, "never-created");
         var trusted = WriteTrustedKey(key, "trusted.pub.pem");
 
-        Assert.Equal(4, await TestCli.RunAsync("patch", ["--url", url, "--path", install, "--trusted-key", trusted], _writer, ct));
+        Assert.Equal(4, await TestCli.RunAsync("patch", ["--url", url, "--install", install, "--trusted-key", trusted], _writer, ct));
         var output = Flat(TakeOutput());
         Assert.Contains("The release is not signed (channel.json.sig missing)", output);
         Assert.Contains("Signature check of channel.json failed (Missing); fetching again", output);
@@ -220,7 +220,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         Assert.Equal(2, cdn.Requests.Count(r => r.Path == "prod/channel.json.sig"));
 
         // With --version, channel.json is not read: the manifest's own signature is required.
-        Assert.Equal(4, await TestCli.RunAsync("patch", ["--url", url, "--path", install, "--version", "1.0", "--trusted-key", trusted], _writer, ct));
+        Assert.Equal(4, await TestCli.RunAsync("patch", ["--url", url, "--install", install, "--version", "1.0", "--trusted-key", trusted], _writer, ct));
         var versionOutput = Flat(TakeOutput());
         Assert.Contains("The release is not signed (versions/1.0/manifest.json.sig missing)", versionOutput);
         Assert.Contains("Signature check of manifest.json failed (Missing); fetching again", versionOutput);
@@ -241,7 +241,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var install = Path.Combine(_root, "install");
         Directory.CreateDirectory(install);
 
-        Assert.Equal(4, await TestCli.RunAsync("scan", ["--url", url, "--path", install, "--trusted-key", WriteTrustedKey(other, "other.pub.pem")], _writer, ct));
+        Assert.Equal(4, await TestCli.RunAsync("scan", ["--url", url, "--install", install, "--trusted-key", WriteTrustedKey(other, "other.pub.pem")], _writer, ct));
         var untrusted = Flat(TakeOutput());
         Assert.Contains("signed by an untrusted key", untrusted);
         Assert.Contains(signer.KeyId, untrusted);
@@ -251,7 +251,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var bytes = File.ReadAllBytes(manifest);
         bytes[^1] = bytes[^1] == (byte)'\n' ? (byte)' ' : (byte)'\n';
         File.WriteAllBytes(manifest, bytes);
-        Assert.Equal(4, await TestCli.RunAsync("scan", ["--url", url, "--path", install, "--trusted-key", WriteTrustedKey(signer, "signer.pub.pem")], _writer, ct));
+        Assert.Equal(4, await TestCli.RunAsync("scan", ["--url", url, "--install", install, "--trusted-key", WriteTrustedKey(signer, "signer.pub.pem")], _writer, ct));
         Assert.Contains("the release may have been tampered with", Flat(TakeOutput()));
     }
 
@@ -272,7 +272,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "install");
 
-        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--path", install, "--trusted-key", WriteTrustedKey(key, "k.pub.pem")], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--install", install, "--trusted-key", WriteTrustedKey(key, "k.pub.pem")], _writer, ct));
         AssertInstalled(install);
         Assert.Equal(2, sigRequests);
         Assert.Equal(2, cdn.Requests.Count(r => r.Path == "prod/channel.json"));
@@ -288,22 +288,22 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "install");
 
-        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--path", install], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--install", install], _writer, ct));
         Assert.Contains("not verified", Flat(TakeOutput()));
         Assert.DoesNotContain(cdn.Requests, r => r.Path.EndsWith(".sig", StringComparison.Ordinal));
 
         // The insecure flag wins over a trusted key: the unsigned release loads, with a warning.
         Assert.Equal(0, await TestCli.RunAsync("patch",
-            ["--url", url, "--path", install, "--trusted-key", WriteTrustedKey(key, "k.pub.pem"), "--insecure-no-verify"], _writer, ct));
+            ["--url", url, "--install", install, "--trusted-key", WriteTrustedKey(key, "k.pub.pem"), "--insecure-no-verify"], _writer, ct));
         Assert.Contains("--insecure-no-verify", Flat(TakeOutput()));
         Assert.DoesNotContain(cdn.Requests, r => r.Path.EndsWith(".sig", StringComparison.Ordinal));
 
-        Assert.Equal(3, await TestCli.RunAsync("patch", ["--url", url, "--path", install, "--trusted-key", Path.Combine(_root, "nope.pem")], _writer, ct));
+        Assert.Equal(3, await TestCli.RunAsync("patch", ["--url", url, "--install", install, "--trusted-key", Path.Combine(_root, "nope.pem")], _writer, ct));
         Assert.Contains("nope.pem", Flat(TakeOutput()));
     }
 
     [Fact]
-    public async Task InstallOption_AndPathAliases_AcceptedByAllFourCommands()
+    public async Task InstallOption_AcceptedByAllFourCommands()
     {
         var ct = TestContext.Current.CancellationToken;
         var cdn = new FakeCdn(await PublishAsync(), CdnRangeMode.MultiRange);
@@ -311,22 +311,13 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "install");
 
-        // --install is the option; --path and -p are hidden aliases (R-14).
         Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--install", install], _writer, ct));
         AssertInstalled(install);
         Assert.Equal(0, await TestCli.RunAsync("scan", ["--url", url, "--install", install], _writer, ct));
         Assert.Equal(0, await TestCli.RunAsync("verify", ["--url", url, "--install", install], _writer, ct));
         Assert.Equal(0, await TestCli.RunAsync("repair", ["--url", url, "--install", install], _writer, ct));
-        Assert.Equal(0, await TestCli.RunAsync("scan", ["--url", url, "-p", install], _writer, ct));
         Assert.Equal(2, await TestCli.RunAsync("scan", ["--url", url], _writer, ct));
         Assert.Contains("Missing required option: --install", TakeOutput());
-
-        foreach (var command in new[] { "patch", "scan", "verify", "repair" })
-        {
-            Assert.Equal(0, await TestCli.RunAsync(command, ["--url", url, "--install", install], _writer, ct));
-            Assert.Equal(0, await TestCli.RunAsync(command, ["--url", url, "--path", install], _writer, ct));
-            Assert.Equal(0, await TestCli.RunAsync(command, ["--url", url, "-p", install], _writer, ct));
-        }
         AssertInstalled(install);
     }
 

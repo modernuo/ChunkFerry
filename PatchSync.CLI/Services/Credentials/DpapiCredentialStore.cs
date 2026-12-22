@@ -5,7 +5,7 @@ namespace PatchSync.CLI.Services.Credentials;
 
 /// <summary>
 /// Windows credential file: camelCase JSON protected with DPAPI (<see cref="DataProtectionScope.CurrentUser"/>, no
-/// entropy, no header), the same blob the pre-P7 <c>CredentialManager</c> wrote, so existing files keep loading.
+/// entropy, no header).
 /// DPAPI protects against other users and copied files, not against programs running as the same user.
 /// </summary>
 public sealed class DpapiCredentialStore(string path) : ICredentialStore

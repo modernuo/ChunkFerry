@@ -9,7 +9,7 @@ public class ReleaseValidatorTests
     private static readonly string Zero = new('0', 64);
 
     private static ReleaseManifest Manifest(
-        IEnumerable<ReleaseFile>? files = null, int schema = 2, string algorithm = "fastcdc-v1",
+        IEnumerable<ReleaseFile>? files = null, int schema = ReleaseManifest.CurrentSchemaVersion, string algorithm = "fastcdc-v1",
         int maxSize = 256 * 1024, string version = "1.0.0", long bundleSize = 10_000, ManagedSet? managed = null) => new()
     {
         SchemaVersion = schema,
@@ -40,9 +40,9 @@ public class ReleaseValidatorTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(3)]
-    public void Rejects_SchemaVersion1And3(int v) =>
+    [InlineData(0)]
+    [InlineData(2)]
+    public void Rejects_OtherSchemaVersions(int v) =>
         Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(Manifest(schema: v)));
 
     [Fact]
@@ -166,9 +166,9 @@ public class ReleaseValidatorTests
             Manifest(), Table([Chunk(offset: long.MaxValue, compressed: 1)], [0])));
 
     [Theory]
-    [InlineData("{\"schemaVersion\":2,\"version\":\"1\",\"buildDate\":\"2026-01-01T00:00:00Z\",\"files\":null}")]
-    [InlineData("{\"schemaVersion\":2,\"version\":\"1\",\"buildDate\":\"2026-01-01T00:00:00Z\",\"chunkTable\":null,\"files\":[],\"bundles\":[],\"chunking\":{\"algorithm\":\"fastcdc-v1\",\"minSize\":16384,\"averageSize\":65536,\"maxSize\":262144,\"normalization\":2}}")]
-    [InlineData("{\"schemaVersion\":2,\"version\":\"1\",\"buildDate\":\"2026-01-01T00:00:00Z\",\"chunking\":null,\"chunkTable\":null,\"bundles\":null,\"files\":[null]}")]
+    [InlineData("{\"schemaVersion\":1,\"version\":\"1\",\"buildDate\":\"2026-01-01T00:00:00Z\",\"files\":null}")]
+    [InlineData("{\"schemaVersion\":1,\"version\":\"1\",\"buildDate\":\"2026-01-01T00:00:00Z\",\"chunkTable\":null,\"files\":[],\"bundles\":[],\"chunking\":{\"algorithm\":\"fastcdc-v1\",\"minSize\":16384,\"averageSize\":65536,\"maxSize\":262144,\"normalization\":2}}")]
+    [InlineData("{\"schemaVersion\":1,\"version\":\"1\",\"buildDate\":\"2026-01-01T00:00:00Z\",\"chunking\":null,\"chunkTable\":null,\"bundles\":null,\"files\":[null]}")]
     public void Rejects_HostileNullsInJson(string json)
     {
         ReleaseManifest? m = null;
@@ -179,10 +179,10 @@ public class ReleaseValidatorTests
     }
 
     [Fact]
-    public void Json_RoundTrip_UsesCamelCase_AndSchema3IsRejected()
+    public void Json_RoundTrip_UsesCamelCase_AndOtherSchemaIsRejected()
     {
         var json = System.Text.Json.JsonSerializer.Serialize(Manifest(), ReleaseManifestJsonContext.Default.ReleaseManifest);
-        Assert.Contains("\"schemaVersion\": 2", json);
+        Assert.Contains("\"schemaVersion\": 1", json);
         Assert.Contains("\"chunkTable\"", json);
         Assert.Contains("\"buildDate\"", json);
         Assert.DoesNotContain("\"metadata\"", json);
@@ -190,9 +190,9 @@ public class ReleaseValidatorTests
         ReleaseValidator.Validate(back);
         Assert.Equal("a.bin", back.Files[0].Path);
 
-        var v3 = System.Text.Json.JsonSerializer.Deserialize(
-            json.Replace("\"schemaVersion\": 2", "\"schemaVersion\": 3"), ReleaseManifestJsonContext.Default.ReleaseManifest)!;
-        Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(v3));
+        var other = System.Text.Json.JsonSerializer.Deserialize(
+            json.Replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"), ReleaseManifestJsonContext.Default.ReleaseManifest)!;
+        Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(other));
     }
 
     [Fact]
@@ -358,16 +358,24 @@ public class ReleaseValidatorTests
         Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(m));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("{}")]
-    [InlineData("{\"mode\":\"exact\"}")]
-    public void Accepts_MissingManagedOrMissingFieldsAsExact(string? managedJson)
+    [Fact]
+    public void Rejects_MissingManaged()
     {
         var node = System.Text.Json.Nodes.JsonNode.Parse(
             System.Text.Json.JsonSerializer.Serialize(Manifest(), ReleaseManifestJsonContext.Default.ReleaseManifest))!.AsObject();
         node.Remove("managed");
-        if (managedJson is not null) node["managed"] = System.Text.Json.Nodes.JsonNode.Parse(managedJson);
+        Assert.Throws<System.Text.Json.JsonException>(() =>
+            System.Text.Json.JsonSerializer.Deserialize(node.ToJsonString(), ReleaseManifestJsonContext.Default.ReleaseManifest));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"mode\":\"exact\"}")]
+    public void Accepts_ManagedWithMissingFieldsAsExact(string managedJson)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(
+            System.Text.Json.JsonSerializer.Serialize(Manifest(), ReleaseManifestJsonContext.Default.ReleaseManifest))!.AsObject();
+        node["managed"] = System.Text.Json.Nodes.JsonNode.Parse(managedJson);
         var m = System.Text.Json.JsonSerializer.Deserialize(node.ToJsonString(), ReleaseManifestJsonContext.Default.ReleaseManifest)!;
         ReleaseValidator.Validate(m);
         Assert.Equal(ManagedMode.Exact, m.Managed.Mode);

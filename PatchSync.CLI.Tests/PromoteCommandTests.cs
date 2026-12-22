@@ -378,7 +378,7 @@ public class PromoteCommandTests : IDisposable
 
     private async Task SetupSourceVersionAsync(string channel, string version, DateTime? builtAt = null)
     {
-        // Build a real v2 release (manifest.json, chunks.bin, bundles/)
+        // Build a real release (manifest.json, chunks.bin, bundles/)
         await ReleaseTestHelper.BuildVersionAsync(_workspace, channel, version,
             ("game.exe", 10000, UpdateStrategy.Delta),
             ("data.pak", 50000, UpdateStrategy.Delta),

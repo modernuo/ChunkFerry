@@ -86,12 +86,6 @@ public class InitCommandTests : IDisposable
                     AvgChunkSize = 16384,
                     MaxChunkSize = 65536
                 },
-                Compression = new CompressionDefaults
-                {
-                    Enabled = true,
-                    Algorithm = "zstd",
-                    Level = 9
-                }
             }
         };
 
@@ -105,7 +99,6 @@ public class InitCommandTests : IDisposable
         Assert.Equal("test-project", loaded.Project.Id);
         Assert.Equal("fastcdc-v1", loaded.Defaults?.Chunking?.Algorithm);
         Assert.Equal(4096, loaded.Defaults?.Chunking?.MinChunkSize);
-        Assert.True(loaded.Defaults?.Compression?.Enabled);
     }
 
     [Fact]
@@ -265,7 +258,6 @@ public class InitCommandTests : IDisposable
                     Bucket = "game-cdn",
                     Region = "us-east-1",
                     PublicUrl = "https://cdn.game.com",
-                    CredentialSource = "environment"
                 }
             }
         };

@@ -3,8 +3,7 @@ using System.Text.Json.Serialization;
 namespace PatchSync.CLI.Services.Credentials;
 
 /// <summary>
-/// S3 credentials for secure storage.
-/// Separate from S3Config to avoid accidentally serializing secrets to plaintext config.
+/// S3 credentials as stored by the credential store; kept apart from the workspace config so secrets never land in it.
 /// </summary>
 public sealed class S3Credentials
 {
@@ -21,8 +20,7 @@ public sealed class S3Credentials
 }
 
 /// <summary>
-/// AOT-compatible JSON context for credentials. The camelCase, unindented shape is the stored format: the DPAPI blob
-/// written before P7 holds exactly this JSON, so it must not change.
+/// AOT-compatible JSON context for credentials. The camelCase, unindented shape is the stored format.
 /// </summary>
 [JsonSourceGenerationOptions(
     WriteIndented = false,

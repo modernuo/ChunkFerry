@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace PatchSync.CLI.Tests.Tui;
 
 /// <summary>
-/// The TUI is a thin shell (P7 global constraint): screens and panels only map state to renderables and keys to
+/// The TUI is a thin shell: screens and panels only map state to renderables and keys to
 /// messages; every action is an <c>IOwnerServices</c> call. These source scans keep business-logic APIs out of it.
 /// </summary>
 public sealed class TuiArchitectureTests
@@ -81,14 +81,6 @@ public sealed class TuiArchitectureTests
 
     /// <summary>Unqualified <c>File.</c>, <c>Directory.</c> or <c>Path.</c> (not <c>ws.Path.Length</c>).</summary>
     private static readonly Regex FileSystemApi = new(@"(?<![\w.])(File|Directory|Path)\.", RegexOptions.CultureInvariant);
-
-    [Fact]
-    public void LegacyTuiServices_AreGone()
-    {
-        var integration = Path.Combine(RepoRoot(), "PatchSync.CLI", "TUI", "Integration");
-        foreach (var name in new[] { "TuiBuildService.cs", "TuiPublishService.cs", "TuiBuildProgress.cs", "WizardOverlay.cs" })
-            Assert.False(File.Exists(Path.Combine(integration, name)), $"{name} should be deleted");
-    }
 
     private static string RepoRoot()
     {

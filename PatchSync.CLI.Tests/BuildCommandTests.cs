@@ -19,18 +19,18 @@ using PatchSync.Tests.Formats.UoPack;
 
 namespace PatchSync.CLI.Tests;
 
-/// <summary>The CLI build path (WorkspaceBuildService over ReleaseBuilder) emits hosting format v2.</summary>
+/// <summary>The CLI build path (WorkspaceBuildService over ReleaseBuilder) emits the release layout.</summary>
 /// <remarks>
 /// A set PATCHSYNC_SIGNING_KEY makes a build sign, so these unsigned-build tests clear it and join the collection that
 /// owns the variable.
 /// </remarks>
 [Collection(SigningEnvironmentCollection.Name)]
-public sealed class BuildCommandV2Tests : IDisposable
+public sealed class BuildCommandTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "patchsync_buildv2_" + Guid.NewGuid().ToString("N"));
     private readonly string? _savedEnv = Environment.GetEnvironmentVariable(SigningKeyStore.EnvVar);
 
-    public BuildCommandV2Tests() => Environment.SetEnvironmentVariable(SigningKeyStore.EnvVar, null);
+    public BuildCommandTests() => Environment.SetEnvironmentVariable(SigningKeyStore.EnvVar, null);
 
     public void Dispose()
     {
@@ -42,7 +42,7 @@ public sealed class BuildCommandV2Tests : IDisposable
         ReleaseTestHelper.WriteTree(Path.Combine(_root, "src"), files);
 
     [Fact]
-    public async Task WorkspaceBuild_WritesV2Layout_NoSignatures()
+    public async Task WorkspaceBuild_WritesLayout_NoSignatures()
     {
         var workspace = await ReleaseTestHelper.InitWorkspaceAsync(Path.Combine(_root, "ws"), "prod");
         var shared = ReleaseTestHelper.Random(300_000, 1);
@@ -60,7 +60,6 @@ public sealed class BuildCommandV2Tests : IDisposable
         Assert.True(File.Exists(Path.Combine(versionDir, "chunks.bin")));
         Assert.True(File.Exists(Path.Combine(versionDir, "version.json")));
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(versionDir, "bundles"), "*.psb"));
-        Assert.False(Directory.Exists(Path.Combine(versionDir, "signatures")));
         Assert.Empty(Directory.GetFiles(versionDir, "*.sig", SearchOption.AllDirectories));
 
         // Output validates and loads exactly as a client would load it.
@@ -97,18 +96,15 @@ public sealed class BuildCommandV2Tests : IDisposable
     }
 
     [Fact]
-    public async Task WorkspaceBuild_Rebuild_RemovesLegacySignaturesAndOldBundles()
+    public async Task WorkspaceBuild_Rebuild_ReplacesOldBundles()
     {
         var workspace = await ReleaseTestHelper.InitWorkspaceAsync(Path.Combine(_root, "ws"), "prod");
         var input = Source(("a.bin", ReleaseTestHelper.Random(100_000, 4)));
         var versionDir = workspace.GetVersionPath("prod", "1.0.0");
-        Directory.CreateDirectory(Path.Combine(versionDir, "signatures"));
-        File.WriteAllText(Path.Combine(versionDir, "signatures", "a.bin.sig"), "old");
 
         await ReleaseTestHelper.BuildAsync(workspace, "prod", "1.0.0", input);
         await ReleaseTestHelper.BuildAsync(workspace, "prod", "1.0.0", input);
 
-        Assert.False(Directory.Exists(Path.Combine(versionDir, "signatures")));
         await ReleaseTestHelper.LoadAsync(versionDir);
     }
 

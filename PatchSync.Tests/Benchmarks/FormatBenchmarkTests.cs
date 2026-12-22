@@ -10,12 +10,13 @@ using PatchSync.Tests.Formats.Uop;
 namespace PatchSync.Tests.Benchmarks;
 
 /// <summary>
-/// P6 T7 step 5 (manual, release criterion 5): the delta benchmark over real data, writing <c>dev-docs/benchmarks.md</c>.
+/// The delta benchmark over real data (manual, release criterion 5), writing <c>dev-docs/benchmarks.md</c>.
 /// Skipped unless <c>PATCHSYNC_BENCH=1</c> (it takes minutes to hours).
 /// </summary>
 /// <remarks>
-/// Environment: <c>PATCHSYNC_UO_PACKS</c> (root of the <c>classic-*</c> version folders, sorted by numeric version),
-/// <c>PATCHSYNC_BENCH_PACKS</c> (optional comma-separated subset of those folder names), <c>PATCHSYNC_BENCH_LEVEL</c>
+/// Environment: <c>PATCHSYNC_UO_PACKS</c> (root of the <c>classic-*</c> version folders; by default the current-format
+/// ones in <see cref="TestData.CurrentPackVersions"/>), <c>PATCHSYNC_BENCH_PACKS</c> (optional comma-separated folder
+/// names to use instead), <c>PATCHSYNC_BENCH_LEVEL</c>
 /// (zstd level, default 19), <c>PATCHSYNC_BENCH_REPORT</c> (default <c>dev-docs/benchmarks.md</c> next to
 /// <c>PatchSync.sln</c>), <c>PATCHSYNC_BENCH_WORK</c> (scratch folder for the built releases, default a temp folder),
 /// <c>PATCHSYNC_UO_CLIENT_OLD</c> + <c>PATCHSYNC_UO_CLIENT</c> (a real UOP pair). The source folders are only read.
@@ -102,9 +103,6 @@ public sealed class FormatBenchmarkTests
             var notes = new List<string>();
             var packRows = new List<BenchmarkRow>();
             var indexCosts = new List<IndexCost>();
-            var zstdPair = false;
-            var epochPairs = new HashSet<string>(StringComparer.Ordinal);
-            var epochDedup = new Dictionary<string, KindThreeDedup>(StringComparer.Ordinal);
             IReadOnlyList<string> packDirs = [];
             if (TestData.UoPacksPath is { } packs)
             {
@@ -126,22 +124,7 @@ public sealed class FormatBenchmarkTests
                 await DeltaBenchmark.MeasureFirstIndexAsync(last, plainRelease, FormatRegistry.Empty, Plain, ct);
                 indexCosts.Add(await DeltaBenchmark.MeasureFirstIndexAsync(last, plainRelease, FormatRegistry.Empty, Plain, ct));
                 indexCosts.Add(await DeltaBenchmark.MeasureFirstIndexAsync(last, pluginRelease, uoPack, UoPackFormat.Id, ct));
-                var (census, zstdVersions) = PackCensus(packDirs);
-                // A consecutive pair with zstd-era (Kind 3) files on both sides measures frame-level reuse.
-                zstdPair = zstdVersions.Zip(zstdVersions.Skip(1)).Any(x => x.First && x.Second);
-                for (var i = 1; i < packDirs.Count; i++)
-                    if (zstdVersions[i] && !zstdVersions[i - 1])
-                    {
-                        var key = $"{Path.GetFileName(packDirs[i - 1])} → {Path.GetFileName(packDirs[i])}";
-                        epochPairs.Add(key);
-                        var to = Path.GetFileName(packDirs[i]);
-                        epochDedup[key] = DeltaBenchmark.MeasureKindThreeDedup(packDirs[i],
-                            await DeltaBenchmark.LoadAsync(Path.Combine(workRoot, "packs-plain"), to, ct),
-                            await DeltaBenchmark.LoadAsync(Path.Combine(workRoot, "packs-plugin"), to, ct));
-                    }
-                notes.Add(census);
-                notes.Add(PackEraNote());
-                notes.Add(LevelNote(level, plainRows));
+                notes.Add(LevelNote(level));
             }
 
             var uopRows = new List<BenchmarkRow>();
@@ -180,8 +163,7 @@ public sealed class FormatBenchmarkTests
             var env = new BenchmarkEnvironment(DateTime.UtcNow,
                 $"{RuntimeInformation.OSDescription} {RuntimeInformation.OSArchitecture}, .NET {Environment.Version}",
                 Environment.ProcessorCount, level, GitCommit());
-            BenchmarkReport.WriteMarkdown(reportPath, packRows, uopRows, env, notes, uopNote, indexCosts, zstdPair, epochPairs, epochDedup,
-                uopEditRows, uopEditNote);
+            BenchmarkReport.WriteMarkdown(reportPath, packRows, uopRows, env, notes, uopNote, indexCosts, uopEditRows, uopEditNote);
             Log($"report: {reportPath}");
             return new BenchmarkRun(reportPath, packDirs.Select(Path.GetFileName).ToArray()!, packRows, uopRows, uopEditRows);
         }
@@ -195,14 +177,18 @@ public sealed class FormatBenchmarkTests
     private static IEnumerable<BenchmarkRow> Interleave(IReadOnlyList<BenchmarkRow> plain, IReadOnlyList<BenchmarkRow> plugin) =>
         plain.Zip(plugin).SelectMany(x => new[] { x.First, x.Second });
 
-    /// <summary>The <c>classic-*</c> folders sorted by numeric version, optionally filtered by <c>PATCHSYNC_BENCH_PACKS</c>.</summary>
+    /// <summary>
+    /// The pack folders sorted by numeric version: <c>PATCHSYNC_BENCH_PACKS</c> when set, else
+    /// <see cref="TestData.CurrentPackVersions"/>.
+    /// </summary>
     private static IReadOnlyList<string> PackVersionDirs(string root)
     {
         var only = Environment.GetEnvironmentVariable("PATCHSYNC_BENCH_PACKS")?
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (only is null || only.Count == 0) only = TestData.CurrentPackVersions.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var dirs = Directory.GetDirectories(root, "classic-*")
-            .Where(d => only is null || only.Count == 0 || only.Contains(Path.GetFileName(d)))
+            .Where(d => only.Contains(Path.GetFileName(d)))
             .Select(d => (Dir: d, Version: Version.TryParse(Path.GetFileName(d)["classic-".Length..], out var v) ? v : null))
             .Where(x => x.Version is not null)
             .OrderBy(x => x.Version)
@@ -254,7 +240,7 @@ public sealed class FormatBenchmarkTests
     private static readonly string[] UopEditFiles = ["artLegacyMUL.uop", "gumpartLegacyMUL.uop", "map2LegacyMUL.uop"];
 
     /// <summary>
-    /// I2 (P6 final review): a pair made from real client files. v1 is a copy of the files; v2 applies seeded entry-level
+    /// A pair made from real client files. v1 is a copy of the files; v2 applies seeded entry-level
     /// edits through <see cref="UopEditor"/> and rewrites each file. The client folder is only read.
     /// </summary>
     private static async Task<(IReadOnlyList<BenchmarkRow> Rows, string Note)> UopEditRowsAsync(string client, string workRoot,
@@ -295,68 +281,9 @@ public sealed class FormatBenchmarkTests
             File.WriteAllBytes(Path.Combine(dir, $"synthetic{i}LegacyMUL.uop"), SyntheticUop.Build(files[i], blockCapacity: 100, seed: i));
     }
 
-    /// <summary>
-    /// Per version: how many pack files are zstd-structured, Brotli, or opaque for another reason (a Markdown table), and
-    /// whether the version has Kind 3 files.
-    /// </summary>
-    private static (string Table, bool[] HasKind3) PackCensus(IReadOnlyList<string> dirs)
-    {
-        var hasKind3 = new bool[dirs.Count];
-        var v = 0;
-        var sb = new StringBuilder();
-        sb.AppendLine("Codec era of each pack version (pack files only, by `UoPackFormat.Analyze`):");
-        sb.AppendLine();
-        sb.AppendLine("| Version | Pack files | Kind 3 (zstd frames) | Record stores (structured) | Kind 1/2 (Brotli) | Stores with Brotli records | Other opaque |");
-        sb.AppendLine("|---|---:|---:|---:|---:|---:|---:|");
-        foreach (var dir in dirs)
-        {
-            int total = 0, kind3 = 0, stores = 0, brotli = 0, brotliStores = 0, other = 0;
-            foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-            {
-                using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.RandomAccess);
-                var head = new byte[PackFileHeader.Size];
-                if (fs.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length
-                    || !PackFileHeader.TryRead(head, out var h) || !PackMagic.IsKnown(h.Magic)) continue;
-                total++;
-                var a = UoPackFormat.Analyze(fs);
-                switch (a.Kind)
-                {
-                    case UoPackLayoutKind.ChunkedZstd: kind3++; break;
-                    case UoPackLayoutKind.RecordStore: stores++; break;
-                    default:
-                        if (h.Kind is PackFileHeader.KindBrotli or PackFileHeader.KindChunkedBrotli) brotli++;
-                        else if (a.OpaqueReason?.Contains(RecordStoreTable.BrotliRecordReason, StringComparison.Ordinal) == true) brotliStores++;
-                        else other++;
-                        break;
-                }
-            }
-            hasKind3[v++] = kind3 > 0;
-            sb.AppendLine($"| {Path.GetFileName(dir)} | {total:N0} | {kind3:N0} | {stores:N0} | {brotli:N0} | {brotliStores:N0} | {other:N0} |");
-        }
-        return (sb.ToString().TrimEnd(), hasKind3);
-    }
-
-    private static string PackEraNote() =>
-        "**What the pack rows can and cannot show.** Only versions whose pages are Kind 3 are zstd-era packs (in uo-packs, " +
-        "classic-1.6 alone; classic-1.0 to 1.5 are Brotli: Kind 2 pages and regions, and record stores holding codec-1 " +
-        "records). The plugin detects only structured files, so Brotli-era pages and regions are built as plain files and a " +
-        "Brotli record store tiles opaque, so the plugin row equals the plain row there. Raw (codec 0) record payloads are " +
-        "never units in any era: they are chunked content-defined like plain data. Every real pack pair is therefore Brotli→Brotli (plugin = " +
-        "plain) or 1.5→1.6, a **format epoch** (D8: Brotli→zstd is a full download of the changed files; no client-side " +
-        "recompression). No real pair measures frame-level reuse between two zstd packs.";
-
-    private static string LevelNote(int level, IReadOnlyList<BenchmarkRow> plainRows)
-    {
-        var sb = new StringBuilder();
-        sb.Append($"All builds use zstd level {level}; plain and plugin are compared at the same level, so the plugin/plain " +
-                  "ratio is a like-for-like comparison.");
-        if (plainRows.FirstOrDefault(r => r.From == "classic-1.2" && r.To == "classic-1.3") is { } r)
-            sb.Append($" Cross-check: the plain classic-1.2 → classic-1.3 wire size is {r.WireBytes / 1e6:N1} MB, against the 85 MB " +
-                      "whole-install delta in design.md (whole-install matching), an earlier FastCDC chunk-index measurement of the same upgrade (not this " +
-                      "pipeline: no bundle compression or range overhead" +
-                      (level == 19 ? ")." : $"; this run is at level {level}, not 19)."));
-        return sb.ToString();
-    }
+    private static string LevelNote(int level) =>
+        $"All builds use zstd level {level}; plain and plugin are compared at the same level, so the plugin/plain ratio is a " +
+        "like-for-like comparison.";
 
     private static string RepoRoot()
     {

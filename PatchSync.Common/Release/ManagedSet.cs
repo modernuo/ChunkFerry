@@ -3,7 +3,7 @@ using PatchSync.Common.Manifest;
 
 namespace PatchSync.Common.Release;
 
-/// <summary>How the managed set (D7) is defined.</summary>
+/// <summary>How the managed set is defined.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ManagedMode>))]
 public enum ManagedMode
 {
@@ -35,7 +35,7 @@ public sealed record ManagedRule(
     [property: JsonRequired] string Pattern,
     UpdateStrategy? Strategy = null);
 
-/// <summary>The manifest's <c>managed</c> field. Absent in JSON = <see cref="Exact"/>.</summary>
+/// <summary>The manifest's <c>managed</c> field.</summary>
 public sealed record ManagedSet
 {
     public ManagedMode Mode { get; init; } = ManagedMode.Exact;

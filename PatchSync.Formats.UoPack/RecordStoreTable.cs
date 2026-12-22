@@ -7,7 +7,7 @@ namespace PatchSync.Formats.UoPack;
 /// <param name="Offset">Payload offset from the start of the file.</param>
 /// <param name="StoredBytes">Payload length in the file.</param>
 /// <param name="RawBytes">Decoded length.</param>
-/// <param name="Codec">0 raw, 1 Brotli (retired), 2 zstd.</param>
+/// <param name="Codec">0 raw, 2 zstd; any other value is unknown.</param>
 internal readonly record struct StoreRecord(ulong Offset, uint StoredBytes, uint RawBytes, ushort Codec);
 
 /// <summary>
@@ -36,16 +36,12 @@ internal sealed record RecordStoreTable(uint SlotCount, uint RecordCount, long P
     /// <summary>Largest <see cref="SlotCount"/> (2^24).</summary>
     public const uint MaxSlots = 1u << 24;
 
-    /// <summary>The reason given for a codec-1 record.</summary>
-    public const string BrotliRecordReason = "Brotli record (pre-1.6 pack)";
-
     private const int RecordsPerRead = 2048;
 
     /// <summary>
     /// Reads the store tables of <paramref name="file"/> (readable and seekable; repositioned). The file header and the
     /// slots are not checked: only the records locate payloads. Returns false with a reason when a count, extent or
-    /// codec breaks pack-format.md's rules (<see cref="BrotliRecordReason"/> for a codec-1 record); never throws for data
-    /// reasons.
+    /// codec breaks pack-format.md's rules; never throws for data reasons.
     /// </summary>
     /// <remarks>
     /// The counts are bounded and the tables must fit in the file before anything is allocated, so memory is at most
@@ -111,7 +107,7 @@ internal sealed record RecordStoreTable(uint SlotCount, uint RecordCount, long P
                         BinaryPrimitives.ReadUInt32LittleEndian(r[12..]),
                         BinaryPrimitives.ReadUInt16LittleEndian(r[16..]));
                     var error = Check(record, payloadStart, length);
-                    if (error is not null) return error == BrotliRecordReason ? error : $"Record {done + i}: {error}";
+                    if (error is not null) return $"Record {done + i}: {error}";
                     records[done + i] = record;
                 }
                 done += n;
@@ -138,8 +134,6 @@ internal sealed record RecordStoreTable(uint SlotCount, uint RecordCount, long P
             case 0:
                 if (r.StoredBytes != r.RawBytes) return $"codec 0 with storedBytes {r.StoredBytes} != rawBytes {r.RawBytes}.";
                 return null;
-            case 1:
-                return BrotliRecordReason;
             case 2:
                 return null;
             default:

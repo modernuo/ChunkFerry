@@ -32,18 +32,12 @@ public sealed record BenchmarkRow(
     string From, string To, string Mode, long ShippedBytes, long ChangedFileBytes, long WireBytes, int RequestCount,
     long BytesFromLocal, long ChunkTableBytes, int ChunkCount, TimeSpan BuildTime, TimeSpan PlanTime, UnitDiff? Units);
 
-/// <summary>
-/// In-release dedup of a version's Kind 3 files (pack frames), plain vs plugin build: chunk references, and the unique
-/// chunk bytes they need. <c>Bytes − UniqueBytes</c> is what chunk-level dedup within these files saves.
-/// </summary>
-public sealed record KindThreeDedup(int Files, long Bytes, int PlainChunks, long PlainUniqueBytes, int PluginChunks, long PluginUniqueBytes);
-
 /// <summary>Indexing one install from scratch (empty cache): what a player's first patch with this client costs.</summary>
 public sealed record IndexCost(string Version, string Mode, int Files, long Bytes, TimeSpan Time);
 
 /// <summary>
-/// P6 T7 (decision j): builds a chain of version directories as releases and measures each upgrade by its patch
-/// <b>plan</b> (P4 decision f: the estimate is the plan itself), indexing the previous version's directory read-only.
+/// Builds a chain of version directories as releases and measures each upgrade by its patch <b>plan</b> (the estimate
+/// is the plan itself), indexing the previous version's directory read-only.
 /// </summary>
 public static class DeltaBenchmark
 {
@@ -140,45 +134,6 @@ public static class DeltaBenchmark
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// <see cref="KindThreeDedup"/> over the files of <paramref name="versionDir"/> whose FileHeader is Kind 3, from the
-    /// plain and plugin releases of that version.
-    /// </summary>
-    public static KindThreeDedup MeasureKindThreeDedup(string versionDir, LoadedRelease plain, LoadedRelease plugin)
-    {
-        var kind3 = Listed(plugin).Where(f => IsKind3(ManifestPath.Resolve(versionDir, f.Path))).Select(f => f.Path)
-            .ToHashSet(StringComparer.Ordinal);
-        var (plainChunks, plainUnique, bytes) = Dedup(plain, kind3);
-        var (pluginChunks, pluginUnique, _) = Dedup(plugin, kind3);
-        return new KindThreeDedup(kind3.Count, bytes, plainChunks, plainUnique, pluginChunks, pluginUnique);
-    }
-
-    private static (int Chunks, long UniqueBytes, long Bytes) Dedup(LoadedRelease release, IReadOnlySet<string> paths)
-    {
-        var refs = 0;
-        long bytes = 0;
-        var unique = new HashSet<int>();
-        for (var i = 0; i < release.Manifest.Files.Count; i++)
-        {
-            if (!paths.Contains(release.Manifest.Files[i].Path)) continue;
-            foreach (var c in release.Chunks.GetFileChunks(i))
-            {
-                refs++;
-                bytes += release.Chunks.Chunks[c].Length;
-                unique.Add(c);
-            }
-        }
-        return (refs, unique.Sum(c => (long)release.Chunks.Chunks[c].Length), bytes);
-    }
-
-    private static bool IsKind3(string full)
-    {
-        Span<byte> head = stackalloc byte[PackFileHeader.Size];
-        using var fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read, 1);
-        return fs.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) == head.Length
-               && PackFileHeader.TryRead(head, out var h) && PackMagic.IsKnown(h.Magic) && h.Kind == PackFileHeader.KindChunkedZstd;
-    }
-
     private static IEnumerable<ReleaseFile> Listed(LoadedRelease release) =>
         release.Manifest.Files.Where(f => f.Strategy != UpdateStrategy.Delete);
 
@@ -201,7 +156,7 @@ public static class DeltaBenchmark
         return (plan, index);
     }
 
-    /// <summary>The engine's index (P6 decision i) of <paramref name="installDir"/> for <paramref name="target"/>; reads only.</summary>
+    /// <summary>The engine's index of <paramref name="installDir"/> for <paramref name="target"/>; reads only.</summary>
     private static Task<LocalChunkIndex> IndexAsync(string installDir, InstallState state, LoadedRelease target,
         FormatRegistry formats, CancellationToken ct)
     {

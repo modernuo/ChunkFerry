@@ -10,7 +10,7 @@ using PatchSync.SDK.Formats;
 namespace PatchSync.SDK.Release;
 
 /// <summary>
-/// Turns a directory tree into a v2 release: <c>manifest.json</c>, <c>chunks.bin</c> and
+/// Turns a directory tree into a release: <c>manifest.json</c>, <c>chunks.bin</c> and
 /// <c>bundles/NNNN.psb</c>, with chunks deduplicated across files and ordered by first use. Applies the managed set
 /// (<see cref="ReleaseBuildOptions.Managed"/>) and emits tombstones for paths dropped since
 /// <see cref="ReleaseBuildOptions.PreviousManifest"/>. A file that a registered <see cref="IFormatPlugin"/> detects

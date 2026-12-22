@@ -2,7 +2,7 @@ using PatchSync.Common.Release;
 
 namespace PatchSync.Formats.UoPack;
 
-/// <summary>Managed sets (D7) for ModernUO client-pack installs. Plain data: no engine code depends on them.</summary>
+/// <summary>Managed sets for ModernUO client-pack installs. Plain data: no engine code depends on them.</summary>
 public static class UoPackPresets
 {
     /// <summary>

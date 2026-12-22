@@ -14,7 +14,6 @@ namespace PatchSync.CLI.Workspace;
 [JsonSerializable(typeof(ProjectInfo))]
 [JsonSerializable(typeof(BuildDefaults))]
 [JsonSerializable(typeof(ChunkingDefaults))]
-[JsonSerializable(typeof(CompressionDefaults))]
 [JsonSerializable(typeof(ManagedConfig))]
 [JsonSerializable(typeof(ManagedRuleConfig))]
 [JsonSerializable(typeof(ChannelConfig))]
@@ -56,7 +55,6 @@ namespace PatchSync.CLI.Workspace;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     WriteIndented = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    // camelCase on write ("live", "delta"); reads accept any casing, so pre-1.0 files ("Live", "Delta") still load.
     Converters = [typeof(CamelCaseEnumConverter<VersionStatus>), typeof(CamelCaseEnumConverter<UpdateStrategy>)])]
 public partial class WorkspaceJsonContext : JsonSerializerContext
 {

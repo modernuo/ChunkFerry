@@ -15,30 +15,20 @@ using Spectre.Console;
 namespace PatchSync.CLI.Commands;
 
 /// <summary>
-/// The D13 command surface over <see cref="IOwnerServices"/>. Each command maps its options to a service request, calls
+/// The command surface over <see cref="IOwnerServices"/>. Each command maps its options to a service request, calls
 /// the service and writes the result through <see cref="ResultWriter"/> (human, or one <c>--json</c> envelope); nothing
-/// else. Exit codes are <see cref="ExitCodes"/>; a parse error, an unknown or removed command, or a missing required
-/// option is <see cref="ExitCodes.Usage"/>.
+/// else. Exit codes are <see cref="ExitCodes"/>; a parse error, an unknown command, or a missing required option is
+/// <see cref="ExitCodes.Usage"/>.
 /// </summary>
 public static class CliBuilder
 {
     /// <summary>The name the envelope's <c>command</c> carries for errors before any command was recognized.</summary>
     public const string RootName = "patchsync";
 
-    /// <summary>The D13 command table, in help order.</summary>
+    /// <summary>The command table, in help order.</summary>
     public static IReadOnlyList<string> CommandNames { get; } =
         ["init", "status", "files", "versions", "build", "publish", "promote", "rollback", "keygen", "sign", "patch", "repair", "scan",
          "verify", "tui"];
-
-    /// <summary>Commands removed in v1, with what replaces them (a parse error, exit 2).</summary>
-    public static IReadOnlyDictionary<string, string> RemovedCommands { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["info"] = "use 'patchsync status --manifest <path|url>'",
-        ["upload"] = "use 'patchsync publish'",
-        ["cdn"] = "configure storage with 'patchsync init --endpoint <url> --bucket <name> --public-url <url> [--reconfigure]'; " +
-                  "credentials come from the PATCHSYNC_S3_* environment variables, or publish asks for them in a terminal and saves them",
-        ["fonts"] = "it is no longer part of PatchSync",
-    };
 
     /// <summary>The command line with console streams and an explicit environment; see <see cref="Create(IOwnerServices, Func{bool, ResultWriter}, Func{string, string?}, CliHost?)"/>.</summary>
     public static RootCommand Create(IOwnerServices services, TextWriter stdout, TextWriter stderr, Func<string, string?> getenv,
@@ -46,8 +36,8 @@ public static class CliBuilder
         Create(services, json => new ResultWriter(stdout, stderr, json), getenv, host);
 
     /// <summary>
-    /// The root command over <paramref name="services"/>. <paramref name="writers"/> is the ResultWriterFactory (R-2):
-    /// it makes the writer for a run, JSON or human. <paramref name="host"/> null: <see cref="CliHost.Detached"/> on the
+    /// The root command over <paramref name="services"/>. <paramref name="writers"/> makes the writer for a run, JSON or
+    /// human. <paramref name="host"/> null: <see cref="CliHost.Detached"/> on the
     /// current folder (never prompts).
     /// </summary>
     public static RootCommand Create(IOwnerServices services, Func<bool, ResultWriter> writers, Func<string, string?> getenv,
@@ -76,7 +66,7 @@ public static class CliBuilder
             BuildTuiCommand(cli),
         };
 
-        // No command: the TUI in a terminal (R-10), else help; with --json, a usage error (stdout holds only an envelope).
+        // No command: the TUI in a terminal, else help; with --json, a usage error (stdout holds only an envelope).
         cli.SetAction(root, async (p, writer, ct) =>
         {
             if (writer.Json)
@@ -151,19 +141,9 @@ public static class CliBuilder
         var command = parse.CommandResult.Command;
         var name = command is RootCommand ? RootName : command.Name;
 
-        ServiceResult<string> result;
-        if (command is RootCommand && parse.UnmatchedTokens.FirstOrDefault() is { } token && RemovedCommands.TryGetValue(token, out var instead))
-        {
-            result = ServiceResult<string>.Fail(ExitCodes.Usage, "usage.removedCommand",
-                $"'{token}' was removed in PatchSync v1.", instead);
-        }
-        else
-        {
-            result = ServiceResult<string>.Fail(ExitCodes.Usage, "usage.invalid",
-                string.Join(" ", parse.Errors.Select(e => e.Message)),
-                command is RootCommand ? "run 'patchsync --help'" : $"run 'patchsync {name} --help'");
-        }
-
+        var result = ServiceResult<string>.Fail(ExitCodes.Usage, "usage.invalid",
+            string.Join(" ", parse.Errors.Select(e => e.Message)),
+            command is RootCommand ? "run 'patchsync --help'" : $"run 'patchsync {name} --help'");
         return writer.Write(name, result, static (_, _) => { });
     }
 
@@ -176,7 +156,6 @@ public static class CliBuilder
             Description = "Folder to make a workspace (default: --workspace, else the current folder)",
             Arity = ArgumentArity.ZeroOrOne,
         };
-        var path = new Option<string?>("--path", "-p") { Description = "Alias of the folder argument", Hidden = true };
         var name = new Option<string?>("--name", "-n") { Description = "Project name" };
         var channels = new Option<string?>("--channels") { Description = "Comma-separated channels of a new workspace (default: prod,beta,dev)" };
         var channel = new Option<string?>("--channel", "-c") { Description = "Default channel (default: the first of --channels; quickstart: prod)" };
@@ -198,7 +177,7 @@ public static class CliBuilder
 
         var command = new Command("init", "Create a workspace, or update storage and signing settings of an existing one")
         {
-            folder, path, name, channels, channel, key, reconfigure, endpoint, bucket, region, prefix, publicUrl,
+            folder, name, channels, channel, key, reconfigure, endpoint, bucket, region, prefix, publicUrl,
             quickstart, source, target, version, clearCredentials,
         };
 
@@ -211,7 +190,7 @@ public static class CliBuilder
                 return writer.Write("init", ClearCredentials(cli), HumanOutput.CredentialsCleared);
             }
 
-            var workspaceFolder = cli.FullPath(p.GetValue(folder) ?? p.GetValue(path) ?? p.GetValue(cli.Workspace) ?? cli.Host.CurrentDirectory);
+            var workspaceFolder = cli.FullPath(p.GetValue(folder) ?? p.GetValue(cli.Workspace) ?? cli.Host.CurrentDirectory);
             var storage = p.GetValue(endpoint) is null && p.GetValue(bucket) is null && p.GetValue(publicUrl) is null
                           && p.GetValue(prefix) is null && p.GetValue(region) is null
                 ? null
@@ -378,7 +357,6 @@ public static class CliBuilder
     private static Command BuildBuildCommand(Cli cli)
     {
         var source = new Option<string?>("--source") { Description = "The game files (default: the workspace's defaults.inputPath)" };
-        var input = new Option<string?>("--input", "-i") { Description = "Alias of --source", Hidden = true };
         var version = new Option<string?>("--version", "-v") { Description = "Version to build (required)" };
         var channel = new Option<string?>("--channel", "-c") { Description = "Channel (default: the workspace's default channel)" };
         var key = new Option<string?>("--key") { Description = "Sign with this private key file instead of signing.keyPath / PATCHSYNC_SIGNING_KEY" };
@@ -398,7 +376,7 @@ public static class CliBuilder
 
         var command = new Command("build", "Chunk and bundle the game files into a staged release version")
         {
-            source, input, version, channel, key, baseVersion, managed, notes, tags, force, dryRun,
+            source, version, channel, key, baseVersion, managed, notes, tags, force, dryRun,
             algorithm, minChunk, avgChunk, maxChunk,
         };
 
@@ -410,7 +388,7 @@ public static class CliBuilder
 
             var request = new BuildRequest(
                 cli.WorkspacePath(p),
-                p.GetValue(source) ?? p.GetValue(input),
+                p.GetValue(source),
                 Required(p.GetValue(version), "--version"),
                 p.GetValue(channel) ?? "",
                 SigningKeyPath: p.GetValue(key),
@@ -475,29 +453,16 @@ public static class CliBuilder
         var to = new Option<string?>("--to") { Description = "Target channel (required)" };
         var asVersion = new Option<string?>("--as") { Description = "Version name in the target channel (default: the same)" };
         var force = new Option<bool>("--force", "-f") { Description = "Replace a target version that already exists" };
-        // The as-built form `promote beta:1.0.0 prod` (R-14).
-        var sourceSpec = new Argument<string?>("source") { Arity = ArgumentArity.ZeroOrOne, Hidden = true };
-        var targetChannel = new Argument<string?>("target") { Arity = ArgumentArity.ZeroOrOne, Hidden = true };
 
         var command = new Command("promote", "Copy a built version to another channel as a staged version (publish uploads it)")
         {
-            version, from, to, asVersion, force, sourceSpec, targetChannel,
+            version, from, to, asVersion, force,
         };
 
         cli.SetAction(command, async (p, writer, ct) =>
         {
-            string? fromChannel = p.GetValue(from), sourceVersion = p.GetValue(version);
-            if (p.GetValue(sourceSpec) is { } spec)
-            {
-                var colon = spec.IndexOf(':');
-                if (colon <= 0 || colon == spec.Length - 1)
-                    throw new UsageException($"Invalid source '{spec}': use channel:version (e.g. beta:1.0.0), or --from and --version.");
-                fromChannel ??= spec[..colon];
-                sourceVersion ??= spec[(colon + 1)..];
-            }
-
-            var request = new PromoteRequest(cli.WorkspacePath(p), Required(sourceVersion, "--version"), Required(fromChannel, "--from"),
-                Required(p.GetValue(to) ?? p.GetValue(targetChannel), "--to"), p.GetValue(asVersion), p.GetValue(force));
+            var request = new PromoteRequest(cli.WorkspacePath(p), Required(p.GetValue(version), "--version"),
+                Required(p.GetValue(from), "--from"), Required(p.GetValue(to), "--to"), p.GetValue(asVersion), p.GetValue(force));
             var result = await cli.Services.Release.PromoteAsync(request, ct);
             if (result.Error?.Code == "promote.targetExists" && cli.Interactive(p)
                 && cli.Host.Confirm($"{request.ToChannel}/{request.As ?? request.Version} already exists. Replace it?", false, ct))
@@ -557,7 +522,7 @@ public static class CliBuilder
 
     /// <summary>
     /// After <c>credentials.missing</c> (publish, rollback, or a quickstart stopped at its publish step), a terminal
-    /// session may enter the credentials once: saved to the credential store (D12) only if the owner agrees
+    /// session may enter the credentials once: saved to the credential store only if the owner agrees
     /// (<c>[Y/n]</c>), else used for this run only; then <paramref name="retry"/> runs. The TUI follows the same rule.
     /// Any other result, and every result outside a terminal, is returned as is. <paramref name="keepFirstWarnings"/>
     /// also keeps the failed run's warnings (once each).
@@ -631,7 +596,6 @@ public static class CliBuilder
     {
         private readonly Option<string?> _url = new("--url", "-u") { Description = "Channel root (holds channel.json and versions/): http(s) URL, file:// URI or folder (required)" };
         private readonly Option<string?> _install = new("--install") { Description = "Installation folder (required)" };
-        private readonly Option<string?> _path = new("--path", "-p") { Description = "Alias of --install", Hidden = true };
         private readonly Option<string?> _version = new("--version") { Description = "Release to use (default: channel.json's current version)" };
         private readonly Option<bool> _multiRange = new("--multi-range") { Description = "The CDN answers multi-range requests (fewer requests)" };
         private readonly Option<string[]> _trustedKey = new("--trusted-key")
@@ -645,7 +609,6 @@ public static class CliBuilder
         {
             command.Add(_url);
             command.Add(_install);
-            command.Add(_path);
             command.Add(_version);
             command.Add(_multiRange);
             command.Add(_trustedKey);
@@ -654,7 +617,7 @@ public static class CliBuilder
 
         public PlayerRequest Request(ParseResult p, bool restoreModified = false) => new(
             Required(p.GetValue(_url), "--url"),
-            Required(p.GetValue(_install) ?? p.GetValue(_path), "--install"),
+            Required(p.GetValue(_install), "--install"),
             p.GetValue(_version),
             p.GetValue(_trustedKey) ?? [],
             p.GetValue(_insecure),
@@ -753,7 +716,7 @@ public static class CliBuilder
 
         public string? GetEnv(string name) => getenv(name);
 
-        /// <summary>The run's writer (the ResultWriterFactory).</summary>
+        /// <summary>The run's writer.</summary>
         public ResultWriter Writer(bool json) => writers(json);
 
         public Option<string?> Workspace { get; } = new("--workspace", "-w")

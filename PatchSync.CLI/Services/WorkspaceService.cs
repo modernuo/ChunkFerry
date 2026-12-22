@@ -210,7 +210,6 @@ public sealed partial class WorkspaceService : IWorkspaceService
                 Region = storage.Region,
                 Prefix = string.IsNullOrWhiteSpace(storage.Prefix) ? null : storage.Prefix,
                 PublicUrl = storage.PublicUrl,
-                CredentialSource = existing?.CredentialSource,
                 PathStyle = existing?.PathStyle ?? true,
                 Cdn = existing?.Cdn,
             };
@@ -287,7 +286,6 @@ public sealed partial class WorkspaceService : IWorkspaceService
                     MaxChunkSize = 262144,
                     MinDeltaSize = 65536
                 },
-                // No Compression: the release format fixes zstd per chunk (D4); the setting is only read for old files.
             }
         };
 

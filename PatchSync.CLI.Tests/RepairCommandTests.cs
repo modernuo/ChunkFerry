@@ -100,11 +100,11 @@ public sealed class RepairCommandTests : IDisposable
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "install");
 
-        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--path", install], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--install", install], _writer, ct));
         File.Delete(InstallPath(install, "data/b.bin"));
         TakeOutput();
 
-        Assert.Equal(0, await TestCli.RunAsync("repair", ["--url", url, "--path", install], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("repair", ["--url", url, "--install", install], _writer, ct));
 
         var output = TakeOutput();
         Assert.Contains("Verified 3 managed files", output);
@@ -123,12 +123,12 @@ public sealed class RepairCommandTests : IDisposable
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "install");
 
-        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--path", install], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("patch", ["--url", url, "--install", install], _writer, ct));
         var settings = InstallPath(install, "settings.ini");
         File.WriteAllText(settings, "volume=11");
         TakeOutput();
 
-        Assert.Equal(0, await TestCli.RunAsync("repair", ["--url", url, "--path", install], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("repair", ["--url", url, "--install", install], _writer, ct));
         var output = TakeOutput();
         Assert.Contains("Kept 1 player-modified", output);
         Assert.Contains("settings.ini", output);
@@ -136,7 +136,7 @@ public sealed class RepairCommandTests : IDisposable
         Assert.Contains("--restore-modified", output);
         Assert.Equal("volume=11", File.ReadAllText(settings));
 
-        Assert.Equal(0, await TestCli.RunAsync("repair", ["--url", url, "--path", install, "--restore-modified"], _writer, ct));
+        Assert.Equal(0, await TestCli.RunAsync("repair", ["--url", url, "--install", install, "--restore-modified"], _writer, ct));
         output = TakeOutput();
         Assert.Contains("Repaired 1", output);
         Assert.Contains("settings.ini", output);
@@ -151,7 +151,7 @@ public sealed class RepairCommandTests : IDisposable
         var install = Path.Combine(_root, "install");
         Directory.CreateDirectory(install);
 
-        Assert.Equal(2, await TestCli.RunAsync("repair", ["--url", "ftp://example.invalid/prod/", "--path", install], _writer, ct));
+        Assert.Equal(2, await TestCli.RunAsync("repair", ["--url", "ftp://example.invalid/prod/", "--install", install], _writer, ct));
 
         Assert.Contains("Invalid URL", TakeOutput());
         Assert.False(Directory.Exists(Path.Combine(install, InstallLayout.StateDirectory)));
@@ -166,7 +166,7 @@ public sealed class RepairCommandTests : IDisposable
         var url = new Uri(host.BaseUrl, "prod/").ToString();
         var install = Path.Combine(_root, "not-installed");
 
-        Assert.Equal(2, await TestCli.RunAsync("repair", ["--url", url, "--path", install], _writer, ct));
+        Assert.Equal(2, await TestCli.RunAsync("repair", ["--url", url, "--install", install], _writer, ct));
 
         var output = TakeOutput();
         Assert.Contains("Installation not found", output);
@@ -178,7 +178,7 @@ public sealed class RepairCommandTests : IDisposable
     public async Task Repair_MissingRequiredOption_ExitTwo()
     {
         var ct = TestContext.Current.CancellationToken;
-        Assert.Equal(2, await TestCli.RunAsync("repair", ["--path", Path.Combine(_root, "x")], _writer, ct));
+        Assert.Equal(2, await TestCli.RunAsync("repair", ["--install", Path.Combine(_root, "x")], _writer, ct));
         Assert.Contains("--url", TakeOutput());
     }
 }

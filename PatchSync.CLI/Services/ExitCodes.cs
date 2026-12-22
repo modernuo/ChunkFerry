@@ -1,6 +1,6 @@
 namespace PatchSync.CLI.Services;
 
-/// <summary>Process exit codes for every owner and player command (D13). Scripts depend on these values.</summary>
+/// <summary>Process exit codes for every owner and player command. Scripts depend on these values.</summary>
 public static class ExitCodes
 {
     /// <summary>The operation succeeded (possibly with warnings).</summary>
@@ -9,7 +9,7 @@ public static class ExitCodes
     /// <summary>The operation failed.</summary>
     public const int Failure = 1;
 
-    /// <summary>Bad or missing arguments, or a removed command.</summary>
+    /// <summary>Bad or missing arguments, or an unknown command.</summary>
     public const int Usage = 2;
 
     /// <summary>No workspace, missing credentials or missing key.</summary>

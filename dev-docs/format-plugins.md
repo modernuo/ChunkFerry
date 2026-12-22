@@ -54,11 +54,11 @@ stored-bytes match proves that copying it verbatim reproduces the published file
 
 | | `uop-v1` | `uopack-v1` |
 |---|---|---|
-| Detect | path ends in `.uop` and the head starts with `MYP\0` | a known pack magic, version ≤ 1, reserved = 0, and Kind 3, or Kind 0 with a record-store magic |
+| Detect | path ends in `.uop` and the head starts with `MYP\0` | a known pack magic, version 1, reserved = 0, and Kind 3, or Kind 0 with a record-store magic |
 | Units | every non-empty entry (header + stored bytes); compressed entries atomic, uncompressed splittable | each Kind 3 zstd frame, and each compressed record-store payload; raw payloads are left as FastCDC gaps |
-| Opaque when | entries overlap the header, a block table or each other; block-chain bounds exceeded | payloads overlap other than identically |
+| Opaque when | entries overlap the header, a block table or each other; block-chain bounds exceeded | payloads overlap other than identically; an unknown record codec |
 
-Brotli-era packs (Kind 1/2) are built without a format and patched as plain files.
+A pack file of any other kind or version is built without a format and patched as a plain file.
 
 ## Degrading, never failing
 

@@ -29,8 +29,8 @@ public sealed record UnitDiff(
     IReadOnlyList<string> OpaqueReasons);
 
 /// <summary>
-/// Compares the units of two pack versions (P6 T7, D9). Decodes Kind 3 frames and codec-2 records with
-/// <see cref="ZstandardDecoder"/> to get the decoded identity, which the plugin itself never computes (decision b).
+/// Compares the units of two pack versions (the D9 diagnostics). Decodes Kind 3 frames and codec-2 records with
+/// <see cref="ZstandardDecoder"/> to get the decoded identity, which the plugin itself never computes.
 /// Test-only: it trusts the pack (a frame that fails to decode simply has no decoded identity).
 /// </summary>
 public static class UnitDiagnostics

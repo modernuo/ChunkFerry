@@ -37,7 +37,7 @@ public enum VersionStatus
 /// </summary>
 public sealed class VersionMetadata
 {
-    /// <summary>JSON schema version for forward compatibility</summary>
+    /// <summary>Schema version (<see cref="WorkspaceManager.SchemaVersion"/>); loading refuses any other.</summary>
     public int SchemaVersion { get; set; } = 1;
 
     /// <summary>Version string (e.g., "1.0.0", "1.1.0-beta.1")</summary>
@@ -150,12 +150,6 @@ public sealed class OutputInfo
 
     /// <summary>Raw size of each distinct chunk counted once (after cross-file dedup)</summary>
     public long UniqueRawBytes { get; set; }
-
-    /// <summary>Whether compressed fallback files are available</summary>
-    public bool CompressedAvailable { get; set; }
-
-    /// <summary>Total size of compressed files in bytes</summary>
-    public long CompressedTotalSize { get; set; }
 }
 
 /// <summary>
@@ -207,9 +201,6 @@ public sealed class PublishInfo
 
     /// <summary>When the last upload occurred (for resume)</summary>
     public DateTime? LastUploadAt { get; set; }
-
-    /// <summary>ETag of channel.json after last publish (for cache invalidation tracking)</summary>
-    public string? ChannelJsonETag { get; set; }
 }
 
 /// <summary>

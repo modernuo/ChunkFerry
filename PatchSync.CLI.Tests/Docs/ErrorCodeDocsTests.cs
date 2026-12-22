@@ -41,7 +41,7 @@ public sealed partial class ErrorCodeDocsTests
     {
         var reference = File.ReadAllText(Path.Combine(CommandSurfaceTests.RepoRoot(), "docs", "cli-reference.md")).ReplaceLineEndings("\n");
         var section = reference[reference.IndexOf("\n## Error and warning codes\n", StringComparison.Ordinal)..];
-        section = section[..section.IndexOf("\n## ", 1, StringComparison.Ordinal)];
+        if (section.IndexOf("\n## ", 1, StringComparison.Ordinal) is var next and > 0) section = section[..next];
         var start = section.IndexOf($"\n### {title}\n", StringComparison.Ordinal);
         Assert.True(start >= 0, $"no '### {title}' table");
         var table = section[(start + 1)..];

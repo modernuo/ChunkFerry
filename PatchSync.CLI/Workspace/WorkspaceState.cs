@@ -5,7 +5,7 @@ namespace PatchSync.CLI.Workspace;
 /// </summary>
 public sealed class WorkspaceState
 {
-    /// <summary>JSON schema version for forward compatibility</summary>
+    /// <summary>Schema version (<see cref="WorkspaceManager.SchemaVersion"/>); loading refuses any other.</summary>
     public int SchemaVersion { get; set; } = 1;
 
     /// <summary>When this state was last updated</summary>

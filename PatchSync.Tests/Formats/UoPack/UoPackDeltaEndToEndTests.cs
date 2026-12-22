@@ -16,7 +16,7 @@ using PatchSync.Tests.Infrastructure;
 namespace PatchSync.Tests.Formats.UoPack;
 
 /// <summary>
-/// P6 T6 (criterion 5, automated half): a client with the UoPack plugin patches a ModernUO client pack by fetching only
+/// Release criterion 5, automated half: a client with the UoPack plugin patches a ModernUO client pack by fetching only
 /// changed Kind 3 frames and record-store records (plus the table chunks around them) and copying the rest verbatim
 /// from its local files; the installed tree is byte-identical to the release.
 /// </summary>
@@ -305,53 +305,6 @@ public sealed class UoPackDeltaEndToEndTests
         for (var i = 0; i < frame; i++)
             Assert.DoesNotContain(ChunkOf(s.R2, page.AsSpan((int)units[i].Offset, (int)units[i].Length)), fetched);
         Assert.Subset(ChunksOfFiles(s.R2, Page1, "manifest.json"), fetched);
-    }
-
-    [Fact]
-    public async Task CodecEpoch_BrotliToZstd_ChangedFilesFullyFetched_ByteIdentical()
-    {
-        // D8: a codec change is a format epoch, a full download of the recompressed content. v1 (Brotli era) is built
-        // plain (pages, regions) or opaque (record stores with codec-1 records); v2 is the same pack in zstd.
-        var v2 = SyntheticPack.Default(16);
-        var v1 = SyntheticPack.Apply(v2, new PackMutation.ToBrotliEpoch());
-        using var s = await PackScenario.CreateAsync(v1, v2);
-        Assert.Null(s.R1.Manifest.Files.Single(f => f.Path == Page1).Format);
-        Assert.Equal(UoPackFormat.Id, s.R2.Manifest.Files.Single(f => f.Path == Page1).Format);
-
-        var result = await s.Engine().PatchAsync(s.Install, s.R2, null, Ct);
-
-        AssertExpectedFetch(s, result);
-        s.AssertTree(s.R2);
-
-        // The cost of the epoch: every chunk of the pages and regions, and every store chunk holding a record that was
-        // Brotli (codec 1) in v1 and is zstd (codec 2) now. Raw (codec 0) records keep their bytes across the epoch and
-        // may legitimately be reused (T5 ruling), so they are not counted.
-        var recompressed = new HashSet<int>();
-        foreach (var file in v2.Files)
-        {
-            switch (file)
-            {
-                case ChunkedPackFile:
-                    recompressed.UnionWith(FileChunks(s.R2, file.Path).Select(c => c.Chunk));
-                    break;
-                case StorePackFile store:
-                {
-                    var zstd = store.Records.Where(r => r.AliasOf is null && r.Codec == 2)
-                        .Select(r => Convert.ToHexString(SHA256.HashData(SyntheticPack.Stored(r)))).ToHashSet();
-                    var bytes = SyntheticPack.Bytes(store);
-                    var units = Units(bytes).Where(u =>
-                        zstd.Contains(Convert.ToHexString(SHA256.HashData(bytes.AsSpan((int)u.Offset, (int)u.Length))))).ToList();
-                    Assert.Equal(zstd.Count, units.Count);
-                    recompressed.UnionWith(FileChunks(s.R2, file.Path)
-                        .Where(c => units.Any(u => c.Offset < u.Offset + u.Length && u.Offset < c.Offset + c.Length))
-                        .Select(c => c.Chunk));
-                    break;
-                }
-            }
-        }
-        var epochCost = recompressed.Sum(c => (long)s.R2.Chunks.Chunks[c].CompressedLength);
-        Assert.True(epochCost > 0);
-        Assert.True(result.Summary.WireBytes >= 0.95 * epochCost, $"wire {result.Summary.WireBytes} < 0.95 x {epochCost}");
     }
 
     [Fact]

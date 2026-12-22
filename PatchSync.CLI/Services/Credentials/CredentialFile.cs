@@ -43,9 +43,7 @@ internal static class CredentialFile
     }
 
     /// <summary>
-    /// Parses stored JSON; a file without both keys is reported as an error, never half-loaded. The exception is a file
-    /// holding only a Cloudflare purge token (older versions saved it on its own): it loads with null keys, so the purge
-    /// still finds the token and an S3 publish reports <c>credentials.missing</c>.
+    /// Parses stored JSON; a file without both keys is reported as an error, never half-loaded.
     /// </summary>
     public static CredentialLoad Parse(ReadOnlySpan<byte> json, string path, IReadOnlyList<string> warnings)
     {
@@ -58,9 +56,6 @@ internal static class CredentialFile
         {
             return CredentialLoad.Failed($"credentials file {path} is not valid; re-enter credentials", warnings);
         }
-        if (credentials is not null && string.IsNullOrEmpty(credentials.AccessKey) && string.IsNullOrEmpty(credentials.SecretKey)
-            && !string.IsNullOrEmpty(credentials.CloudflareToken))
-            return CredentialLoad.Found(new S3Credentials { CloudflareToken = credentials.CloudflareToken }, warnings);
         if (credentials is null || string.IsNullOrEmpty(credentials.AccessKey) || string.IsNullOrEmpty(credentials.SecretKey))
             return CredentialLoad.Failed($"credentials file {path} has no access key or secret key; re-enter credentials", warnings);
         return CredentialLoad.Found(credentials, warnings);

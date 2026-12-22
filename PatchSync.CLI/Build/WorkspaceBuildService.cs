@@ -58,7 +58,7 @@ public sealed record WorkspaceBuildOutcome(
     string? PreviousRelease = null, IReadOnlyList<string>? ExcludedPaths = null);
 
 /// <summary>
-/// Builds a hosting-format-v2 release into a workspace version directory and records the
+/// Builds a release into a workspace version directory and records the
 /// version metadata, channel history and pending-publish state. Shared by the CLI command and the TUI.
 /// </summary>
 public sealed class WorkspaceBuildService
@@ -243,9 +243,6 @@ public sealed class WorkspaceBuildService
                 : $"Build in progress by another process ({holder.MachineName}, PID {holder.ProcessId})");
         }
 
-        // A version dir rebuilt with --force may still hold v1 signatures; they are not part of v2.
-        var legacySignatures = Path.Combine(versionPath, "signatures");
-        if (Directory.Exists(legacySignatures)) Directory.Delete(legacySignatures, true);
         // A signature of the previous build must never sit beside the new manifest (nor be published with it).
         File.Delete(Path.Combine(versionPath, ReleaseLayout.ManifestFileName + SignatureEnvelope.SignatureSuffix));
 
