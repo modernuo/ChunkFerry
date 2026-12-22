@@ -1,7 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using PatchSync.CLI.Config;
 using PatchSync.CLI.Storage;
 
 namespace PatchSync.CLI.Tests;
