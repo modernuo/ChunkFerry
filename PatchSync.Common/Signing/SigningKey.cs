@@ -51,7 +51,7 @@ public sealed class SigningKey : IDisposable
                 throw new ArgumentException("The private key has trailing bytes.", nameof(pem));
             return Wrap(ecdsa);
         }
-        catch (CryptographicException ex)
+        catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException)
         {
             ecdsa.Dispose();
             throw new ArgumentException("The PEM block is not a valid ECDSA private key.", nameof(pem), ex);
