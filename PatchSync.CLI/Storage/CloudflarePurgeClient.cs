@@ -16,15 +16,21 @@ public sealed class CloudflarePurgeClient : IDisposable
     private readonly string _zoneId;
     private const string BaseUrl = "https://api.cloudflare.com/client/v4";
 
-    public CloudflarePurgeClient(string zoneId, string apiToken)
+    /// <summary>Most URLs Cloudflare accepts in one purge request on non-Enterprise plans.</summary>
+    internal const int MaxUrlsPerRequest = 30;
+
+    public CloudflarePurgeClient(string zoneId, string apiToken) : this(zoneId, apiToken, null) { }
+
+    /// <summary>Test seam: sends through <paramref name="handler"/> instead of the network.</summary>
+    internal CloudflarePurgeClient(string zoneId, string apiToken, HttpMessageHandler? handler)
     {
         if (string.IsNullOrEmpty(zoneId))
             throw new ArgumentNullException(nameof(zoneId));
         if (string.IsNullOrEmpty(apiToken))
             throw new ArgumentNullException(nameof(apiToken));
 
-        _zoneId = zoneId;
-        _httpClient = new HttpClient
+        _zoneId = Uri.EscapeDataString(zoneId);
+        _httpClient = new HttpClient(handler ?? new HttpClientHandler())
         {
             Timeout = TimeSpan.FromSeconds(30)
         };
@@ -32,9 +38,11 @@ public sealed class CloudflarePurgeClient : IDisposable
             new AuthenticationHeaderValue("Bearer", apiToken);
     }
 
+    private string PurgeUrl => $"{BaseUrl}/zones/{_zoneId}/purge_cache";
+
     /// <summary>
-    /// Purges specific URLs from Cloudflare cache.
-    /// Maximum 30 URLs per request for free/pro plans.
+    /// Purges specific URLs from Cloudflare cache, <see cref="MaxUrlsPerRequest"/> per request. Failed batches are
+    /// reported in <see cref="PurgeResult.Errors"/>; only cancellation throws.
     /// </summary>
     public async Task<PurgeResult> PurgeUrlsAsync(
         IEnumerable<string> urls,
@@ -44,35 +52,16 @@ public sealed class CloudflarePurgeClient : IDisposable
         if (urlList.Count == 0)
             return new PurgeResult { Success = true, PurgedCount = 0 };
 
-        // Cloudflare limits to 30 URLs per request for non-Enterprise
-        const int batchSize = 30;
         var totalPurged = 0;
         var errors = new List<string>();
 
-        foreach (var batch in urlList.Chunk(batchSize))
+        foreach (var batch in urlList.Chunk(MaxUrlsPerRequest))
         {
-            var requestObj = new CloudflarePurgeRequest { Files = batch };
-            var json = JsonSerializer.Serialize(requestObj, CloudflareJsonContext.Default.CloudflarePurgeRequest);
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
-
-            var response = await _httpClient.PostAsync(
-                $"{BaseUrl}/zones/{_zoneId}/purge_cache",
-                content,
-                cancellationToken);
-
-            var result = await response.Content.ReadFromJsonAsync(
-                CloudflareJsonContext.Default.CloudflareApiResponse,
-                cancellationToken);
-
-            if (result?.Success == true)
-            {
-                totalPurged += batch.Length;
-            }
-            else
-            {
-                var errorMessages = result?.Errors?.Select(e => e.Message) ?? ["Unknown error"];
-                errors.AddRange(errorMessages);
-            }
+            var json = JsonSerializer.Serialize(new CloudflarePurgeRequest { Files = batch },
+                CloudflareJsonContext.Default.CloudflarePurgeRequest);
+            var (_, error) = await PostAsync(json, cancellationToken);
+            if (error is null) totalPurged += batch.Length;
+            else errors.Add(error);
         }
 
         return new PurgeResult
@@ -85,91 +74,34 @@ public sealed class CloudflarePurgeClient : IDisposable
 
     /// <summary>
     /// Purges all content with a URL prefix (Enterprise only).
-    /// Falls back to specific URL purge for non-Enterprise.
     /// </summary>
     public async Task<PurgeResult> PurgeByPrefixAsync(
         string urlPrefix,
         CancellationToken cancellationToken = default)
     {
-        // Prefix purge requires Enterprise plan
-        // Try it first, fall back to warning if not available
-        var requestObj = new CloudflarePrefixPurgeRequest { Prefixes = [urlPrefix] };
+        var json = JsonSerializer.Serialize(new CloudflarePrefixPurgeRequest { Prefixes = [urlPrefix] },
+            CloudflareJsonContext.Default.CloudflarePrefixPurgeRequest);
+        var (result, error) = await PostAsync(json, cancellationToken);
+        if (error is null)
+            return new PurgeResult { Success = true, PurgedCount = 1, Message = $"Purged prefix: {urlPrefix}" };
 
-        try
-        {
-            var json = JsonSerializer.Serialize(requestObj, CloudflareJsonContext.Default.CloudflarePrefixPurgeRequest);
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
-
-            var response = await _httpClient.PostAsync(
-                $"{BaseUrl}/zones/{_zoneId}/purge_cache",
-                content,
-                cancellationToken);
-
-            var result = await response.Content.ReadFromJsonAsync(
-                CloudflareJsonContext.Default.CloudflareApiResponse,
-                cancellationToken);
-
-            if (result?.Success == true)
-            {
-                return new PurgeResult { Success = true, PurgedCount = 1, Message = $"Purged prefix: {urlPrefix}" };
-            }
-
-            // Check if it's an Enterprise-only feature error
-            var errorCode = result?.Errors?.FirstOrDefault()?.Code;
-            if (errorCode == 1019) // Feature not available
-            {
-                return new PurgeResult
-                {
-                    Success = false,
-                    Errors = ["Prefix purge requires Cloudflare Enterprise. Use specific URL purge instead."]
-                };
-            }
-
-            return new PurgeResult
-            {
-                Success = false,
-                Errors = result?.Errors?.Select(e => e.Message).ToList() ?? ["Unknown error"]
-            };
-        }
-        catch (Exception ex)
-        {
-            return new PurgeResult { Success = false, Errors = [ex.Message] };
-        }
+        // 1019: the feature is not available on this plan.
+        if (result?.Errors?.FirstOrDefault()?.Code == 1019)
+            error = "Prefix purge requires Cloudflare Enterprise. Use specific URL purge instead.";
+        return new PurgeResult { Success = false, Errors = [error] };
     }
 
     /// <summary>
-    /// Purges everything in the zone (nuclear option).
-    /// Use sparingly as it clears all cached content.
+    /// Purges everything in the zone. Use sparingly as it clears all cached content.
     /// </summary>
     public async Task<PurgeResult> PurgeEverythingAsync(CancellationToken cancellationToken = default)
     {
-        var requestObj = new CloudflarePurgeEverythingRequest { PurgeEverything = true };
-
-        try
-        {
-            var json = JsonSerializer.Serialize(requestObj, CloudflareJsonContext.Default.CloudflarePurgeEverythingRequest);
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
-
-            var response = await _httpClient.PostAsync(
-                $"{BaseUrl}/zones/{_zoneId}/purge_cache",
-                content,
-                cancellationToken);
-
-            var result = await response.Content.ReadFromJsonAsync(
-                CloudflareJsonContext.Default.CloudflareApiResponse,
-                cancellationToken);
-
-            return new PurgeResult
-            {
-                Success = result?.Success ?? false,
-                Message = result?.Success == true ? "Purged all cached content" : null,
-                Errors = result?.Errors?.Select(e => e.Message).ToList() ?? []
-            };
-        }
-        catch (Exception ex)
-        {
-            return new PurgeResult { Success = false, Errors = [ex.Message] };
-        }
+        var json = JsonSerializer.Serialize(new CloudflarePurgeEverythingRequest { PurgeEverything = true },
+            CloudflareJsonContext.Default.CloudflarePurgeEverythingRequest);
+        var (_, error) = await PostAsync(json, cancellationToken);
+        return error is null
+            ? new PurgeResult { Success = true, Message = "Purged all cached content" }
+            : new PurgeResult { Success = false, Errors = [error] };
     }
 
     /// <summary>
@@ -179,15 +111,46 @@ public sealed class CloudflarePurgeClient : IDisposable
     {
         try
         {
-            var response = await _httpClient.GetAsync(
+            using var response = await _httpClient.GetAsync(
                 $"{BaseUrl}/zones/{_zoneId}",
                 cancellationToken);
 
             return response.IsSuccessStatusCode;
         }
-        catch
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Posts a purge body. Returns the parsed response and, unless Cloudflare reported success, an error: Cloudflare's
+    /// messages, else the HTTP status. Transport failures and non-JSON bodies are errors, not exceptions.
+    /// </summary>
+    private async Task<(CloudflareApiResponse? Result, string? Error)> PostAsync(string json, CancellationToken ct)
+    {
+        try
+        {
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var response = await _httpClient.PostAsync(PurgeUrl, content, ct);
+            CloudflareApiResponse? result = null;
+            try
+            {
+                result = await response.Content.ReadFromJsonAsync(CloudflareJsonContext.Default.CloudflareApiResponse, ct);
+            }
+            catch (JsonException)
+            {
+            }
+
+            if (result?.Success == true && response.IsSuccessStatusCode) return (result, null);
+            var messages = result?.Errors?.Select(e => e?.Message).Where(m => !string.IsNullOrWhiteSpace(m)).ToList();
+            return (result, messages is { Count: > 0 }
+                ? string.Join("; ", messages)
+                : $"Cloudflare returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return (null, ex is TaskCanceledException ? "The Cloudflare request timed out." : ex.Message);
         }
     }
 

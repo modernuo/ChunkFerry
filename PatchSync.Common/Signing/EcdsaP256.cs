@@ -31,7 +31,8 @@ internal static class EcdsaP256
             if (read != spki.Length)
                 throw new ArgumentException("The public key has trailing bytes.", paramName);
         }
-        catch (CryptographicException ex)
+        // Windows CNG reports a point that is not on the curve as PlatformNotSupportedException.
+        catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException)
         {
             throw new ArgumentException("The key is not a valid ECDSA P-256 public key.", paramName, ex);
         }
