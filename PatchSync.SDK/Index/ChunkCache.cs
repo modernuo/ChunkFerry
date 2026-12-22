@@ -11,7 +11,7 @@ internal readonly record struct CachedChunk(Hash256 Hash, int Length);
 /// <param name="ObservedUtcTicks">When the file was stat'ed for this entry (0 = unknown; <see cref="ChunkCache.Save"/> then uses its own now).</param>
 /// <param name="FormatId">
 /// The format whose tiling <paramref name="Chunks"/> follows (<c>""</c> = the plain chunker). An entry is only served
-/// for the same format id, so a plain list is never used for a format file or the reverse (P6 decision i).
+/// for the same format id, so a plain list is never used for a format file or the reverse.
 /// </param>
 internal sealed record CachedFile(string Path, long Size, long LastWriteUtcTicks, Hash256 FileHash, CachedChunk[] Chunks,
     long ObservedUtcTicks = 0, string FormatId = "");

@@ -12,6 +12,9 @@ host): *wire* is the bundle bytes the patch downloads, which a CI test checks eq
 *File-level* is the whole-file baseline (Σ sizes of changed or new files). Plain and plugin numbers are always
 compared at the same compression level.
 
+> **Stale:** the pack rows below were measured on classic-1.0 → classic-1.6 and include packs in a format the
+> plugin no longer reads. Regenerate on the current packs (classic-1.6 → classic-1.7 → classic-1.7.1) before 1.0.
+
 ## Environment
 
 | | |
@@ -22,20 +25,6 @@ compared at the same compression level.
 | zstd level | level 19 (every build, plain and plugin) |
 | Chunking | fastcdc-v1, 16/64/256 KiB (min/avg/max) |
 | Commit | ab83e4d |
-
-Codec era of each pack version (pack files only, by `UoPackFormat.Analyze`):
-
-| Version | Pack files | Kind 3 (zstd frames) | Record stores (structured) | Kind 1/2 (Brotli) | Stores with Brotli records | Other opaque |
-|---|---:|---:|---:|---:|---:|---:|
-| classic-1.0 | 3,000 | 0 | 1 | 2,984 | 3 | 12 |
-| classic-1.1 | 3,001 | 0 | 1 | 2,984 | 3 | 13 |
-| classic-1.2 | 3,003 | 0 | 3 | 2,984 | 3 | 13 |
-| classic-1.3 | 2,983 | 0 | 3 | 2,964 | 3 | 13 |
-| classic-1.4 | 2,984 | 0 | 3 | 2,964 | 3 | 14 |
-| classic-1.5 | 2,988 | 0 | 4 | 2,964 | 5 | 15 |
-| classic-1.6 | 2,988 | 2,964 | 9 | 0 | 0 | 15 |
-
-**What the pack rows can and cannot show.** Only versions whose pages are Kind 3 are zstd-era packs (in uo-packs, classic-1.6 alone; classic-1.0 to 1.5 are Brotli: Kind 2 pages and regions, and record stores holding codec-1 records). The plugin detects only structured files, so Brotli-era pages and regions are built as plain files and a Brotli record store tiles opaque, so the plugin row equals the plain row there. Raw (codec 0) record payloads are never units in any era: they are chunked content-defined like plain data. Every real pack pair is therefore Brotli→Brotli (plugin = plain) or 1.5→1.6, a **format epoch** (D8: Brotli→zstd is a full download of the changed files; no client-side recompression). No real pair measures frame-level reuse between two zstd packs.
 
 All builds use zstd level 19; plain and plugin are compared at the same level, so the plugin/plain ratio is a like-for-like comparison. Cross-check: the plain classic-1.2 → classic-1.3 wire size is 67.1 MB, against the 85 MB whole-install delta in design.md (whole-install matching), an earlier FastCDC chunk-index measurement of the same upgrade (not this pipeline: no bundle compression or range overhead).
 
@@ -71,7 +60,7 @@ Units are Kind 3 frames and distinct compressed record payloads of the new versi
 file at the same path in the old version. *Reused* = stored SHA-256 present in the old file. D9.3 = decoded bytes
 present in the old file but stored bytes not (a non-deterministic or re-tuned encoder). D9.2 = Kind 3 files where
 every frame after the first changed one also changed (≥ 2 such frames). *Opaque* = pack files whose old or new
-version has no units (Brotli, or a Kind 0 file that is not a record store), so nothing is compared there.
+version has no units (an unknown kind or codec, or a Kind 0 file that is not a record store), so nothing is compared there.
 
 | Upgrade | Units | Reused | D9.3 decoded-same / stored-different | D9.2 frame cascades | Opaque files | Opaque reasons |
 |---|---:|---:|---:|---:|---:|---|
@@ -138,33 +127,25 @@ second pass over format files is extra I/O, up to the size of those files.
 
 > Formats: delta patching works for UOP containers and ModernUO packs (frame/record level), measured on real data.
 
-Proposed acceptance rule (**pending owner sign-off**; release criterion 5 in design.md): *plugin wire ≤ plain
-wire on every pair within one codec era; on a format-epoch pair, plugin ≤ plain × 1.001.* `alt:` rows are rejected
-designs measured for the record and are not judged.
+Acceptance rule (release criterion 5 in design.md): *plugin wire ≤ plain wire on every pair.* `alt:` rows are
+rejected designs measured for the record and are not judged.
 
 Plugin delta vs plain delta, per upgrade:
 
-- classic-1.0 → classic-1.1: plugin ≤ plain (uopack-v1 1.50 MB vs plain 1.50 MB, 1.0000); proposed rule holds.
-- classic-1.1 → classic-1.2: plugin ≤ plain (uopack-v1 235.6 MB vs plain 235.6 MB, 1.0000); proposed rule holds.
-- classic-1.2 → classic-1.3: plugin ≤ plain (uopack-v1 67.1 MB vs plain 67.1 MB, 1.0000); proposed rule holds.
-- classic-1.3 → classic-1.4: plugin ≤ plain (uopack-v1 107.1 kB vs plain 107.1 kB, 1.0000); proposed rule holds.
-- classic-1.4 → classic-1.5: plugin ≤ plain (uopack-v1 9.97 MB vs plain 9.97 MB, 1.0000); proposed rule holds.
-- classic-1.5 → classic-1.6 (format epoch): plugin > plain (uopack-v1 805.2 MB vs plain 805.0 MB, 1.0003; +203,172 bytes, from local 6.92 MB vs 6.88 MB); proposed rule holds.
-  - Measured on the new version's 2,964 Kind 3 files (757.4 MB): plain cuts 11,946 chunks and dedups 312,081 bytes within them; the plugin cuts 8,903 (one per frame or group) and dedups 45,235 bytes. The plugin's whole-frame units dedup 266,846 bytes less (before compression), consistent with the +203,172 wire bytes; the excess was not traced chunk by chunk.
-- synthetic-uop-1 → synthetic-uop-2: plugin ≤ plain (uop-v1 85.7 kB vs plain 1.02 MB, 0.0841), synthetic data; proposed rule holds.
-- uop-edit-1 → uop-edit-2: plugin ≤ plain (uop-v1 54.1 MB vs plain 57.6 MB, 0.9394), real files with synthetic edits; proposed rule holds.
+- classic-1.0 → classic-1.1: plugin ≤ plain (uopack-v1 1.50 MB vs plain 1.50 MB, 1.0000); rule holds.
+- classic-1.1 → classic-1.2: plugin ≤ plain (uopack-v1 235.6 MB vs plain 235.6 MB, 1.0000); rule holds.
+- classic-1.2 → classic-1.3: plugin ≤ plain (uopack-v1 67.1 MB vs plain 67.1 MB, 1.0000); rule holds.
+- classic-1.3 → classic-1.4: plugin ≤ plain (uopack-v1 107.1 kB vs plain 107.1 kB, 1.0000); rule holds.
+- classic-1.4 → classic-1.5: plugin ≤ plain (uopack-v1 9.97 MB vs plain 9.97 MB, 1.0000); rule holds.
+- classic-1.5 → classic-1.6: plugin > plain (uopack-v1 805.2 MB vs plain 805.0 MB, 1.0003; +203,172 bytes, from local 6.92 MB vs 6.88 MB); rule **fails**.
+- synthetic-uop-1 → synthetic-uop-2: plugin ≤ plain (uop-v1 85.7 kB vs plain 1.02 MB, 0.0841), synthetic data; rule holds.
+- uop-edit-1 → uop-edit-2: plugin ≤ plain (uop-v1 54.1 MB vs plain 57.6 MB, 0.9394), real files with synthetic edits; rule holds.
 
-The proposed rule holds on every measured upgrade.
+The rule **fails** on at least one upgrade above.
 
 D9 violations found (for the converter issue):
 
 - None in the compared units.
-
-**Pack half: not yet shown on real data.** No measured pack upgrade compares two zstd-era packs (Kind 3 pages
-and regions, codec-2 records), so no zstd frame or record is reused at unit level and the D9 checks above see no
-comparable zstd units. The pack half of criterion 5 needs a second zstd-era pack, which the owner supplies (for
-example by re-converting an older client source with the current converter into a new `classic-*` folder outside
-the repo); then re-run this benchmark.
 
 **UOP half: no real client upgrade.** The UOP rows are synthetic files or real files with synthetic edits; they show
 the container mechanism on real entry data, not the savings of a real client upgrade. A real UOP pair needs two

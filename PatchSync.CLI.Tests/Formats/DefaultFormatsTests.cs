@@ -25,8 +25,8 @@ public sealed class DefaultFormatsTests
 
         var page = SyntheticPack.Kind3(0x4B415050, SyntheticPack.Compressible(new Random(1), 4096), 1024);
         Assert.Same(pack, formats.Detect("art/page_0000.bin", page.AsSpan(0, 64)));
-        // A Brotli-era page (Kind 2) is not claimed: it is built plain.
-        Assert.Null(formats.Detect("art/page_0000.bin", SyntheticPack.Brotli(0x4B415050, 2, new byte[48])));
+        // A page of an unknown kind is not claimed: it is built plain.
+        Assert.Null(formats.Detect("art/page_0000.bin", SyntheticPack.WithKind(0x4B415050, 2, new byte[48])));
     }
 
     [Fact]

@@ -34,11 +34,10 @@ internal sealed record UoPackAnalysis(UoPackLayoutKind Kind, IReadOnlyList<Forma
 /// is a wire format: it must never change under this id.
 /// </para>
 /// <para>
-/// Everything else is opaque and chunked exactly like a plain file: Brotli content (Kind 1 and 2, record codec 1),
-/// <c>version</c> above 1, a non-zero <c>reserved</c>, an unknown magic, a Kind 0 file that is not a record store, and
-/// any table that breaks pack-format.md's bounds. <see cref="Detect"/> accepts only structured files (Kind 3, or Kind 0
-/// with a record-store magic), so Brotli-era pages and regions are built as plain files; a Brotli-era record store is
-/// Kind 0 with codec-1 records, so it is detected but tiles opaque, which is the same cut.
+/// Everything else is opaque and chunked exactly like a plain file: an unknown kind or record codec, a <c>version</c>
+/// other than 1, a non-zero <c>reserved</c>, an unknown magic, a Kind 0 file that is not a record store, and any table
+/// that breaks pack-format.md's bounds. <see cref="Detect"/> accepts only structured files (Kind 3, or Kind 0 with a
+/// record-store magic).
 /// </para>
 /// </remarks>
 public sealed class UoPackFormat : IFormatPlugin
@@ -86,11 +85,8 @@ public sealed class UoPackFormat : IFormatPlugin
         PackFileHeader.TryRead(head, out var header);
 
         if (!PackMagic.IsKnown(header.Magic)) return Opaque($"Unknown magic 0x{header.Magic:X8}.");
-        if (header.Version > PackFileHeader.MaxVersion) return Opaque($"Version {header.Version} is above {PackFileHeader.MaxVersion}.");
+        if (header.Version != PackFileHeader.CurrentVersion) return Opaque($"Unknown version {header.Version}.");
         if (header.Reserved != 0) return Opaque("The FileHeader's reserved field is not 0.");
-        if (header.Kind is PackFileHeader.KindBrotli or PackFileHeader.KindChunkedBrotli)
-            return Opaque($"Brotli file (kind {header.Kind}, pre-1.6 pack).");
-
         if (header.Kind == PackFileHeader.KindChunkedZstd)
         {
             if (!ChunkedFileTable.TryRead(file, out var table, out var reason)) return Opaque(reason);
@@ -113,7 +109,7 @@ public sealed class UoPackFormat : IFormatPlugin
     }
 
     private static bool Structured(PackFileHeader h) =>
-        PackMagic.IsKnown(h.Magic) && h.Version <= PackFileHeader.MaxVersion && h.Reserved == 0
+        PackMagic.IsKnown(h.Magic) && h.Version == PackFileHeader.CurrentVersion && h.Reserved == 0
         && (h.Kind == PackFileHeader.KindChunkedZstd || (h.Kind == PackFileHeader.KindRaw && PackMagic.IsRecordStore(h.Magic)));
 
     private static UoPackAnalysis Opaque(string? reason) => new(UoPackLayoutKind.Opaque, [], reason);

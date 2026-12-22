@@ -60,8 +60,7 @@ null values are written, not omitted. The output is UTF-8: apostrophes, `<`, `>`
 is (`"Can't open 'Données'"`, never `\u0027`); quotes, backslashes and control characters are escaped.
 
 The workspace's own files (`patchsync.workspace.json` and the `.patchsync/` state: `version.json`, `channel.json`,
-`state.json`) write the same camelCase enum values and read any casing, so files written before 1.0 (`"Live"`,
-`"Delta"`) still load. Strategy arguments on the command line (`files set-strategy *.uop alwayscompressed`) are
+`state.json`) write the same camelCase enum values, and refuse a `schemaVersion` other than 1. Strategy arguments on the command line (`files set-strategy *.uop alwayscompressed`) are
 case-insensitive too. The release manifest on the CDN is a separate wire format and keeps its own casing.
 
 ```json
@@ -247,7 +246,7 @@ configured (`signing.keyPath`, `--key` or `PATCHSYNC_SIGNING_KEY`); without one 
 Format detection is always on: a file that a format plugin recognises from its path and first 64 bytes is chunked on
 its container's unit boundaries and records the format id in the manifest. The CLI registers `uop-v1` (vanilla UO
 `.uop` containers: one unit per entry) and `uopack-v1` (ModernUO client packs: Kind 3 zstd frames and compressed
-record-store records). A recognised file whose structure the plugin cannot use (for example a Brotli-era pack) is
+record-store records). A recognised file whose structure the plugin cannot use (for example a pack file of an unknown kind) is
 chunked exactly like any other file. A recognised file the plugin cannot read (a truncated or corrupt container) is
 built as a plain file with warning `build.formatFallback`; the build still succeeds.
 

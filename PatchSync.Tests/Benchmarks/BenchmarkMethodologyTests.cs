@@ -15,7 +15,7 @@ using PatchSync.Tests.Infrastructure;
 namespace PatchSync.Tests.Benchmarks;
 
 /// <summary>
-/// P6 T7: the benchmark's method, on synthetic packs (runs in CI). The measured wire bytes are what a real patch
+/// The benchmark's method, on synthetic packs (runs in CI). The measured wire bytes are what a real patch
 /// downloads, the published version directories are never written, and the D9 diagnostics count what they claim.
 /// </summary>
 public sealed class BenchmarkMethodologyTests : IDisposable
@@ -199,28 +199,6 @@ public sealed class BenchmarkMethodologyTests : IDisposable
         Assert.Equal(0, diff.DecodedSameStoredDifferent);
     }
 
-    [Fact]
-    public void UnitDiagnostics_BrotliOldSide_CountsOpaqueFilesWithReasons()
-    {
-        var v2 = SyntheticPack.Default(9);
-        var v1 = SyntheticPack.Apply(v2, new PackMutation.ToBrotliEpoch());
-        var (oldDir, newDir) = WritePair(v1, v2);
-
-        var diff = UnitDiagnostics.Compare(oldDir, newDir, Paths(v2));
-
-        // Old side: 3 pages + 2 regions are Kind 2 and gumps.bin holds codec-1 records; sounds.bin (raw records) stays
-        // structured. New side: tiledata.bin has no units.
-        Assert.Equal(7, diff.OpaqueFiles);
-        Assert.Contains("old: Brotli file (kind 2, pre-1.6 pack). (5 files)", diff.OpaqueReasons);
-        Assert.Contains(diff.OpaqueReasons, r => r.StartsWith("old: ", StringComparison.Ordinal)
-            && r.Contains(RecordStoreTable.BrotliRecordReason, StringComparison.Ordinal) && r.EndsWith("(1 file)", StringComparison.Ordinal));
-        // sounds.bin holds raw records only, so it has no units; nothing else is comparable, so nothing is reused.
-        Assert.Equal(0, diff.UnitsReused);
-        Assert.True(diff.Units > 0);
-        Assert.Equal(0, diff.DecodedSameStoredDifferent);
-        Assert.Equal(0, diff.FilesWithFrameCascade);
-    }
-
     private static byte[] Compressible(int length, int seed)
     {
         var rng = new Random(seed);
@@ -241,7 +219,7 @@ public sealed class BenchmarkMethodologyTests : IDisposable
     public void Report_WritesRowPerPairAndMode_AndCriterionParagraph()
     {
         var clean = new UnitDiff(100, 90, 0, 0, 0, []);
-        var violating = new UnitDiff(100, 80, 3, 1, 2, ["new: Brotli file (kind 2, pre-1.6 pack). (2 files)"]);
+        var violating = new UnitDiff(100, 80, 3, 1, 2, ["new: Unknown kind 2. (2 files)"]);
         var packRows = new[]
         {
             Row("classic-1.0", "classic-1.1", "plain", 200_000_000),
@@ -272,54 +250,18 @@ public sealed class BenchmarkMethodologyTests : IDisposable
     }
 
     [Fact]
-    public void Report_NoUnitReuse_SaysPackHalfNeedsSecondZstdPack()
+    public void Report_RuleFails_WhenPluginExceedsPlain()
     {
-        var epoch = new UnitDiff(100, 0, 0, 0, 40, ["old: Brotli file (kind 2, pre-1.6 pack). (40 files)"]);
-        var rows = new[] { Row("classic-1.5", "classic-1.6", "plain", 700_000_000), Row("classic-1.5", "classic-1.6", "uopack-v1", 700_000_000, epoch) };
-        var env = new BenchmarkEnvironment(DateTime.UtcNow, "m", 4, 9, null);
+        var env = new BenchmarkEnvironment(DateTime.UtcNow, "m", 4, 19, null);
         var path = Path.Combine(_root, "BENCHMARKS.md");
+        BenchmarkRow[] rows = [Row("classic-1.6", "classic-1.7", "plain", 1_000_000_000), Row("classic-1.6", "classic-1.7", "uopack-v1", 1_000_500_000)];
 
         BenchmarkReport.WriteMarkdown(path, rows, [], env);
 
         var text = File.ReadAllText(path);
-        Assert.Contains("second zstd-era pack", text);
-        Assert.Contains("level 9", text);
-
-        BenchmarkReport.WriteMarkdown(path, rows, [], env, zstdPackPairMeasured: true);
-        Assert.DoesNotContain("second zstd-era pack", File.ReadAllText(path));
-    }
-
-    [Fact]
-    public void Report_ProposedRule_ToleratesEpochPairWithinPerMille()
-    {
-        var env = new BenchmarkEnvironment(DateTime.UtcNow, "m", 4, 19, null);
-        var path = Path.Combine(_root, "BENCHMARKS.md");
-        BenchmarkRow[] epoch = [Row("classic-1.5", "classic-1.6", "plain", 1_000_000_000), Row("classic-1.5", "classic-1.6", "uopack-v1", 1_000_500_000)];
-
-        BenchmarkReport.WriteMarkdown(path, epoch, [], env, epochPairs: new HashSet<string> { "classic-1.5 → classic-1.6" });
-        var text = File.ReadAllText(path);
-        Assert.Contains("pending owner sign-off", text);
-        Assert.Contains("classic-1.5 → classic-1.6 (format epoch): plugin > plain", text);
-        Assert.Contains("proposed rule holds", text);
-        Assert.Contains("Likely cause (not verified)", text);
-        Assert.Contains("The proposed rule holds on every measured upgrade.", text);
-
-        // With the measured Kind 3 dedup, the line states the numbers instead of an unverified cause.
-        var dedup = new KindThreeDedup(Files: 10, Bytes: 900_000_000, PlainChunks: 15_000, PlainUniqueBytes: 899_000_000,
-            PluginChunks: 9_000, PluginUniqueBytes: 899_400_000);
-        BenchmarkReport.WriteMarkdown(path, epoch, [], env, epochPairs: new HashSet<string> { "classic-1.5 → classic-1.6" },
-            epochDedup: new Dictionary<string, KindThreeDedup> { ["classic-1.5 → classic-1.6"] = dedup });
-        text = File.ReadAllText(path);
-        Assert.Contains("plain cuts 15,000 chunks and dedups 1,000,000 bytes", text);
-        Assert.Contains("the plugin cuts 9,000", text);
-        Assert.Contains("dedup 400,000 bytes less", text);
-        Assert.DoesNotContain("Likely cause (not verified)", text);
-
-        // The same excess within one codec era fails the rule.
-        BenchmarkReport.WriteMarkdown(path, epoch, [], env);
-        text = File.ReadAllText(path);
-        Assert.Contains("proposed rule **fails**", text);
-        Assert.DoesNotContain("cause", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("classic-1.6 → classic-1.7: plugin > plain", text);
+        Assert.Contains("rule **fails**", text);
+        Assert.Contains("The rule **fails** on at least one upgrade above.", text);
     }
 
     [Fact]
@@ -345,7 +287,7 @@ public sealed class BenchmarkMethodologyTests : IDisposable
         Assert.Contains("real files with synthetic edits", criterion);
         // The alternative (worse than plain) is shown in the table but not judged, so the rule still holds.
         Assert.DoesNotContain(BenchmarkReport.AlternativePrefix + "x", criterion);
-        Assert.Contains("The proposed rule holds on every measured upgrade.", text);
+        Assert.Contains("The rule holds on every measured upgrade.", text);
         Assert.Contains("UOP half: no real client upgrade", text);
     }
 

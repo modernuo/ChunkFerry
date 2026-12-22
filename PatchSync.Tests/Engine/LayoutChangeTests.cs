@@ -99,7 +99,7 @@ public sealed class LayoutChangeTests : IDisposable
         await Patch("2.0.0");
         Assert.False(Directory.Exists(Full("a")), "the deletes prune the directories they empty");
         Assert.True(Directory.Exists(InstallLayout.StateDir(Install)));
-        // An older client (or a crash) left an empty directory behind: the commit removes it before the move.
+        // A crash left an empty directory behind: the commit removes it before the move.
         Directory.CreateDirectory(Full("a"));
         await Patch("3.0.0");
 

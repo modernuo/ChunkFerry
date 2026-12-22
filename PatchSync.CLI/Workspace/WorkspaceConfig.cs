@@ -10,7 +10,7 @@ namespace PatchSync.CLI.Workspace;
 /// </summary>
 public sealed class WorkspaceConfig
 {
-    /// <summary>JSON schema version for forward compatibility</summary>
+    /// <summary>Schema version (<see cref="WorkspaceManager.SchemaVersion"/>); loading refuses any other.</summary>
     public int SchemaVersion { get; set; } = 1;
 
     /// <summary>Project identification and metadata</summary>
@@ -74,12 +74,12 @@ public sealed class BuildDefaults
     /// <summary>Chunking algorithm settings</summary>
     public ChunkingDefaults? Chunking { get; set; }
 
-    /// <summary>The managed set (D7) written into every release. Null: exact (exactly the built files).</summary>
+    /// <summary>The managed set written into every release. Null: exact (exactly the built files).</summary>
     public ManagedConfig? Managed { get; set; }
 }
 
 /// <summary>
-/// The workspace's managed set (D7): a preset, rules and excludes. The rules are, in order: the preset's, then
+/// The workspace's managed set: a preset, rules and excludes. The rules are, in order: the preset's, then
 /// <see cref="Rules"/>, then one exclude rule per <see cref="Exclude"/> pattern; the last matching rule decides, so the
 /// excludes win. Patterns are <see cref="GlobPattern"/>s.
 /// </summary>

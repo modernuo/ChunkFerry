@@ -15,6 +15,12 @@ public static class TestData
     /// <summary>Ultima Online pack files directory (PATCHSYNC_UO_PACKS).</summary>
     public static string? UoPacksPath { get; } = FromEnv("PATCHSYNC_UO_PACKS");
 
+    /// <summary>The pack folders under <see cref="UoPacksPath"/> in the current (zstd) format, oldest first.</summary>
+    public static IReadOnlyList<string> CurrentPackVersions { get; } = ["classic-1.6", "classic-1.7", "classic-1.7.1"];
+
+    /// <summary>The newest pack folder under <see cref="UoPacksPath"/>.</summary>
+    public static string LatestPackVersion => CurrentPackVersions[^1];
+
     private static string? FromEnv(string name)
     {
         var value = Environment.GetEnvironmentVariable(name);

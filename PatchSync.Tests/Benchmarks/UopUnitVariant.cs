@@ -5,7 +5,7 @@ using PatchSync.SDK.Formats;
 namespace PatchSync.Tests.Benchmarks;
 
 /// <summary>
-/// A benchmark-only UOP plugin that cuts the other way of the I2 measurement (P6 final review): which entries are units.
+/// A benchmark-only UOP plugin that cuts the other way, for comparison: which entries are units.
 /// It is never shipped; its id differs from <see cref="UopFormat.Id"/> so both can be built side by side.
 /// </summary>
 /// <param name="uncompressedEntriesAreUnits">

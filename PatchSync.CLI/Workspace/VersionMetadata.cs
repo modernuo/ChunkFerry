@@ -37,7 +37,7 @@ public enum VersionStatus
 /// </summary>
 public sealed class VersionMetadata
 {
-    /// <summary>JSON schema version for forward compatibility</summary>
+    /// <summary>Schema version (<see cref="WorkspaceManager.SchemaVersion"/>); loading refuses any other.</summary>
     public int SchemaVersion { get; set; } = 1;
 
     /// <summary>Version string (e.g., "1.0.0", "1.1.0-beta.1")</summary>

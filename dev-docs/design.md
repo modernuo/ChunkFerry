@@ -40,7 +40,8 @@ Every criterion must hold for 1.0, each proven by an automated test unless marke
 4. **Repair:** `repair` restores every managed file to the manifest state and leaves unmanaged files
    (overrides, player config) byte-identical.
 5. **Formats:** delta patching works for UOP containers and ModernUO packs (frame/record level), measured on
-   real data (manual: the [benchmark report](benchmarks.md)).
+   real data: plugin wire bytes ≤ plain wire bytes on every measured upgrade (manual: the
+   [benchmark report](benchmarks.md)).
 6. **Hosting:** end-to-end patch succeeds against Cloudflare R2 (single-range) and one multi-range host
    (manual for real CDNs; automated against an in-process HTTP server emulating both).
 7. **Cross-platform:** CI green on Windows, Linux and macOS; CLI AOT binaries for win-x64, win-arm64, linux-x64,
@@ -96,8 +97,7 @@ whole manifest.
 A plugin recognises one container format and cuts its files on unit boundaries (UOP entries, pack zstd frames and
 compressed records), so an unchanged unit is copied from the local file and a changed one is downloaded as the
 server's stored bytes. Fetch, staging and commit stay the plain engine's; the installed file is byte-identical to
-the published one and verified by its SHA-256. A codec change (for example Brotli to zstd packs) is a *format epoch*:
-a full download, with no client-side recompression. Format ids (`uop-v1`, `uopack-v1`) and their tiling are frozen
+the published one and verified by its SHA-256. Format ids (`uop-v1`, `uopack-v1`) and their tiling are frozen
 like the chunker. See [format plugins](format-plugins.md).
 
 ### Converter requirements (ModernUO packs)

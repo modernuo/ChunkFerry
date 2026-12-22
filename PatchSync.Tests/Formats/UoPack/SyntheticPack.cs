@@ -8,17 +8,17 @@ namespace PatchSync.Tests.Formats.UoPack;
 
 /// <summary>An id of a synthetic record store: its own record, or an alias of an earlier id's record.</summary>
 /// <param name="Raw">Decoded payload (ignored for an alias).</param>
-/// <param name="Codec">0 raw, 1 Brotli (pre-1.6), 2 zstd.</param>
+/// <param name="Codec">0 raw, 2 zstd.</param>
 /// <param name="AliasOf">Index of the id whose record this id shares (its slot points there); null for its own record.</param>
 public sealed record SyntheticRecord(byte[] Raw, ushort Codec, int? AliasOf = null);
 
 /// <summary>A file of a synthetic pack, at a <c>/</c>-separated path relative to the pack root.</summary>
 public abstract record PackFile(string Path);
 
-/// <summary>A chunked file: Kind 3 (zstd frames) or, after <see cref="PackMutation.ToBrotliEpoch"/>, Kind 2 (Brotli).</summary>
+/// <summary>A Kind 3 chunked file (zstd frames).</summary>
 /// <param name="FrameLevels">Per-frame zstd level overrides (<see cref="PackMutation.RecompressFrame"/>).</param>
 public sealed record ChunkedPackFile(
-    string Path, uint Magic, byte[] Logical, int ChunkBytes, int Level = 3, ushort Kind = 3,
+    string Path, uint Magic, byte[] Logical, int ChunkBytes, int Level = 3,
     IReadOnlyDictionary<int, int>? FrameLevels = null) : PackFile(Path)
 {
     public int FrameCount => (Logical.Length + ChunkBytes - 1) / ChunkBytes;
@@ -60,12 +60,6 @@ public abstract record PackMutation
 
     /// <summary>Re-encodes one frame with another zstd level: same decoded bytes, different stored bytes.</summary>
     public sealed record RecompressFrame(string Path, int Frame, int Level) : PackMutation;
-
-    /// <summary>
-    /// The pack as revision 1.0–1.5 wrote it (pack-format "Older packs"): chunked files become Kind 2 (Brotli frames);
-    /// record stores stay Kind 0 and their zstd (codec 2) records become Brotli (codec 1).
-    /// </summary>
-    public sealed record ToBrotliEpoch : PackMutation;
 }
 
 /// <summary>
@@ -81,7 +75,7 @@ public static class SyntheticPack
 
     /// <summary>A Kind 3 file: <paramref name="logical"/> in <paramref name="chunkBytes"/> chunks, each a zstd frame.</summary>
     public static byte[] Kind3(uint magic, ReadOnlySpan<byte> logical, int chunkBytes, int level = 3) =>
-        Chunked(magic, PackFileHeaderKind3, logical, chunkBytes, _ => level);
+        Chunked(magic, logical, chunkBytes, _ => level);
 
     /// <summary>A Kind 0 record store with <paramref name="slotCount"/> slots (at least <c>records.Count</c>).</summary>
     public static byte[] RecordStore(uint magic, IReadOnlyList<SyntheticRecord> records, int slotCount)
@@ -142,8 +136,8 @@ public static class SyntheticPack
         return ms.ToArray();
     }
 
-    /// <summary>A FileHeader of <paramref name="kind"/> (1 or 2 for Brotli) followed by <paramref name="junk"/>.</summary>
-    public static byte[] Brotli(uint magic, ushort kind, ReadOnlySpan<byte> junk)
+    /// <summary>A FileHeader of any <paramref name="kind"/> followed by <paramref name="junk"/>.</summary>
+    public static byte[] WithKind(uint magic, ushort kind, ReadOnlySpan<byte> junk)
     {
         using var ms = new MemoryStream();
         WriteHeader(ms, magic, kind);
@@ -154,7 +148,7 @@ public static class SyntheticPack
     /// <summary>The bytes of <paramref name="file"/>.</summary>
     public static byte[] Bytes(PackFile file) => file switch
     {
-        ChunkedPackFile c => Chunked(c.Magic, c.Kind, c.Logical, c.ChunkBytes, c.LevelOf),
+        ChunkedPackFile c => Chunked(c.Magic, c.Logical, c.ChunkBytes, c.LevelOf),
         StorePackFile s => RecordStore(s.Magic, s.Records, s.SlotCount),
         RawPackFile r => Kind0(r.Magic, r.Payload),
         LooseFile l => l.Content,
@@ -165,7 +159,6 @@ public static class SyntheticPack
     public static byte[] Stored(SyntheticRecord record) => record.Codec switch
     {
         0 => record.Raw,
-        1 => BrotliCompress(record.Raw),
         2 => Zstd(record.Raw, 3),
         _ => throw new ArgumentOutOfRangeException(nameof(record), $"Codec {record.Codec}."),
     };
@@ -281,17 +274,6 @@ public static class SyntheticPack
                 files[i] = c with { FrameLevels = levels };
                 break;
             }
-            case PackMutation.ToBrotliEpoch:
-                for (var i = 0; i < files.Count; i++)
-                {
-                    files[i] = files[i] switch
-                    {
-                        ChunkedPackFile c => c with { Kind = PackFileHeaderKind2 },
-                        StorePackFile s => s with { Records = s.Records.Select(r => r.Codec == 2 ? r with { Codec = 1 } : r).ToList() },
-                        var f => f,
-                    };
-                }
-                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(mutation));
         }
@@ -390,10 +372,9 @@ public static class SyntheticPack
     private const uint PackMagicGUMP = 0x504D5547;
     private const uint PackMagicSNDS = 0x53444E53;
     private const uint PackMagicTILE = 0x454C4954;
-    private const ushort PackFileHeaderKind2 = 2;
     private const ushort PackFileHeaderKind3 = 3;
 
-    private static byte[] Chunked(uint magic, ushort kind, ReadOnlySpan<byte> logical, int chunkBytes, Func<int, int> levelOf)
+    private static byte[] Chunked(uint magic, ReadOnlySpan<byte> logical, int chunkBytes, Func<int, int> levelOf)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkBytes, 1);
         var count = (logical.Length + chunkBytes - 1) / chunkBytes;
@@ -401,10 +382,10 @@ public static class SyntheticPack
         for (var i = 0; i < count; i++)
         {
             var slice = logical.Slice(i * chunkBytes, Math.Min(chunkBytes, logical.Length - i * chunkBytes));
-            frames[i] = kind == PackFileHeaderKind2 ? BrotliCompress(slice) : Zstd(slice, levelOf(i));
+            frames[i] = Zstd(slice, levelOf(i));
         }
         using var ms = new MemoryStream();
-        WriteHeader(ms, magic, kind);
+        WriteHeader(ms, magic, PackFileHeaderKind3);
         Span<byte> fields = stackalloc byte[16];
         BinaryPrimitives.WriteUInt32LittleEndian(fields, (uint)chunkBytes);
         BinaryPrimitives.WriteUInt64LittleEndian(fields[4..], (ulong)logical.Length);
@@ -427,13 +408,5 @@ public static class SyntheticPack
         BinaryPrimitives.WriteUInt16LittleEndian(header[4..], 1);
         BinaryPrimitives.WriteUInt16LittleEndian(header[6..], kind);
         s.Write(header);
-    }
-
-    private static byte[] BrotliCompress(ReadOnlySpan<byte> raw)
-    {
-        var buffer = new byte[BrotliEncoder.GetMaxCompressedLength(raw.Length)];
-        if (!BrotliEncoder.TryCompress(raw, buffer, out var written, quality: 5, window: 22))
-            throw new InvalidOperationException("Brotli compression failed.");
-        return buffer[..written];
     }
 }

@@ -309,49 +309,41 @@ public sealed class UoPackFormatTests
     }
 
     [Fact]
-    public void Brotli_Kind1And2_NotDetected_AndOpaqueIfForced()
+    public void UnknownKinds_NotDetected_AndOpaqueIfForced()
     {
         var junk = SyntheticPack.RandomBytes(new Random(6), 5000);
-        var spec = SyntheticPack.Apply(SyntheticPack.Default(6), new PackMutation.ToBrotliEpoch());
         byte[][] files =
         [
-            SyntheticPack.Brotli(PackMagic.PPAK, 1, junk),
-            SyntheticPack.Brotli(PackMagic.PPAK, 2, junk),
-            SyntheticPack.Brotli(PackMagic.UORG, 2, junk),
-            SyntheticPack.Bytes(spec["art/page_0000.bin"]),
-            SyntheticPack.Bytes(spec["map/0/r_0_0.bin"]),
+            SyntheticPack.WithKind(PackMagic.PPAK, 1, junk),
+            SyntheticPack.WithKind(PackMagic.PPAK, 2, junk),
+            SyntheticPack.WithKind(PackMagic.UORG, 2, junk),
+            SyntheticPack.WithKind(PackMagic.PPAK, 4, junk),
         ];
-        Assert.Equal(2, BinaryPrimitives.ReadUInt16LittleEndian(files[3].AsSpan(6)));
         foreach (var file in files)
         {
             Assert.False(Detect(file));
             var analysis = Analyze(file);
             Assert.Equal(UoPackLayoutKind.Opaque, analysis.Kind);
-            Assert.Contains("Brotli", analysis.OpaqueReason);
+            Assert.StartsWith("Unknown kind", analysis.OpaqueReason);
             EqualsPlain(file);
         }
     }
 
     [Fact]
-    public void RecordCodec1_Opaque_WithReason()
+    public void UnknownRecordCodec_Opaque_WithReason()
     {
-        // F16: a Brotli-era store is Kind 0 with codec-1 records, so it is detected but tiles opaque (plain-equal).
-        var spec = SyntheticPack.Apply(SyntheticPack.Default(7), new PackMutation.ToBrotliEpoch());
-        var gumps = SyntheticPack.Bytes(spec["gumps/gumps.bin"]);
-        Assert.Equal(0, BinaryPrimitives.ReadUInt16LittleEndian(gumps.AsSpan(6)));
-        Assert.Contains(((StorePackFile)spec["gumps/gumps.bin"]).Records, r => r.Codec == 1);
+        // A store is detected from its header, so an unknown record codec is found by the analysis: it tiles opaque.
+        var payload = SyntheticPack.RandomBytes(new Random(7), 40_000);
+        var gumps = SyntheticPack.RecordStore(PackMagic.GUMP, [new(payload[..20_000], 0), new(payload[20_000..], 0)], 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(gumps.AsSpan(32 + 2 * 8 + 24 + 16), 1);
 
         Assert.True(Detect(gumps));
         var analysis = Analyze(gumps);
 
         Assert.Equal(UoPackLayoutKind.Opaque, analysis.Kind);
-        Assert.Equal("Brotli record (pre-1.6 pack)", analysis.OpaqueReason);
+        Assert.Equal("Record 1: unknown codec 1.", analysis.OpaqueReason);
         EqualsPlain(gumps);
         EqualsPlain(gumps, ChunkingOptions.Default);
-
-        // A store with codec-0 records only is unchanged by the epoch and still structured.
-        var sounds = SyntheticPack.Bytes(spec["audio/sounds.bin"]);
-        Assert.Equal(UoPackLayoutKind.RecordStore, Analyze(sounds).Kind);
     }
 
     [Fact]
@@ -361,8 +353,9 @@ public sealed class UoPackFormatTests
         var store = SyntheticPack.RecordStore(PackMagic.GUMP, [new(payload, 0)], 1);
         var kind3 = SyntheticPack.Kind3(PackMagic.PPAK, payload, 1024);
         var hues = BinaryPrimitives.ReadUInt32LittleEndian("HUES"u8);
-        byte[] versioned = [.. kind3], reserved = [.. kind3], unknownKind = [.. kind3];
+        byte[] versioned = [.. kind3], version0 = [.. kind3], reserved = [.. kind3], unknownKind = [.. kind3];
         BinaryPrimitives.WriteUInt16LittleEndian(versioned.AsSpan(4), 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(version0.AsSpan(4), 0);
         reserved[15] = 1;
         BinaryPrimitives.WriteUInt16LittleEndian(unknownKind.AsSpan(6), 4);
         byte[] unknownStore = [.. store];
@@ -372,9 +365,9 @@ public sealed class UoPackFormatTests
         [
             SyntheticPack.Kind0(0x12345678, payload), // unknown magic
             SyntheticPack.Kind0(PackMagic.TILE, payload), // known, Kind 0, not a store
-            SyntheticPack.Kind0(hues, payload), // retired
+            SyntheticPack.Kind0(hues, payload), // not a pack magic
             SyntheticPack.Kind3(0x12345678, payload, 1024), // unknown magic, Kind 3
-            unknownStore, versioned, reserved, unknownKind,
+            unknownStore, versioned, version0, reserved, unknownKind,
             "PPAK"u8.ToArray(),
         ];
         foreach (var file in notDetected)
@@ -383,10 +376,7 @@ public sealed class UoPackFormatTests
             Assert.Equal(UoPackLayoutKind.Opaque, Analyze(file).Kind);
             EqualsPlain(file);
         }
-        // Version 0 (pre-1.0 packs, same layout) is accepted.
-        BinaryPrimitives.WriteUInt16LittleEndian(versioned.AsSpan(4), 0);
-        Assert.True(Detect(versioned));
-        Assert.Equal(UoPackLayoutKind.ChunkedZstd, Analyze(versioned).Kind);
+        Assert.True(Detect(kind3));
         Assert.True(Detect(store));
     }
 
@@ -516,16 +506,15 @@ public sealed class UoPackFormatTests
             records.Add(i % 7 == 6 ? new SyntheticRecord([], 0, AliasOf: i - 3)
                 : i % 2 == 0 ? new SyntheticRecord(SyntheticPack.RandomBytes(rng, rng.Next(1, 600)), 0)
                 : new SyntheticRecord(SyntheticPack.Compressible(rng, rng.Next(1, 3000)), 2));
-        var brotliStore = records.Select(r => r.Codec == 2 ? r with { Codec = 1 } : r).ToList();
         var logical = SyntheticPack.Compressible(rng, 40_000);
         return
         [
             SyntheticPack.Kind3(PackMagic.PPAK, logical, 4096),
             SyntheticPack.Kind3(PackMagic.UORG, logical[..9000], 9000),
             SyntheticPack.RecordStore(PackMagic.GUMP, records, 40),
-            SyntheticPack.RecordStore(PackMagic.CLIL, brotliStore, 30),
+            SyntheticPack.RecordStore(PackMagic.CLIL, records.Where(r => r.AliasOf is null).ToList(), 30),
             SyntheticPack.Kind0(PackMagic.TILE, logical[..2000]),
-            SyntheticPack.Brotli(PackMagic.PPAK, 2, logical[..3000]),
+            SyntheticPack.WithKind(PackMagic.PPAK, 2, logical[..3000]),
         ];
     }
 
@@ -634,8 +623,8 @@ public sealed class UoPackFormatTests
     {
         Assert.SkipWhen(TestData.UoPacksPath is null, "PATCHSYNC_UO_PACKS not set");
         var output = TestContext.Current.TestOutputHelper;
-        var versions = Directory.GetDirectories(TestData.UoPacksPath!, "classic-*").Order(StringComparer.Ordinal).ToList();
-        Assert.NotEmpty(versions);
+        var versions = TestData.CurrentPackVersions.Select(v => Path.Combine(TestData.UoPacksPath!, v)).Where(Directory.Exists).ToList();
+        Assert.SkipWhen(versions.Count == 0, "no current pack folder present");
         // The short-piece cap (UnitTiler.Plan) must never make a real pack file fragmented.
         var worst = new Dictionary<string, (double Ratio, string File, long Short, long Cap)>();
         ChunkingOptions[] planOptions = [ChunkingOptions.Default, ChunkingOptions.LargeFiles];
@@ -655,11 +644,7 @@ public sealed class UoPackFormatTests
                 var reason = analysis.OpaqueReason is null ? "" : " " + Shorten(analysis.OpaqueReason);
                 var key = $"{magic} kind {kind} detected={detected} {analysis.Kind}{reason}";
                 tally[key] = tally.GetValueOrDefault(key) + 1;
-                // A detected file is structured unless it is a Brotli-era store (F16).
-                if (detected && analysis.Kind == UoPackLayoutKind.Opaque)
-                    Assert.Equal("Brotli record (pre-1.6 pack)", analysis.OpaqueReason);
-                if (Path.GetFileName(version) == "classic-1.6" && detected)
-                    Assert.NotEqual(UoPackLayoutKind.Opaque, analysis.Kind);
+                if (detected) Assert.NotEqual(UoPackLayoutKind.Opaque, analysis.Kind);
                 if (analysis.Kind != UoPackLayoutKind.Opaque)
                     foreach (var o in planOptions)
                     {
@@ -682,8 +667,8 @@ public sealed class UoPackFormatTests
     public void RealPacks_Zstd_StructuredFilesTile()
     {
         Assert.SkipWhen(TestData.UoPacksPath is null, "PATCHSYNC_UO_PACKS not set");
-        var pack = Path.Combine(TestData.UoPacksPath!, "classic-1.6");
-        Assert.SkipUnless(Directory.Exists(pack), "classic-1.6 not present");
+        var pack = Path.Combine(TestData.UoPacksPath!, TestData.LatestPackVersion);
+        Assert.SkipUnless(Directory.Exists(pack), $"{TestData.LatestPackVersion} not present");
         string[] files =
         [
             "art/page_0000.bin", "anim/page_0000.bin", "map/0/r_0_0.bin", "gumps/gumps.bin", "audio/sounds.bin",
