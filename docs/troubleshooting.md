@@ -77,6 +77,10 @@ credentials, then run the same command again:
 `network.cdnError` is different: the host answered, but not with the bytes asked for. See
 [server ignores ranges](#server-ignores-ranges).
 
+`network.timeout` also covers a download that stopped making progress for 30 seconds. A `network.failed` message
+that says "Refused a redirect" or "Refused to follow redirect" means the host redirected an `https` URL to `http`,
+or redirected more than five times; it is not retried. Fix the CDN or bucket rule that issues the redirect.
+
 ### exit 6: `IntegrityMismatch`
 
 `verify` found managed files that are missing, damaged or outdated; the list is in the output (`data` with `--json`).

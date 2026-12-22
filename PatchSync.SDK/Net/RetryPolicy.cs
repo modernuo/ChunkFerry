@@ -28,7 +28,7 @@ public sealed class RetryPolicy
 
     /// <summary>
     /// Whether retrying could help. Caller cancellation is never transient; an <see cref="OperationCanceledException"/>
-    /// while <paramref name="ct"/> is not cancelled is an HttpClient timeout.
+    /// while <paramref name="ct"/> is not cancelled is a timeout (HttpClient's, or the storage provider's idle timeout).
     /// </summary>
     internal static bool IsTransient(Exception ex, CancellationToken ct)
     {
@@ -38,6 +38,8 @@ public sealed class RetryPolicy
                 return !ct.IsCancellationRequested;
             case TransientHttpException:
                 return true;
+            case RedirectRefusedException:
+                return false;
             case HttpRequestException http:
                 return http.StatusCode is null || IsTransientStatus(http.StatusCode.Value);
             case RangeNotSatisfiedException:

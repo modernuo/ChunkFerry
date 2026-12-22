@@ -32,6 +32,10 @@ public abstract record CdnFault
     public sealed record TruncateAfter(long Bytes) : CdnFault;
     /// <summary>Gzip the body and say so in Content-Encoding.</summary>
     public sealed record ContentEncodingGzip : CdnFault;
+    /// <summary>Send the headers and this many body bytes, then nothing more until the client gives up.</summary>
+    public sealed record StallAfter(long Bytes) : CdnFault;
+    /// <summary>Deliver the body <paramref name="Bytes"/> at a time, waiting <paramref name="Interval"/> before each write.</summary>
+    public sealed record Trickle(int Bytes, TimeSpan Interval) : CdnFault;
 }
 
 /// <summary>
@@ -148,6 +152,23 @@ public sealed class FakeCdn
                     response.Content = encoded;
                     break;
                 }
+            case CdnFault.StallAfter stall:
+                {
+                    var bytes = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+                    var paced = new PacedContent(bytes, bytes.Length, TimeSpan.Zero, Math.Min(stall.Bytes, bytes.Length));
+                    CopyContentHeaders(response.Content, paced);
+                    response.Content = paced;
+                    served = Math.Min(served, stall.Bytes);
+                    break;
+                }
+            case CdnFault.Trickle trickle:
+                {
+                    var bytes = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+                    var paced = new PacedContent(bytes, trickle.Bytes, trickle.Interval, bytes.Length);
+                    CopyContentHeaders(response.Content, paced);
+                    response.Content = paced;
+                    break;
+                }
         }
 
         lock (_gate)
@@ -235,6 +256,68 @@ public sealed class FakeCdn
         response.Content = new ByteArrayContent(body.ToArray());
         response.Content.Headers.ContentType = MediaTypeHeaderValue.Parse($"multipart/byteranges; boundary={Boundary}");
         return (response, served);
+    }
+
+    /// <summary>
+    /// Serves <c>bytes</c> in writes of <c>chunk</c> bytes, <c>interval</c> apart, and blocks (until the reader's token
+    /// is cancelled) once <c>stallAt</c> bytes are out. Streams lazily both in-process and over a socket.
+    /// </summary>
+    private sealed class PacedContent(byte[] bytes, int chunk, TimeSpan interval, long stallAt) : HttpContent
+    {
+        protected override Task<Stream> CreateContentReadStreamAsync(CancellationToken cancellationToken)
+            => Task.FromResult<Stream>(new PacedStream(bytes, chunk, interval, stallAt));
+
+        protected override Task<Stream> CreateContentReadStreamAsync() => CreateContentReadStreamAsync(CancellationToken.None);
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+            => SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        {
+            var source = new PacedStream(bytes, chunk, interval, stallAt);
+            var buffer = new byte[Math.Max(1, chunk)];
+            int n;
+            while ((n = await source.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                await stream.WriteAsync(buffer.AsMemory(0, n), cancellationToken);
+                await stream.FlushAsync(cancellationToken);
+            }
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = bytes.Length;
+            return true;
+        }
+    }
+
+    private sealed class PacedStream(byte[] bytes, int chunk, TimeSpan interval, long stallAt) : Stream
+    {
+        private long _position;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count)
+            => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_position >= bytes.Length || buffer.Length == 0) return 0;
+            if (_position >= stallAt)
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            if (interval > TimeSpan.Zero) await Task.Delay(interval, cancellationToken);
+            var n = (int)Math.Min(Math.Min(buffer.Length, chunk), Math.Min(bytes.Length, stallAt) - _position);
+            bytes.AsMemory((int)_position, n).CopyTo(buffer);
+            _position += n;
+            return n;
+        }
     }
 
     private sealed class TruncatedContent(byte[] bytes, long limit) : HttpContent

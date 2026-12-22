@@ -247,6 +247,20 @@ and your [hosting guide](README.md#hosting)). To use your own `HttpClient`, pass
 `new HttpStorageProvider(httpClient, supportsMultiRange)`: it must have `BaseAddress` set to the channel root and
 must not decompress responses automatically.
 
+## Timeouts and redirects
+
+- **Idle timeout.** `HttpStorageProvider.IdleTimeout` (default 30 seconds) bounds the wait for response headers and
+  for each read of a response body. A server that stops sending mid-download fails the request with an
+  `OperationCanceledException` that is not from your token (a `TaskCanceledException` wrapping a `TimeoutException`),
+  and the request is retried like any other timeout. A slow download that keeps delivering bytes is never cut off.
+  Set it with `new HttpStorageProvider(uri) { IdleTimeout = TimeSpan.FromMinutes(1) }`;
+  `Timeout.InfiniteTimeSpan` turns it off. Cancelling your own token still stops the operation at once.
+- **Redirects.** Redirects are followed, up to five, when they keep the scheme or upgrade `http` to `https`, so a
+  CDN may redirect to another host. A redirect from `https` to `http` is refused, as is a chain longer than five:
+  the request fails with an `HttpRequestException` and is not retried. After a redirect, a range request must still
+  be answered with `206` and the requested `Content-Range`. With your own `HttpClient`, its handler's redirect
+  settings apply, but a response that arrived over `http` for an `https` channel is still refused.
+
 ## Private buckets, auth headers and proxies
 
 The default constructor sends anonymous requests. For a private bucket, an authenticating CDN or a proxy, build your
@@ -278,9 +292,9 @@ of `SocketsHttpHandler`.
 - **The base URL stays fixed.** `BaseAddress` is the channel root and must not carry a query string: the SDK builds
   every request from it and refuses a path that resolves outside it. Rewrite only the query (or headers) in the
   handler, never the host or path.
-- **Redirects follow your handler's rules.** With your own client the SDK no longer controls redirects. .NET never
-  follows HTTPS to HTTP and drops the `Authorization` header on a redirect, so a token-protected host that redirects
-  will fail. The final response must still be `206 Partial Content` with a matching `Content-Range`.
+- **Redirects follow your handler's rules** (see [Timeouts and redirects](#timeouts-and-redirects)); a response that
+  arrived over `http` for an `https` channel is still refused. A token-protected host that redirects to another host
+  may fail if your handler does not resend the credential. The final response must still be `206 Partial Content` with a matching `Content-Range`.
 - **You own the client.** Disposing the PatchSync client disposes the storage provider, but not an `HttpClient` you
   passed in. Set its `Timeout` (the default constructor uses 30 minutes) and a `User-Agent` yourself.
 - **Keep tokens short-lived and per player.** Anything shipped inside a launcher can be extracted. Signature checks

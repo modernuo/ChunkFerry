@@ -457,6 +457,8 @@ PatchSync.SDK.Storage.HttpStorageProvider.GetRangeAsync(string! path, long offse
 PatchSync.SDK.Storage.HttpStorageProvider.GetRangesAsync(string! path, System.Collections.Generic.IReadOnlyList<PatchSync.Common.Storage.ByteRange>! ranges, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<PatchSync.Common.Storage.RangePart>!
 PatchSync.SDK.Storage.HttpStorageProvider.HttpStorageProvider(System.Net.Http.HttpClient! httpClient, bool supportsMultiRange = false) -> void
 PatchSync.SDK.Storage.HttpStorageProvider.HttpStorageProvider(System.Uri! baseUrl, bool supportsMultiRange = false) -> void
+PatchSync.SDK.Storage.HttpStorageProvider.IdleTimeout.get -> System.TimeSpan
+PatchSync.SDK.Storage.HttpStorageProvider.IdleTimeout.init -> void
 PatchSync.SDK.Storage.HttpStorageProvider.SupportsMultiRange.get -> bool
 PatchSync.SDK.Storage.LocalStorageProvider
 PatchSync.SDK.Storage.LocalStorageProvider.BaseUrl.get -> System.Uri!
