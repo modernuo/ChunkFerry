@@ -4,8 +4,8 @@ namespace PatchSync.CLI.Services.Credentials;
 public sealed record CredentialsEntered(bool Saved, string Store);
 
 /// <summary>
-/// Publish credentials an owner typed in a terminal session (CLI prompt or TUI form). D12 / T8 rule: they are saved to
-/// the credential store only when the owner agreed; either way they are used for the rest of this process.
+/// Publish credentials an owner typed in a terminal session (CLI prompt or TUI form). They are saved to the credential
+/// store only when the owner agreed; either way they are used for the rest of this process.
 /// </summary>
 public static class CredentialEntry
 {

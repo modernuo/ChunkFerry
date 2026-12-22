@@ -4,7 +4,7 @@ using PatchSync.Common.Release;
 
 namespace PatchSync.CLI.Services;
 
-/// <summary><c>init</c> and <c>status</c> (which absorbs the removed <c>info</c>, <c>versions</c> and <c>files</c>).</summary>
+/// <summary><c>init</c> and <c>status</c>.</summary>
 public interface IWorkspaceService
 {
     Task<ServiceResult<InitResult>> InitAsync(InitRequest r, IProgress<OwnerEvent>? p, CancellationToken ct);
@@ -42,11 +42,10 @@ public sealed record FileStrategyResult(string Channel, string Version, string P
 
 /// <summary>
 /// <paramref name="Include"/>: adds an include rule for <paramref name="Pattern"/> (with an optional
-/// <paramref name="Strategy"/>) and drops the same pattern from <c>exclude</c>. Otherwise: removes include rules with
-/// exactly this pattern and adds it to <c>exclude</c>. Applies from the next build. Exact mode (a release is exactly
-/// the source folder) has no rules: the first edit switches it to rules mode seeded with an include rule for <c>**</c>,
-/// so every file that shipped before still ships (warning <c>files.rulesMode</c>). The result must pass the same
-/// validation as the loaded config (for example rules mode needs an include rule).
+/// <paramref name="Strategy"/>) and drops the pattern from <c>exclude</c>. Otherwise: removes include rules with exactly
+/// this pattern and adds it to <c>exclude</c>. Applies from the next build. Exact mode has no rules, so the first edit
+/// switches to rules mode seeded with an include rule for <c>**</c> (warning <c>files.rulesMode</c>). The result must
+/// pass the same validation as the loaded config.
 /// </summary>
 public sealed record ManagedRuleEditRequest(string WorkspacePath, string Pattern, bool Include, UpdateStrategy? Strategy = null);
 
@@ -67,8 +66,7 @@ public sealed record ManagedRuleEntry(string Kind, string Pattern, UpdateStrateg
 /// <summary>
 /// Keeps the <paramref name="Keep"/> most recent local versions of a channel (by publish, else build time) and deletes
 /// the other version folders, except Building, Staged, Publishing and Live versions and locked folders. The channel
-/// history keeps the deleted versions (rollback still works while they are on the remote). Remote objects are never
-/// deleted.
+/// history keeps deleted versions, so rollback works while they are on the remote. Remote objects are never deleted.
 /// </summary>
 /// <param name="Channel">Null or empty: the workspace's default channel.</param>
 /// <param name="DryRun">Report what would be deleted; delete nothing.</param>

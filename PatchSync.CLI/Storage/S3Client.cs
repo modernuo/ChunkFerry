@@ -6,25 +6,15 @@ using System.Xml.Linq;
 
 namespace PatchSync.CLI.Storage;
 
-/// <summary>
-/// Minimal S3-compatible client with AWS Signature V4.
-/// Fully AOT-compatible - no reflection, no AWS SDK dependencies.
-/// Supports multipart uploads for large files.
-/// </summary>
+/// <summary>Minimal S3-compatible client with SigV4 signing; no AWS SDK, so it stays NativeAOT-safe.</summary>
 public sealed class S3Client : IDisposable
 {
     private readonly HttpClient _httpClient;
     private readonly S3Config _config;
     private readonly string _service = "s3";
 
-    /// <summary>
-    /// Minimum size for multipart upload (5 MB).
-    /// </summary>
     public const long MultipartThreshold = 5 * 1024 * 1024;
 
-    /// <summary>
-    /// Part size for multipart uploads (50 MB).
-    /// </summary>
     public const long MultipartPartSize = 50 * 1024 * 1024;
 
     public S3Client(S3Config config) : this(config, null) { }
@@ -49,9 +39,7 @@ public sealed class S3Client : IDisposable
         };
     }
 
-    /// <summary>
-    /// Uploads a file to S3. Automatically uses multipart upload for large files.
-    /// </summary>
+    /// <summary>Uses multipart upload for large files.</summary>
     public async Task UploadFileAsync(
         string localPath,
         string remotePath,
@@ -77,9 +65,6 @@ public sealed class S3Client : IDisposable
         }
     }
 
-    /// <summary>
-    /// Uploads a stream to S3.
-    /// </summary>
     public async Task UploadStreamAsync(
         Stream stream,
         string remotePath,
@@ -130,7 +115,6 @@ public sealed class S3Client : IDisposable
         var totalSize = fileInfo.Length;
         var uploadedBytes = 0L;
 
-        // Initiate multipart upload
         var uploadId = await InitiateMultipartUploadAsync(remotePath, contentType, cancellationToken, cacheControl);
 
         try
@@ -164,19 +148,17 @@ public sealed class S3Client : IDisposable
                 progress?.Report(new UploadProgress(uploadedBytes, totalSize, remotePath));
             }
 
-            // Complete multipart upload
             await CompleteMultipartUploadAsync(remotePath, uploadId, parts, cancellationToken);
         }
         catch
         {
-            // Abort on failure
             try
             {
                 await AbortMultipartUploadAsync(remotePath, uploadId, cancellationToken);
             }
             catch
             {
-                // Ignore abort errors
+                // Best effort; the upload failure is rethrown.
             }
             throw;
         }
@@ -256,7 +238,7 @@ public sealed class S3Client : IDisposable
         var request = CreateSignedRequest(HttpMethod.Delete, uri, null);
 
         using var response = await _httpClient.SendAsync(request, cancellationToken);
-        // Don't throw on abort - it's cleanup
+        // Abort is cleanup: never throw.
     }
 
     private async Task SendRequestAsync(
@@ -283,7 +265,6 @@ public sealed class S3Client : IDisposable
         }
         else
         {
-            // Virtual-hosted style: bucket.endpoint/path
             var uri = new Uri(endpoint);
             return new Uri($"{uri.Scheme}://{_config.Bucket}.{uri.Host}/{path.TrimStart('/')}");
         }
@@ -367,18 +348,13 @@ public sealed class S3Client : IDisposable
         };
     }
 
-    /// <summary>
-    /// Checks if an object exists at the specified path.
-    /// </summary>
     public async Task<bool> ObjectExistsAsync(string path, CancellationToken cancellationToken = default)
     {
         var info = await GetObjectInfoAsync(path, cancellationToken);
         return info != null;
     }
 
-    /// <summary>
-    /// Downloads a small object. Returns null if it does not exist; throws if it is larger than <paramref name="maxBytes"/>.
-    /// </summary>
+    /// <summary>Returns null if missing; throws when larger than <paramref name="maxBytes"/>.</summary>
     public async Task<byte[]?> GetObjectBytesAsync(string path, long maxBytes, CancellationToken cancellationToken = default)
     {
         path = NormalizePath(path);
@@ -408,10 +384,7 @@ public sealed class S3Client : IDisposable
         return ms.ToArray();
     }
 
-    /// <summary>
-    /// Gets information about an object (ETag, size, last modified).
-    /// Returns null if the object does not exist.
-    /// </summary>
+    /// <summary>Returns null if the object does not exist.</summary>
     public async Task<S3ObjectInfo?> GetObjectInfoAsync(string path, CancellationToken cancellationToken = default)
     {
         path = NormalizePath(path);
@@ -442,9 +415,6 @@ public sealed class S3Client : IDisposable
         };
     }
 
-    /// <summary>
-    /// Lists objects with the specified prefix.
-    /// </summary>
     public async Task<List<S3ObjectInfo>> ListObjectsAsync(
         string prefix,
         CancellationToken cancellationToken = default)
@@ -495,9 +465,6 @@ public sealed class S3Client : IDisposable
         return results;
     }
 
-    /// <summary>
-    /// Deletes multiple objects from S3.
-    /// </summary>
     public async Task DeleteObjectsAsync(
         IEnumerable<string> keys,
         CancellationToken cancellationToken = default)
@@ -506,7 +473,7 @@ public sealed class S3Client : IDisposable
         if (keyList.Count == 0)
             return;
 
-        // S3 allows up to 1000 objects per delete request
+        // S3 allows up to 1000 keys per delete request.
         const int batchSize = 1000;
 
         foreach (var batch in keyList.Chunk(batchSize))
@@ -517,11 +484,10 @@ public sealed class S3Client : IDisposable
 
             var content = new StringContent(deleteXml.ToString(), Encoding.UTF8, "application/xml");
 
-            // Delete request requires ?delete query parameter
             var uri = BuildUri("?delete");
             var request = CreateSignedRequest(HttpMethod.Post, uri, content);
 
-            // Calculate MD5 for delete request body
+            // DeleteObjects requires Content-MD5.
             var bodyBytes = Encoding.UTF8.GetBytes(deleteXml.ToString());
             var md5 = Convert.ToBase64String(MD5.HashData(bodyBytes));
             request.Content!.Headers.Add("Content-MD5", md5);
@@ -531,9 +497,6 @@ public sealed class S3Client : IDisposable
         }
     }
 
-    /// <summary>
-    /// Deletes a single object from S3.
-    /// </summary>
     public async Task DeleteObjectAsync(string path, CancellationToken cancellationToken = default)
     {
         path = NormalizePath(path);
@@ -542,20 +505,16 @@ public sealed class S3Client : IDisposable
 
         using var response = await _httpClient.SendAsync(request, cancellationToken);
 
-        // 404 is acceptable - object already doesn't exist
+        // 404: already gone.
         if (response.StatusCode != HttpStatusCode.NotFound)
             await EnsureSuccessAsync(response);
     }
 
-    /// <summary>
-    /// Tests connectivity and credentials by performing a HEAD request on the bucket.
-    /// Returns true if credentials are valid and bucket is accessible.
-    /// </summary>
+    /// <summary>Verifies credentials and bucket access with a one-key list.</summary>
     public async Task<bool> TestConnectivityAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            // Try to list with empty prefix (limited to 1 result) to verify access
             var query = "list-type=2&max-keys=1";
             var uri = BuildUri($"?{query}");
             var request = CreateSignedRequest(HttpMethod.Get, uri, null);
@@ -569,17 +528,13 @@ public sealed class S3Client : IDisposable
         }
     }
 
-    /// <summary>
-    /// Lists all buckets accessible with current credentials.
-    /// Note: May not work with all S3-compatible providers (e.g., R2 with bucket-scoped tokens).
-    /// </summary>
+    /// <summary>May return empty on providers with bucket-scoped tokens (e.g. R2).</summary>
     public async Task<List<string>> ListBucketsAsync(CancellationToken cancellationToken = default)
     {
         var results = new List<string>();
 
         try
         {
-            // ListBuckets is at the service root, not bucket-specific
             var endpoint = _config.Endpoint!.TrimEnd('/');
             var uri = new Uri($"{endpoint}/");
             var request = CreateSignedRequest(HttpMethod.Get, uri, null);
@@ -600,16 +555,13 @@ public sealed class S3Client : IDisposable
         }
         catch (HttpRequestException)
         {
-            // Some providers don't support ListBuckets with bucket-scoped tokens
-            // Return empty list instead of throwing
+            // Bucket-scoped tokens may not allow ListBuckets.
         }
 
         return results;
     }
 
-    /// <summary>
-    /// Lists "folders" (common prefixes) at a given path.
-    /// </summary>
+    /// <summary>Lists common prefixes ("folders") under a path.</summary>
     public async Task<List<string>> ListPrefixesAsync(
         string prefix,
         CancellationToken cancellationToken = default)
@@ -637,13 +589,11 @@ public sealed class S3Client : IDisposable
             var doc = XDocument.Parse(xml);
             var ns = doc.Root?.Name.Namespace ?? XNamespace.None;
 
-            // CommonPrefixes contains the "folders"
             foreach (var commonPrefix in doc.Descendants(ns + "CommonPrefixes"))
             {
                 var prefixValue = commonPrefix.Element(ns + "Prefix")?.Value;
                 if (!string.IsNullOrEmpty(prefixValue))
                 {
-                    // Remove trailing slash and get just the folder name
                     var folderName = prefixValue.TrimEnd('/');
                     if (folderName.Contains('/'))
                         folderName = folderName[(folderName.LastIndexOf('/') + 1)..];
@@ -661,10 +611,7 @@ public sealed class S3Client : IDisposable
         return results;
     }
 
-    /// <summary>
-    /// Creates a bucket if it doesn't exist.
-    /// Note: May require additional permissions and may not work with all providers.
-    /// </summary>
+    /// <summary>May need extra permissions and is not supported by every provider.</summary>
     public async Task<bool> CreateBucketAsync(string bucketName, CancellationToken cancellationToken = default)
     {
         try
@@ -686,7 +633,7 @@ public sealed class S3Client : IDisposable
 
             using var response = await _httpClient.SendAsync(request, cancellationToken);
 
-            // 409 Conflict means bucket already exists (which is fine)
+            // 409 Conflict: the bucket already exists.
             if (response.StatusCode == HttpStatusCode.Conflict)
                 return true;
 
@@ -704,9 +651,6 @@ public sealed class S3Client : IDisposable
     }
 }
 
-/// <summary>
-/// Information about an S3 object.
-/// </summary>
 public sealed class S3ObjectInfo
 {
     public required string Key { get; init; }
@@ -715,9 +659,6 @@ public sealed class S3ObjectInfo
     public required DateTime LastModified { get; init; }
 }
 
-/// <summary>
-/// Progress information for uploads.
-/// </summary>
 public readonly record struct UploadProgress(
     long BytesUploaded,
     long TotalBytes,
@@ -726,9 +667,6 @@ public readonly record struct UploadProgress(
     public double Percentage => TotalBytes > 0 ? (double)BytesUploaded / TotalBytes : 0;
 }
 
-/// <summary>
-/// Stream wrapper that reports read progress.
-/// </summary>
 internal sealed class ProgressStream : Stream
 {
     private readonly Stream _inner;

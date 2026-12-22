@@ -6,10 +6,7 @@ using PatchSync.Common.Manifest;
 
 namespace PatchSync.CLI.Workspace;
 
-/// <summary>
-/// JSON serialization context for workspace types.
-/// Required for NativeAOT compatibility - no reflection-based serialization.
-/// </summary>
+/// <summary>Source-generated for NativeAOT.</summary>
 [JsonSerializable(typeof(WorkspaceConfig))]
 [JsonSerializable(typeof(ProjectInfo))]
 [JsonSerializable(typeof(BuildDefaults))]
@@ -58,8 +55,5 @@ namespace PatchSync.CLI.Workspace;
     Converters = [typeof(CamelCaseEnumConverter<VersionStatus>), typeof(CamelCaseEnumConverter<UpdateStrategy>)])]
 public partial class WorkspaceJsonContext : JsonSerializerContext
 {
-    /// <summary>
-    /// Default options configured for workspace serialization
-    /// </summary>
     public static JsonSerializerOptions DefaultOptions => Default.Options;
 }

@@ -15,11 +15,9 @@ using PatchSync.SDK.Release;
 namespace PatchSync.CLI.Services;
 
 /// <summary>
-/// <c>build</c>, <c>publish</c>, <c>promote</c> and <c>rollback</c> over the hosting-format-v2 pipeline (<see cref="WorkspaceBuildService"/>,
-/// <see cref="ReleaseUploadPlan"/>, <see cref="ChannelPublisher"/>). Never prints and never prompts: every outcome is a
-/// <see cref="ServiceResult{T}"/>. Exit codes: missing workspace, credentials or a configured key that cannot load
-/// <see cref="ExitCodes.NotConfigured"/>; a release or signature that fails validation
-/// <see cref="ExitCodes.VerificationFailed"/>; storage failures <see cref="ExitCodes.Network"/>; cancellation
+/// <c>build</c>, <c>publish</c>, <c>promote</c> and <c>rollback</c>. Never prints or prompts. Exit codes: missing
+/// workspace, credentials or signing key <see cref="ExitCodes.NotConfigured"/>; failed validation
+/// <see cref="ExitCodes.VerificationFailed"/>; storage <see cref="ExitCodes.Network"/>; cancellation
 /// <see cref="ExitCodes.Cancelled"/>. An unsigned release succeeds with the warning <c>signing.unsigned</c>.
 /// </summary>
 public sealed class ReleaseService : IReleaseService
@@ -154,10 +152,7 @@ public sealed class ReleaseService : IReleaseService
         }
     }
 
-    /// <summary>
-    /// The single mapping from the owner request to the workspace build. Format plugins need no option: detection is
-    /// content-gated and always on (<see cref="WorkspaceBuildService.CreateBuilder"/>).
-    /// </summary>
+    /// <summary>Maps the owner request to the workspace build; format detection is content-gated and always on.</summary>
     private static WorkspaceBuildRequest ToWorkspaceBuildRequest(BuildRequest r, string channel, string input, BasedOnInfo? basedOn,
         BuildComparisonResult? comparison, SigningKeySet signing) => new()
     {
@@ -222,10 +217,7 @@ public sealed class ReleaseService : IReleaseService
             : new BuildComparison(basedOn.Channel, basedOn.Version, c.NewFiles.Count, c.ModifiedFiles.Count, c.DeletedFiles.Count,
                 c.UnchangedFiles.Count);
 
-    /// <summary>
-    /// Build progress as <see cref="OwnerProgress"/>: files while scanning and chunking, bytes while compressing and writing.
-    /// Synchronous (the builder reports from worker threads; the receiver must be thread-safe).
-    /// </summary>
+    /// <summary>Build progress as <see cref="OwnerProgress"/>; reported from worker threads, so the receiver must be thread-safe.</summary>
     private sealed class BuildProgressAdapter(IProgress<OwnerEvent> target) : IProgress<ReleaseBuildProgress>
     {
         public void Report(ReleaseBuildProgress v)
@@ -528,12 +520,10 @@ public sealed class ReleaseService : IReleaseService
     }
 
     /// <summary>
-    /// The default publish target: the newest version (by build time) that is Staged, Failed or Publishing and newer than
-    /// the channel's live version. A version whose publish failed or was interrupted is resumed, never skipped in favour of
-    /// an older staged one; ties keep the as-built order (newest folder first). A bare publish never moves a channel
-    /// backwards: candidates built at or before the live version are returned in <c>OlderThanLive</c> instead. "Newer" is
-    /// by BuiltAt; when either BuiltAt is unknown, by the as-built folder order; when that is unknown too (the live version
-    /// has no local folder), the candidate is not taken.
+    /// The default publish target: the newest Staged, Failed or Publishing version newer than the live one, so an
+    /// interrupted publish is resumed rather than skipped; ties go to the newest folder. Never moves the channel
+    /// backwards: older candidates are returned in <c>OlderThanLive</c>. "Newer" is by BuiltAt, else by folder order;
+    /// with neither (the live version has no local folder) the candidate is not taken.
     /// </summary>
     private static async Task<(string? Version, string? Live, List<string> OlderThanLive)> DefaultPublishCandidateAsync(
         WorkspaceManager manager, string channel, CancellationToken ct)
@@ -576,7 +566,7 @@ public sealed class ReleaseService : IReleaseService
         return (newest, live, olderThanLive);
     }
 
-    /// <summary>A storage failure (not our cancellation): HTTP, I/O, or a timeout surfacing as a cancellation.</summary>
+    /// <summary>A storage failure, not the caller's cancellation: HTTP, I/O, or a timeout surfacing as a cancellation.</summary>
     private static bool IsStorageFailure(Exception ex, CancellationToken ct) =>
         ex is HttpRequestException or IOException or UnauthorizedAccessException or UnsafeManifestPathException
         || (ex is OperationCanceledException && !ct.IsCancellationRequested);
@@ -838,10 +828,9 @@ public sealed class ReleaseService : IReleaseService
     /// </summary>
     /// <remarks>
     /// Before anything is written, the target's <c>manifest.json</c> must still be on the remote (<c>rollback.notOnRemote</c>)
-    /// and, when the workspace signs, carry a signature by a trusted key (<c>rollback.targetNotTrusted</c>): clients that
-    /// require signatures would otherwise refuse the release the channel points at. Clients accept a channel that names an
-    /// older version than the one installed (docs/signing-and-keys.md, "Rollback by replay"; downgrade refusal is
-    /// post-v1), and the new channel.json's <c>updatedAt</c> is the rollback time, newer than the file it replaces.
+    /// and, when the workspace signs, carry a trusted signature (<c>rollback.targetNotTrusted</c>), or clients that require
+    /// signatures would refuse it. Clients accept a channel naming an older version than the installed one
+    /// (docs/signing-and-keys.md, "Rollback by replay"); the new channel.json's <c>updatedAt</c> is the rollback time.
     /// </remarks>
     public async Task<ServiceResult<RollbackResult>> RollbackAsync(RollbackRequest r, CancellationToken ct)
     {

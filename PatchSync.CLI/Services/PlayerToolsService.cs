@@ -22,7 +22,7 @@ namespace PatchSync.CLI.Services;
 /// then patch, repair, scan or verify the install. Never prints; every failure is a <see cref="ServiceError"/> with a
 /// stable code (see <see cref="MapFailure"/>).
 /// </summary>
-/// <param name="retry">Retry policy for channel.json, the release load and chunk downloads; default 5 attempts (D12).</param>
+/// <param name="retry">Retry policy for channel.json, the release load and chunk downloads; default 5 attempts.</param>
 public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerToolsService
 {
     private readonly RetryPolicy _retry = retry ?? new RetryPolicy();
@@ -185,7 +185,7 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
     }
 
     /// <summary>
-    /// The channel root as storage: an http(s) URL, a <c>file://</c> URI or an existing folder (R-9). Returns the error
+    /// The channel root as storage: an http(s) URL, a <c>file://</c> URI or an existing folder. Returns the error
     /// message instead when it is none of these.
     /// </summary>
     internal static (IStorageProvider? Storage, string? Error) OpenStorage(string url, bool multiRange)
@@ -304,9 +304,8 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
     #region failures
 
     /// <summary>
-    /// The exit code and coded error for a failed player operation (R-26: the former <c>ReportFailure</c> table). Every
-    /// exception the SDK client and the version resolver throw has a code; anything else is <c>{operation}.failed</c>,
-    /// exit 1.
+    /// The exit code and coded error for a failed player operation. Every exception the SDK client and the version
+    /// resolver throw has a code; anything else is <c>{operation}.failed</c>, exit 1.
     /// </summary>
     internal static (int ExitCode, ServiceError Error) MapFailure(Exception ex, string operation, CancellationToken ct)
     {

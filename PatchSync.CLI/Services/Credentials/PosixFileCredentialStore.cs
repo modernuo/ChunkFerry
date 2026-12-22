@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace PatchSync.CLI.Services.Credentials;
 
 /// <summary>
-/// Linux and macOS credential file: plaintext JSON created with mode 0600 (D12; the OS keychain is post-v1). Every save
+/// Linux and macOS credential file: plaintext JSON created with mode 0600. Every save
 /// returns a warning that the file is unencrypted; a load that finds group or other bits warns and tightens the mode.
 /// </summary>
 public sealed class PosixFileCredentialStore(string path) : ICredentialStore

@@ -2,10 +2,7 @@ using System.Text.Json;
 
 namespace PatchSync.CLI.Workspace;
 
-/// <summary>
-/// Manages build locks to prevent concurrent builds of the same version.
-/// Uses atomic file creation to ensure only one process can hold the lock.
-/// </summary>
+/// <summary>Per-version lock against concurrent builds and publishes, taken by atomic exclusive file creation.</summary>
 public sealed class BuildLock : IDisposable
 {
     private const string LockFileName = ".build.lock";
@@ -15,9 +12,6 @@ public sealed class BuildLock : IDisposable
     private readonly FileStream _lockStream;
     private bool _disposed;
 
-    /// <summary>
-    /// Information about the lock holder
-    /// </summary>
     public LockInfo Info { get; }
 
     private BuildLock(string lockPath, FileStream lockStream, LockInfo info)
@@ -27,50 +21,38 @@ public sealed class BuildLock : IDisposable
         Info = info;
     }
 
-    /// <summary>
-    /// Attempts to acquire a build lock for the specified version path.
-    /// Returns null if the lock is held by another process.
-    /// </summary>
-    /// <param name="versionPath">Path to the version directory</param>
-    /// <param name="timeout">Lock timeout for detecting stale locks</param>
-    /// <returns>BuildLock if acquired, null if lock is held</returns>
+    /// <summary>Returns null if another process holds the lock; a lock older than <paramref name="timeout"/> is stale.</summary>
     public static BuildLock? TryAcquire(string versionPath, TimeSpan? timeout = null)
     {
         timeout ??= DefaultLockTimeout;
         var lockPath = Path.Combine(versionPath, LockFileName);
 
-        // Ensure the directory exists
         Directory.CreateDirectory(versionPath);
 
-        // Check for existing stale lock
         if (File.Exists(lockPath))
         {
             var existingLock = TryReadLockInfo(lockPath);
             if (existingLock != null)
             {
-                // Check if lock is stale (older than timeout)
                 if (DateTime.UtcNow - existingLock.LockedAt > timeout.Value)
                 {
-                    // Try to remove stale lock
                     try
                     {
                         File.Delete(lockPath);
                     }
                     catch
                     {
-                        // Another process may have taken it, that's fine
+                        // Another process may have taken it.
                         return null;
                     }
                 }
                 else
                 {
-                    // Lock is valid and held by another process
                     return null;
                 }
             }
         }
 
-        // Try to create lock file atomically
         try
         {
             var stream = new FileStream(lockPath,
@@ -88,7 +70,6 @@ public sealed class BuildLock : IDisposable
                 UserName = Environment.UserName
             };
 
-            // Write lock info
             var json = JsonSerializer.Serialize(info, BuildLockJsonContext.Default.LockInfo);
             var bytes = System.Text.Encoding.UTF8.GetBytes(json);
             stream.Write(bytes);
@@ -98,14 +79,10 @@ public sealed class BuildLock : IDisposable
         }
         catch (IOException)
         {
-            // File already exists or cannot be created - lock is held
             return null;
         }
     }
 
-    /// <summary>
-    /// Gets information about who holds the lock, if any.
-    /// </summary>
     public static LockInfo? GetLockHolder(string versionPath)
     {
         var lockPath = Path.Combine(versionPath, LockFileName);
@@ -113,8 +90,8 @@ public sealed class BuildLock : IDisposable
     }
 
     /// <summary>
-    /// Checks if a lock is held for the specified version path. A lock file whose info cannot be read counts as held: the
-    /// holder keeps it open exclusively (Windows), or is still writing it, and <see cref="TryAcquire"/> refuses it too.
+    /// A lock file whose info cannot be read counts as held: the holder keeps it open exclusively (Windows), or is still
+    /// writing it, and <see cref="TryAcquire"/> refuses it too.
     /// </summary>
     public static bool IsLocked(string versionPath, TimeSpan? timeout = null)
     {
@@ -128,13 +105,10 @@ public sealed class BuildLock : IDisposable
         if (info == null)
             return File.Exists(lockPath);
 
-        // Check if lock is stale
         return DateTime.UtcNow - info.LockedAt <= timeout.Value;
     }
 
-    /// <summary>
-    /// Forces removal of a lock (use with caution - only for recovery).
-    /// </summary>
+    /// <summary>Recovery only.</summary>
     public static bool ForceRemove(string versionPath)
     {
         var lockPath = Path.Combine(versionPath, LockFileName);
@@ -186,8 +160,7 @@ public sealed class BuildLock : IDisposable
             // Ignore disposal errors
         }
 
-        // FileOptions.DeleteOnClose should remove the file,
-        // but ensure it's gone as a fallback
+        // Fallback in case DeleteOnClose did not remove the file.
         try
         {
             if (File.Exists(_lockPath))
@@ -203,27 +176,17 @@ public sealed class BuildLock : IDisposable
 /// <summary>The version folder is locked by another build or publish.</summary>
 public sealed class VersionLockedException(string message) : WorkspaceException(message);
 
-/// <summary>
-/// Information about a build lock
-/// </summary>
 public sealed class LockInfo
 {
-    /// <summary>Name of the machine holding the lock</summary>
     public required string MachineName { get; set; }
 
-    /// <summary>When the lock was acquired</summary>
     public DateTime LockedAt { get; set; }
 
-    /// <summary>Process ID of the lock holder</summary>
     public int ProcessId { get; set; }
 
-    /// <summary>Username of the lock holder</summary>
     public string? UserName { get; set; }
 }
 
-/// <summary>
-/// JSON context for lock info serialization
-/// </summary>
 [System.Text.Json.Serialization.JsonSerializable(typeof(LockInfo))]
 [System.Text.Json.Serialization.JsonSourceGenerationOptions(
     PropertyNamingPolicy = System.Text.Json.Serialization.JsonKnownNamingPolicy.CamelCase,

@@ -11,7 +11,7 @@ public interface IOwnerServices
     IPlayerToolsService Player { get; }
     IQuickstartService Quickstart { get; }
 
-    /// <summary>The publish credentials <see cref="Release"/> reads (D12); a terminal session may save prompted ones here.</summary>
+    /// <summary>The publish credentials <see cref="Release"/> reads; a terminal session may save prompted ones here.</summary>
     ICredentialStore Credentials { get; }
 
     /// <summary>Makes <see cref="Release"/> use <paramref name="credentials"/> for the rest of this process, without storing them.</summary>
