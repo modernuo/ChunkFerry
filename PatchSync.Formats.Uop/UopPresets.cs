@@ -2,12 +2,12 @@ using PatchSync.Common.Release;
 
 namespace PatchSync.Formats.Uop;
 
-/// <summary>Managed sets (D7) for vanilla Ultima Online client installs. Plain data: no engine code depends on them.</summary>
+/// <summary>Managed sets for vanilla Ultima Online client installs. Plain data: no engine code depends on them.</summary>
 public static class UopPresets
 {
     /// <summary>
-    /// A vanilla client folder: everything except player state. <c>Data/Profiles/**</c> and <c>settings.json</c>
-    /// are ClassicUO player state.
+    /// A vanilla client folder: everything except player state (<c>Data/Profiles/**</c> and <c>settings.json</c> are
+    /// ClassicUO's).
     /// </summary>
     public static ManagedSet VanillaUo { get; } = new()
     {

@@ -3,8 +3,8 @@ using System.Security.Cryptography;
 namespace PatchSync.Common.Signing;
 
 /// <summary>
-/// A private signing key. Wraps the algorithm-specific key so signing APIs do not expose it (v1: ECDSA P-256).
-/// Storage (files, DPAPI, environment) is the caller's job; this type only converts to and from PEM.
+/// A private signing key (ECDSA P-256) that hides the algorithm-specific type. Storage is the caller's job; this type
+/// only converts to and from PEM.
 /// </summary>
 public sealed class SigningKey : IDisposable
 {

@@ -3,16 +3,15 @@ using PatchSync.Common.Manifest;
 namespace PatchSync.Common.Release;
 
 /// <summary>
-/// Evaluates the managed set (D7). Exact mode: the listed paths (OrdinalIgnoreCase). Rules mode: the rules in order,
-/// the last matching rule decides (<c>include</c> = managed, <c>exclude</c> = unmanaged), no match = unmanaged.
-/// <see cref="Create(ManagedSet, IEnumerable{string})"/> validates the set (it comes from an untrusted manifest) and
-/// throws <see cref="InvalidReleaseException"/> on any violation.
+/// Evaluates the managed set. Exact mode: the listed paths (OrdinalIgnoreCase). Rules mode: the last matching rule
+/// decides (<c>include</c> = managed, <c>exclude</c> = unmanaged), no match = unmanaged.
+/// <see cref="Create(ManagedSet, IEnumerable{string})"/> validates the untrusted set and throws
+/// <see cref="InvalidReleaseException"/> on any violation.
 /// </summary>
 public sealed class ManagedScope
 {
     /// <summary>
-    /// Most rules a manifest may carry. Real rule sets are a handful of lines (vanilla UO needs about five); 256 keeps
-    /// the per-path cost (rules x the bounded glob DP) small when every file of a large install is checked.
+    /// Most rules a manifest may carry; bounds the per-path cost (rules x glob DP) over a large install.
     /// </summary>
     public const int MaxRules = 256;
 

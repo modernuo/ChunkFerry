@@ -1,26 +1,24 @@
 namespace PatchSync.Common.Storage;
 
 /// <summary>
-/// Abstraction for downloading files from remote storage (CDN, S3, etc.).
+/// Read access to remote storage (CDN, S3, etc.).
 /// </summary>
 public interface IStorageProvider
 {
     /// <summary>
-    /// Downloads a complete file.
+    /// Downloads a whole file.
     /// </summary>
-    /// <param name="path">Relative path to the file.</param>
+    /// <param name="path">Path relative to <see cref="BaseUrl"/>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Stream containing the file contents.</returns>
     Task<Stream> GetAsync(string path, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Downloads a byte range from a file.
+    /// Downloads one byte range of a file.
     /// </summary>
-    /// <param name="path">Relative path to the file.</param>
+    /// <param name="path">Path relative to <see cref="BaseUrl"/>.</param>
     /// <param name="offset">Start byte offset (inclusive).</param>
-    /// <param name="length">Number of bytes to download.</param>
+    /// <param name="length">Number of bytes.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Stream containing the requested bytes.</returns>
     Task<Stream> GetRangeAsync(
         string path,
         long offset,
@@ -28,12 +26,11 @@ public interface IStorageProvider
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Downloads byte ranges of a file. The returned parts are non-overlapping, may arrive in any
-    /// order and may include gap bytes between requested ranges that the server merged; their union
-    /// covers every requested range. Providers never reorder bytes inside a part. A server that
-    /// answers with the full body (200) or bytes outside the requested spans is an error.
+    /// Downloads byte ranges of a file. Parts are non-overlapping, may arrive in any order and may
+    /// include gap bytes the server merged; together they cover every requested range. A full-body
+    /// (200) answer or bytes outside the requested spans is an error.
     /// </summary>
-    /// <param name="path">Relative path to the file.</param>
+    /// <param name="path">Path relative to <see cref="BaseUrl"/>.</param>
     /// <param name="ranges">Non-empty ranges to download.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     IAsyncEnumerable<RangePart> GetRangesAsync(
@@ -42,19 +39,16 @@ public interface IStorageProvider
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Whether this provider supports multi-range requests (RFC 7233).
+    /// Whether the provider supports multi-range requests (RFC 7233).
     /// </summary>
     bool SupportsMultiRange { get; }
 
     /// <summary>
-    /// Base URL for this storage provider.
+    /// Base URL that paths are resolved against.
     /// </summary>
     Uri BaseUrl { get; }
 }
 
-/// <summary>
-/// Progress information for downloads.
-/// </summary>
 internal readonly record struct DownloadProgress(
     long BytesDownloaded,
     long TotalBytes,
@@ -71,7 +65,7 @@ public readonly record struct ByteRange(long Offset, long Length)
 }
 
 /// <summary>
-/// One contiguous run of bytes delivered for a range request. <see cref="Body"/> is valid only
-/// until the enumerator that produced it advances.
+/// One contiguous run of bytes from a range request. <see cref="Body"/> is valid only until the
+/// enumerator that produced it advances.
 /// </summary>
 public readonly record struct RangePart(long Offset, long Length, Stream Body);

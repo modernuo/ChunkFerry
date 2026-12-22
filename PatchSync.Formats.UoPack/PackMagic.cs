@@ -1,8 +1,7 @@
 namespace PatchSync.Formats.UoPack;
 
 /// <summary>
-/// The <see cref="PackFileHeader.Magic"/> values pack-format.md documents: each file type's ASCII tag read as a
-/// little-endian u32.
+/// <see cref="PackFileHeader.Magic"/> values from pack-format.md: each file type's ASCII tag as a little-endian u32.
 /// </summary>
 internal static class PackMagic
 {
@@ -87,7 +86,7 @@ internal static class PackMagic
     /// <summary>Optional rendering metadata, <c>render/*.bin</c>.</summary>
     public const uint RMDT = 0x54444D52;
 
-    /// <summary>True for a magic pack-format.md documents for a current file type.</summary>
+    /// <summary>True for a magic pack-format.md documents.</summary>
     public static bool IsKnown(uint magic) => magic switch
     {
         PPAK or SPRS or UORG or TILE or HERW or RADC or MLTI or LGHT or TART or EQCV or LAYR or LCLS
@@ -96,7 +95,7 @@ internal static class PackMagic
         _ => false,
     };
 
-    /// <summary>True for the magics of record stores (pack-format.md, "Record stores"), string-list stores included.</summary>
+    /// <summary>True for record-store magics, string-list stores included.</summary>
     public static bool IsRecordStore(uint magic) => magic switch
     {
         GUMP or FNTA or FNTU or CLIL or SNDS or MUSC or MMAP or SKLS or STRD => true,

@@ -20,8 +20,8 @@ internal readonly record struct UopEntry(
     long Offset, int HeaderLength, int CompressedSize, int DecompressedSize, ulong NameHash, short Compression);
 
 /// <summary>
-/// Reads a UOP container's header and block chain. Every value is untrusted: each is checked against the file length
-/// and fixed caps before it is used to seek or allocate, arithmetic cannot overflow, and the block chain cannot loop.
+/// Reads a UOP container's header and block chain. Every value is untrusted: it is checked against the file length and
+/// fixed caps before any seek or allocation, arithmetic cannot overflow, and the chain cannot loop.
 /// </summary>
 internal static class UopLayoutReader
 {
@@ -41,8 +41,8 @@ internal static class UopLayoutReader
     private const int SlotsPerRead = 1024;
 
     /// <summary>
-    /// Reads the layout of <paramref name="container"/> (readable and seekable; repositioned). Returns false with a
-    /// reason for anything that is not a well-formed UOP file; never throws for data reasons.
+    /// Reads the layout of a readable, seekable <paramref name="container"/> (repositioned); false with a reason for a
+    /// malformed file. Never throws for bad data.
     /// </summary>
     public static bool TryRead(Stream container, out UopLayout? layout, out string? reason) =>
         TryRead(container, MaxEntries, out layout, out reason);
@@ -79,9 +79,8 @@ internal static class UopLayoutReader
         if (BinaryPrimitives.ReadUInt32LittleEndian(header) != Magic) return "The file does not start with MYP\\0.";
         var next = BinaryPrimitives.ReadInt64LittleEndian(header[12..]);
 
-        // Block tables may not overlap the header or each other, so together they fit in the bytes after the header.
-        // Checking the running total before a block's slots are read bounds the work and memory by the file length
-        // even for a chain whose tables overlap (that is rejected in full after the walk).
+        // Non-overlapping tables fit in the bytes after the header; checking the running total before reading a block's
+        // slots bounds work and memory by the file length even for overlapping chains (rejected after the walk).
         var tableBudget = length - HeaderSize;
         long tableBytes = 0;
         var blocks = new List<UopBlock>();
@@ -94,7 +93,6 @@ internal static class UopLayoutReader
             Span<byte> blockHeader = stackalloc byte[BlockHeaderSize];
             while (next != 0)
             {
-                // Block header and table bounds, checked before any seek.
                 if (next < HeaderSize)
                     return $"Block {blocks.Count} at offset {next} overlaps the file header.";
                 if (next > length - BlockHeaderSize)
@@ -139,7 +137,7 @@ internal static class UopLayoutReader
             ArrayPool<byte>.Shared.Return(buffer);
         }
 
-        // Block tables must not overlap each other (each lies after the header, checked above).
+        // Block tables must not overlap each other.
         var sorted = blocks.OrderBy(b => b.Offset).ToList();
         for (var i = 1; i < sorted.Count; i++)
             if (sorted[i].Offset < End(sorted[i - 1]))
@@ -161,15 +159,14 @@ internal static class UopLayoutReader
         var nameHash = BinaryPrimitives.ReadUInt64LittleEndian(slot[20..]);
         var compression = BinaryPrimitives.ReadInt16LittleEndian(slot[32..]);
 
-        // An unused slot.
-        if (offset == 0) return null;
+        if (offset == 0) return null; // unused slot
         if (offset < 0 || offset > length) return $"offset {offset} is outside the file ({length} bytes).";
         if (headerLength < 0 || compressedSize < 0 || decompressedSize < 0)
             return $"negative size (header {headerLength}, compressed {compressedSize}, decompressed {decompressedSize}).";
         // Both sizes are below 2^31, so the sum cannot overflow; offset <= length keeps the subtraction in range.
         var extent = (long)headerLength + compressedSize;
         if (extent > length - offset) return $"its bytes ({offset}+{extent}) end past the file ({length} bytes).";
-        // An empty range holds no bytes, so it is no unit (F17).
+        // An empty range is not a unit.
         if (extent == 0) return null;
         entries.Add(new UopEntry(offset, headerLength, compressedSize, decompressedSize, nameHash, compression));
         return null;

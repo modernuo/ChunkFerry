@@ -23,21 +23,16 @@ internal enum UoPackLayoutKind
 internal sealed record UoPackAnalysis(UoPackLayoutKind Kind, IReadOnlyList<FormatUnit> Units, string? OpaqueReason);
 
 /// <summary>
-/// Format plugin <c>uopack-v1</c> for ModernUO client packs (pack-format.md, 1.x). Each Kind 3 zstd frame (atlas pages,
-/// map regions) and each distinct compressed record-store payload (gumps, fonts, cliloc, multimap, string lists) is one
-/// unit, so an unchanged frame or record is copied from the local file even when the tables and the payloads
-/// around it moved; headers, tables, raw (codec 0) record payloads and trailing bytes are chunked content-defined.
+/// Format plugin <c>uopack-v1</c> for ModernUO client packs (pack-format.md). Each Kind 3 zstd frame and each distinct
+/// compressed record-store payload is one unit, so an unchanged frame or record is reused even when its neighbours
+/// moved; headers, tables, raw (codec 0) payloads and trailing bytes are chunked content-defined.
 /// </summary>
 /// <remarks>
+/// <para>The tiling is a wire format: changing it needs a new format id.</para>
 /// <para>
-/// Reads only what pack-format.md documents (FileHeader, the Kind 3 frame table, the record-store tables). The tiling
-/// is a wire format: it must never change under this id.
-/// </para>
-/// <para>
-/// Everything else is opaque and chunked exactly like a plain file: an unknown kind or record codec, a <c>version</c>
-/// other than 1, a non-zero <c>reserved</c>, an unknown magic, a Kind 0 file that is not a record store, and any table
-/// that breaks pack-format.md's bounds. <see cref="Detect"/> accepts only structured files (Kind 3, or Kind 0 with a
-/// record-store magic).
+/// Anything pack-format.md does not document (unknown kind, codec, version or magic, non-zero <c>reserved</c>, a Kind 0
+/// file that is not a record store, an out-of-bounds table) is opaque and chunked like a plain file.
+/// <see cref="Detect"/> accepts only Kind 3 files and Kind 0 record stores.
 /// </para>
 /// </remarks>
 public sealed class UoPackFormat : IFormatPlugin
@@ -67,8 +62,8 @@ public sealed class UoPackFormat : IFormatPlugin
     }
 
     /// <summary>
-    /// The units of <paramref name="file"/> (readable and seekable; repositioned), or an opaque result with a reason.
-    /// Never throws for data reasons.
+    /// The units of a readable, seekable <paramref name="file"/> (repositioned), or an opaque result with a reason;
+    /// never throws for bad data.
     /// </summary>
     internal static UoPackAnalysis Analyze(Stream file)
     {
@@ -115,11 +110,9 @@ public sealed class UoPackFormat : IFormatPlugin
     private static UoPackAnalysis Opaque(string? reason) => new(UoPackLayoutKind.Opaque, [], reason);
 
     /// <summary>
-    /// The distinct non-empty <b>compressed</b> payloads sorted by offset, or null when two distinct payloads (raw ones
-    /// included) overlap. Records sharing a payload (same offset and length) are one payload, compressed if any of them is,
-    /// so the result does not depend on table order. Raw (codec 0) payloads are not units: they are left to the tiler's
-    /// FastCDC gap pass, which keeps the cross-file and in-release dedup that per-record edges would lose (T7 fix round 1:
-    /// raw units made the plugin delta larger than plain on real packs).
+    /// The distinct non-empty compressed payloads sorted by offset, or null when two distinct payloads (raw included)
+    /// overlap. Records sharing a payload are one payload, compressed if any of them is, so table order does not matter.
+    /// Raw payloads are left to the FastCDC gap pass: as units they lose cross-file dedup and make deltas larger.
     /// </summary>
     private static List<FormatUnit>? StoreUnits(StoreRecord[] records, out string? reason)
     {
