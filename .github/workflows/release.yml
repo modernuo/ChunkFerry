@@ -38,12 +38,12 @@ jobs:
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - name: Set up .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
 
@@ -83,12 +83,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - name: Set up .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
 
@@ -101,15 +101,15 @@ jobs:
         run: bash tools/release/verify-packages.sh artifacts/nupkg
 
       - name: Upload packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: nupkg
           path: artifacts/nupkg/*
           if-no-files-found: error
 
   # One native runner per RID (NativeAOT does not cross-compile across OSes). Runs alongside ci; the release
-  # job waits for both. ubuntu-24.04-arm and windows-11-arm are free for public repositories only: a private
-  # repository needs paid larger runners for those two labels.
+  # job waits for both. Linux builds on Ubuntu 22.04: the binary links against the host glibc, and 2.35 is the
+  # supported floor. The -arm labels are free for public repositories only.
   cli:
     name: CLI (${{ matrix.rid }})
     needs: verify-version
@@ -123,19 +123,19 @@ jobs:
           - rid: win-arm64
             os: windows-11-arm
           - rid: linux-x64
-            os: ubuntu-latest
+            os: ubuntu-22.04
           - rid: linux-arm64
-            os: ubuntu-24.04-arm
+            os: ubuntu-22.04-arm
           - rid: osx-arm64
             os: macos-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - name: Set up .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
 
@@ -150,6 +150,10 @@ jobs:
 
       - name: Check AOT warnings
         run: bash tools/release/check-aot-warnings.sh publish.log
+
+      - name: Check glibc floor (Linux)
+        if: runner.os == 'Linux'
+        run: bash tools/release/check-glibc.sh out/patchsync 2.35
 
       - name: Check --version
         env:
@@ -213,7 +217,7 @@ jobs:
           ls -la dist
 
       - name: Upload CLI archives
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cli-${{ matrix.rid }}
           path: dist/*
@@ -236,12 +240,12 @@ jobs:
             script: bash tools/release/sign-artifacts.sh artifacts
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - name: Download CLI archives
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: cli-*
           path: artifacts
@@ -263,7 +267,7 @@ jobs:
       contents: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
@@ -272,7 +276,7 @@ jobs:
         run: bash tools/release/changelog-notes.sh "$GITHUB_REF_NAME" > release-notes.md
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
           merge-multiple: true

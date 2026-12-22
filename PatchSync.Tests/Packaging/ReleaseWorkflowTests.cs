@@ -140,9 +140,70 @@ public class ReleaseWorkflowTests
     }
 
     [Fact]
+    public void Workflow_LinuxCliBuildsOnTheGlibcFloor()
+    {
+        var cli = Job(Release(), "cli");
+        Assert.Matches(@"rid: linux-x64\n\s+os: ubuntu-22\.04\n", cli);
+        Assert.Matches(@"rid: linux-arm64\n\s+os: ubuntu-22\.04-arm\n", cli);
+        Assert.DoesNotContain("ubuntu-24.04", cli);
+        var check = Assert.Single(Steps(cli), s => s.Contains("check-glibc.sh"));
+        Assert.Contains("if: runner.os == 'Linux'", check);
+        Assert.Contains("bash tools/release/check-glibc.sh out/patchsync 2.35", check);
+        AssertTrackedExecutable("tools/release/check-glibc.sh");
+    }
+
+    [Fact]
+    public void Workflows_PinThirdPartyActionsByCommitSha()
+    {
+        foreach (var (name, yaml) in AllWorkflows())
+        {
+            foreach (Match m in Regex.Matches(yaml, @"(?m)^\s*(?:-\s+)?uses:\s*(?<ref>.+)$"))
+            {
+                var reference = m.Groups["ref"].Value.Trim();
+                if (reference.StartsWith("./", StringComparison.Ordinal)) continue;
+                Assert.True(Regex.IsMatch(reference, @"^[\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$"),
+                    $"{name}: '{reference}' must be pinned as owner/repo@<40-hex sha> # vX.Y.Z");
+            }
+        }
+    }
+
+    [Fact]
+    public void Workflows_DefaultToReadOnlyPermissions()
+    {
+        foreach (var (name, yaml) in AllWorkflows())
+            Assert.True(yaml.Contains("permissions:\n  contents: read\n"), $"{name} must set top-level permissions: contents: read");
+
+        // CodeQL is the only other workflow that writes, and only security events, from its job.
+        var analyze = Job(Workflow("codeql.yml"), "analyze");
+        Assert.Contains("security-events: write", analyze);
+        Assert.DoesNotContain("security-events", TopLevelSection(Workflow("codeql.yml"), "permissions"));
+        foreach (var (name, yaml) in AllWorkflows().Where(w => w.Name != "release.yml"))
+            Assert.DoesNotContain("contents: write", yaml);
+    }
+
+    [Fact]
+    public void CodeQl_AnalyzesCSharpWithThePinnedSdk()
+    {
+        var yaml = Workflow("codeql.yml");
+        var on = TopLevelSection(yaml, "on");
+        Assert.Contains("branches: [main]", on);
+        Assert.Contains("pull_request:", on);
+        Assert.Contains("schedule:", on);
+        var steps = Steps(Job(yaml, "analyze"));
+        var setup = steps.FindIndex(s => s.Contains("actions/setup-dotnet@"));
+        var init = steps.FindIndex(s => s.Contains("github/codeql-action/init@"));
+        Assert.True(setup >= 0 && setup < init, "setup-dotnet must run before CodeQL init");
+        Assert.Contains("global-json-file: global.json", steps[setup]);
+        Assert.Contains("languages: csharp", steps[init]);
+        Assert.Contains("build-mode: manual", steps[init]);
+        Assert.Contains(steps, s => s.Contains("dotnet build"));
+        Assert.Contains(steps, s => s.Contains("github/codeql-action/analyze@"));
+    }
+
+    [Fact]
     public void Workflows_CheckoutsDoNotPersistCredentials()
     {
-        foreach (var yaml in new[] { Release(), Ci() })
+        foreach (var yaml in AllWorkflows().Select(w => w.Yaml))
         {
             var lines = yaml.Split('\n');
             var checkouts = Enumerable.Range(0, lines.Length).Where(i => lines[i].Contains("uses: actions/checkout@")).ToArray();
@@ -342,6 +403,16 @@ public class ReleaseWorkflowTests
     private static string Release() => Read(".github/workflows/release.yml");
 
     private static string Ci() => Read(".github/workflows/ci.yml");
+
+    private static string Workflow(string file) => Read($".github/workflows/{file}");
+
+    private static (string Name, string Yaml)[] AllWorkflows()
+    {
+        var names = Directory.EnumerateFiles(Path.Combine(RepoRoot(), ".github", "workflows"), "*.yml")
+            .Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(["ci.yml", "codeql.yml", "release.yml"], names);
+        return names.Select(n => (n!, Workflow(n!))).ToArray();
+    }
 
     private static string Read(string relative)
     {
