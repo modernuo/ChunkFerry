@@ -1,8 +1,7 @@
 namespace PatchSync.Common.Chunking;
 
 /// <summary>
-/// Registry for discovering and instantiating chunking algorithms.
-/// Used for algorithm negotiation between client and server.
+/// Registry of chunking algorithms by id; a manifest names the algorithm its chunks were cut with.
 /// </summary>
 public interface IChunkerRegistry
 {
@@ -18,22 +17,6 @@ public interface IChunkerRegistry
     /// <param name="chunker">The chunker instance if found.</param>
     /// <returns>True if the algorithm is supported; false otherwise.</returns>
     bool TryGetChunker(string algorithmId, out IChunker? chunker);
-
-    /// <summary>
-    /// Gets the preferred chunker from a list of available algorithms.
-    /// Returns the first supported algorithm from the list.
-    /// </summary>
-    /// <param name="available">List of available algorithm IDs (from CDN manifest).</param>
-    /// <returns>A chunker for the first supported algorithm.</returns>
-    /// <exception cref="NotSupportedException">Thrown when no supported algorithm is found.</exception>
-    IChunker GetPreferred(IEnumerable<string> available);
-
-    /// <summary>
-    /// Checks if any of the available algorithms are supported.
-    /// </summary>
-    /// <param name="available">List of available algorithm IDs.</param>
-    /// <returns>True if at least one algorithm is supported.</returns>
-    bool SupportsAny(IEnumerable<string> available);
 }
 
 /// <summary>
@@ -80,28 +63,6 @@ public sealed class ChunkerRegistry : IChunkerRegistry
         return false;
     }
 
-    /// <inheritdoc />
-    public IChunker GetPreferred(IEnumerable<string> available)
-    {
-        foreach (var algorithmId in available)
-        {
-            if (TryGetChunker(algorithmId, out var chunker))
-            {
-                return chunker!;
-            }
-        }
-
-        throw new NotSupportedException(
-            $"No supported chunking algorithms found. Client supports: [{string.Join(", ", SupportedAlgorithms)}]. " +
-            $"Available: [{string.Join(", ", available)}]. Please update your client.");
-    }
-
-    /// <inheritdoc />
-    public bool SupportsAny(IEnumerable<string> available)
-    {
-        return available.Any(a => _factories.ContainsKey(a));
-    }
-
     /// <summary>
     /// Registers an additional chunker factory.
     /// </summary>
@@ -117,9 +78,6 @@ public sealed class ChunkerRegistry : IChunkerRegistry
         return new Dictionary<string, Func<IChunker>>
         {
             ["fastcdc-v1"] = static () => new FastCDCChunker(),
-            // Future algorithms can be added here:
-            // ["buzhash-casync-v1"] = static () => new BuzhashChunker(),
-            // ["seqcdc-v1"] = static () => new SeqCDCChunker(),
         };
     }
 }

@@ -289,17 +289,16 @@ public class FileOperationsServiceTests : IDisposable
     [InlineData("list")]
     [InlineData("set")]
     [InlineData("remove")]
-    public async Task VersionMetadata_RemovedVirtualDeltaStrategy_FailsCleanly_NamingTheField(string operation)
+    public async Task VersionMetadata_UnknownStrategy_FailsCleanly_NamingTheField(string operation)
     {
-        // UpdateStrategy.VirtualDelta was removed with the v1 container path (P6): a version.json override naming it is a
-        // workspace error that names the file and the field, not a raw JsonException.
+        // An unknown strategy in a version.json override is a workspace error naming the file and the field.
         await SetupVersionWithFilesAsync("prod", "1.0.0",
             ("file.txt", 100, "hash1", UpdateStrategy.Delta));
         await _service.SetStrategyAsync("prod", "1.0.0", "file.txt", UpdateStrategy.CreateOnly);
         var path = _workspace.GetVersionMetadataPath("prod", "1.0.0");
         var json = await File.ReadAllTextAsync(path);
         Assert.Contains("\"createOnly\"", json);
-        await File.WriteAllTextAsync(path, json.Replace("\"createOnly\"", "\"VirtualDelta\"", StringComparison.Ordinal));
+        await File.WriteAllTextAsync(path, json.Replace("\"createOnly\"", "\"Frobnicate\"", StringComparison.Ordinal));
 
         Task act() => operation switch
         {
@@ -330,41 +329,9 @@ public class FileOperationsServiceTests : IDisposable
 
     #endregion
 
-    #region Add/Remove file (rebuild required)
-
-    [Fact]
-    public async Task AddFileAsync_RequiresRebuild_AndLeavesReleaseUntouched()
-    {
-        await SetupVersionWithFilesAsync("prod", "1.0.0", ("file1.txt", 100, "hash1", UpdateStrategy.Delta));
-        var source = Path.Combine(_tempDir, "new.txt");
-        await File.WriteAllTextAsync(source, "new");
-        var manifestBefore = await File.ReadAllBytesAsync(_workspace.GetManifestPath("prod", "1.0.0"));
-
-        var result = await _service.AddFileAsync("prod", "1.0.0", source);
-
-        Assert.False(result.Success);
-        Assert.Contains("patchsync build", result.Message);
-        Assert.Equal(manifestBefore, await File.ReadAllBytesAsync(_workspace.GetManifestPath("prod", "1.0.0")));
-    }
-
-    [Fact]
-    public async Task RemoveFileAsync_RequiresRebuild_AndLeavesReleaseUntouched()
-    {
-        await SetupVersionWithFilesAsync("prod", "1.0.0", ("file1.txt", 100, "hash1", UpdateStrategy.Delta));
-        var manifestBefore = await File.ReadAllBytesAsync(_workspace.GetManifestPath("prod", "1.0.0"));
-
-        var result = await _service.RemoveFileAsync("prod", "1.0.0", "file1.txt");
-
-        Assert.False(result.Success);
-        Assert.Contains("patchsync build", result.Message);
-        Assert.Equal(manifestBefore, await File.ReadAllBytesAsync(_workspace.GetManifestPath("prod", "1.0.0")));
-    }
-
-    #endregion
-
     #region Helper Methods
 
-    // Builds a real v2 release; sizes are honoured, hashes are computed, strategies are pinned as given.
+    // Builds a real release; sizes are honoured, hashes are computed, strategies are pinned as given.
     private async Task SetupVersionWithFilesAsync(
         string channel,
         string version,

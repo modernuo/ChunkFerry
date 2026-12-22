@@ -81,17 +81,15 @@ public sealed class CommandParsingTests
     }
 
     [Fact]
-    public async Task Parse_Init_NoFolder_UsesWorkspaceFlagThenCwd_PathAlias()
+    public async Task Parse_Init_NoFolder_UsesWorkspaceFlagThenCwd()
     {
         var cli = new CliHarness();
 
         await cli.RunAsync("init");
         await cli.RunAsync("init", "-w", "ws");
-        await cli.RunAsync("init", "-p", "legacy");
 
         Assert.Equal(cli.CurrentDirectory, ((InitRequest)cli.Services.Requests[0]).Folder);
         Assert.Equal(Path.Combine(cli.CurrentDirectory, "ws"), ((InitRequest)cli.Services.Requests[1]).Folder);
-        Assert.Equal(Path.Combine(cli.CurrentDirectory, "legacy"), ((InitRequest)cli.Services.Requests[2]).Folder);
         Assert.Null(((InitRequest)cli.Services.Requests[0]).Storage);
     }
 
@@ -222,11 +220,11 @@ public sealed class CommandParsingTests
     }
 
     [Fact]
-    public async Task Parse_Build_Defaults_AndInputAlias()
+    public async Task Parse_Build_Defaults()
     {
         var cli = new CliHarness();
 
-        await cli.RunAsync("build", "-v", "1.0.0", "-i", "game");
+        await cli.RunAsync("build", "-v", "1.0.0", "--source", "game");
 
         var r = cli.Services.Single<BuildRequest>();
         Assert.Equal(("game", "", null, null, false, 0), (r.SourceFolder, r.Channel, r.Algorithm, r.Managed, r.Force, r.MinChunk));
@@ -373,22 +371,20 @@ public sealed class CommandParsingTests
     }
 
     [Fact]
-    public async Task Parse_Promote_Options_AndLegacyPositionalForm()
+    public async Task Parse_Promote_Options()
     {
         var cli = new CliHarness();
 
         await cli.RunAsync("promote", "--version", "1.0.0", "--from", "beta", "--to", "prod", "--as", "1.0.1", "--force");
-        await cli.RunAsync("promote", "beta:2.0.0", "prod");
 
-        Assert.Equal(new PromoteRequest(cli.CurrentDirectory, "1.0.0", "beta", "prod", "1.0.1", true), cli.Services.Requests[0]);
-        Assert.Equal(new PromoteRequest(cli.CurrentDirectory, "2.0.0", "beta", "prod"), cli.Services.Requests[1]);
+        Assert.Equal(new PromoteRequest(cli.CurrentDirectory, "1.0.0", "beta", "prod", "1.0.1", true), Assert.Single(cli.Services.Requests));
     }
 
     [Theory]
     [InlineData("promote", "--from", "beta", "--to", "prod")]
     [InlineData("promote", "--version", "1.0.0", "--to", "prod")]
-    [InlineData("promote", "beta:1.0.0")]
-    [InlineData("promote", "beta-1.0.0", "prod")]
+    [InlineData("promote", "--version", "1.0.0", "--from", "beta")]
+    [InlineData("promote", "beta:1.0.0", "prod")]
     public async Task Parse_Promote_MissingPart_Exit2(params string[] args)
     {
         var cli = new CliHarness();
@@ -405,7 +401,7 @@ public sealed class CommandParsingTests
         var questions = new List<string>();
         cli.Host = cli.Terminal(q => { questions.Add(q); return true; });
 
-        Assert.Equal(ExitCodes.Success, await cli.RunAsync("promote", "beta:1.0.0", "prod"));
+        Assert.Equal(ExitCodes.Success, await cli.RunAsync("promote", "--version", "1.0.0", "--from", "beta", "--to", "prod"));
 
         Assert.Contains("prod/1.0.0 already exists", Assert.Single(questions));
         Assert.True(((PromoteRequest)cli.Services.Requests[1]).Force);
@@ -593,7 +589,7 @@ public sealed class CommandParsingTests
     {
         var cli = new CliHarness();
 
-        await cli.RunAsync("scan", "-u", "https://cdn/", "-p", "game", "--fail-if-outdated", "--details");
+        await cli.RunAsync("scan", "-u", "https://cdn/", "--install", "game", "--fail-if-outdated", "--details");
         await cli.RunAsync("scan", "-u", "https://cdn/", "--install", "game");
 
         var (first, failIfOutdated) = ((PlayerRequest, bool))cli.Services.Requests[0];

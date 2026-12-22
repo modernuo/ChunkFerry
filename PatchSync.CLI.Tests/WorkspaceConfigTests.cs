@@ -14,12 +14,9 @@ namespace PatchSync.CLI.Tests;
 /// </summary>
 public class WorkspaceConfigTests
 {
-    /// <summary>
-    /// Workspace files write camelCase enums (like the <c>--json</c> envelope) and still read the PascalCase that
-    /// pre-1.0 workspaces hold.
-    /// </summary>
+    /// <summary>Workspace files write camelCase enums, like the <c>--json</c> envelope.</summary>
     [Fact]
-    public void WorkspaceEnums_WriteCamelCase_ReadEitherCasing()
+    public void WorkspaceEnums_RoundTripCamelCase()
     {
         var entry = new VersionHistoryEntry { Version = "1.0.0", Status = VersionStatus.Live };
         var json = JsonSerializer.Serialize(entry, WorkspaceJsonContext.Default.VersionHistoryEntry);
@@ -29,19 +26,7 @@ public class WorkspaceConfigTests
         Assert.Contains("\"strategy\": \"alwaysCompressed\"",
             JsonSerializer.Serialize(rule, WorkspaceJsonContext.Default.ManagedRuleConfig));
 
-        foreach (var status in new[] { "Live", "live" })
-        {
-            var back = JsonSerializer.Deserialize($$"""{"version":"1.0.0","status":"{{status}}"}""",
-                WorkspaceJsonContext.Default.VersionHistoryEntry)!;
-            Assert.Equal(VersionStatus.Live, back.Status);
-        }
-
-        foreach (var strategy in new[] { "AlwaysCompressed", "alwaysCompressed" })
-        {
-            var back = JsonSerializer.Deserialize($$"""{"kind":"include","pattern":"**","strategy":"{{strategy}}"}""",
-                WorkspaceJsonContext.Default.ManagedRuleConfig)!;
-            Assert.Equal(UpdateStrategy.AlwaysCompressed, back.Strategy);
-        }
+        Assert.Equal(VersionStatus.Live, JsonSerializer.Deserialize(json, WorkspaceJsonContext.Default.VersionHistoryEntry)!.Status);
     }
 
     [Fact]
@@ -147,7 +132,7 @@ public class WorkspaceConfigTests
     }
 
     [Fact]
-    public void PublishProfile_SerializesS3Config()
+    public void PublishProfile_RoundTrips()
     {
         // Arrange
         var profile = new PublishProfile
@@ -156,8 +141,7 @@ public class WorkspaceConfigTests
             Endpoint = "https://s3.amazonaws.com",
             Bucket = "test-bucket",
             Region = "us-east-1",
-            PublicUrl = "https://cdn.example.com",
-            CredentialSource = "environment"
+            PublicUrl = "https://cdn.example.com"
         };
 
         // Act
@@ -212,17 +196,16 @@ public class WorkspaceConfigTests
     }
 
     [Fact]
-    public void ManagedRule_RemovedVirtualDeltaStrategy_FailsToLoad_NamingTheField()
+    public void ManagedRule_UnknownStrategy_FailsToLoad_NamingTheField()
     {
-        // UpdateStrategy.VirtualDelta was removed with the v1 container path (P6): a config naming it is rejected.
         var config = CreateSampleConfig();
         config.Defaults!.Managed = new ManagedConfig
         {
             Rules = [new ManagedRuleConfig { Kind = "include", Pattern = "*.uop", Strategy = UpdateStrategy.Delta }],
         };
         var json = JsonSerializer.Serialize(config, WorkspaceJsonContext.Default.WorkspaceConfig)
-            .Replace("\"strategy\": \"delta\"", "\"strategy\": \"VirtualDelta\"", StringComparison.Ordinal);
-        Assert.Contains("VirtualDelta", json);
+            .Replace("\"strategy\": \"delta\"", "\"strategy\": \"Frobnicate\"", StringComparison.Ordinal);
+        Assert.Contains("Frobnicate", json);
 
         var ex = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(json, WorkspaceJsonContext.Default.WorkspaceConfig));
         Assert.Contains("$.defaults.managed.rules[0].strategy", ex.Message);
@@ -331,12 +314,6 @@ public class WorkspaceConfigTests
                     AvgChunkSize = 16384,
                     MaxChunkSize = 65536
                 },
-                Compression = new CompressionDefaults
-                {
-                    Enabled = true,
-                    Algorithm = "zstd",
-                    Level = 9
-                }
             },
             Channels = new Dictionary<string, ChannelConfig>
             {
@@ -374,8 +351,7 @@ public class WorkspaceConfigTests
                     Endpoint = "https://s3.amazonaws.com",
                     Bucket = "test-game-cdn",
                     Region = "us-east-1",
-                    PublicUrl = "https://cdn.testgame.com",
-                    CredentialSource = "environment"
+                    PublicUrl = "https://cdn.testgame.com"
                 },
                 ["beta-cdn"] = new PublishProfile
                 {
@@ -383,8 +359,7 @@ public class WorkspaceConfigTests
                     Endpoint = "https://s3.amazonaws.com",
                     Bucket = "test-game-cdn",
                     Region = "us-east-1",
-                    PublicUrl = "https://beta.cdn.testgame.com",
-                    CredentialSource = "stored"
+                    PublicUrl = "https://beta.cdn.testgame.com"
                 }
             }
         };

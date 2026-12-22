@@ -99,7 +99,7 @@ public sealed class SigningChainEndToEndTests : IDisposable
     }
 
     private static string[] PatchArgs(string url, string install, string trustedKey) =>
-        ["--url", url, "--path", install, "--trusted-key", trustedKey];
+        ["--url", url, "--install", install, "--trusted-key", trustedKey];
 
     private void AssertInstalled(string install)
     {

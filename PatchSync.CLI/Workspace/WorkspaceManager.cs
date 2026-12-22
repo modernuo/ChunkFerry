@@ -10,6 +10,9 @@ namespace PatchSync.CLI.Workspace;
 /// </summary>
 public sealed class WorkspaceManager
 {
+    /// <summary>The schema version of every workspace file; loading refuses any other.</summary>
+    public const int SchemaVersion = 1;
+
     public const string WorkspaceConfigFileName = "patchsync.workspace.json";
     public const string InternalDirName = ".patchsync";
     public const string ChannelsDirName = "channels";
@@ -106,6 +109,8 @@ public sealed class WorkspaceManager
         await using var stream = File.OpenRead(ConfigPath);
         _config = await JsonSerializer.DeserializeAsync(stream, WorkspaceJsonContext.Default.WorkspaceConfig, ct)
             ?? throw new WorkspaceException("Failed to deserialize workspace configuration");
+        if (_config.SchemaVersion != SchemaVersion)
+            throw new WorkspaceException($"Unsupported schemaVersion {_config.SchemaVersion} (expected {SchemaVersion}).");
         // Fail at load, not mid-build: an invalid managed set (preset, rule, glob) names what is wrong.
         _config.Defaults?.Managed?.ToManagedSet();
 
@@ -140,8 +145,9 @@ public sealed class WorkspaceManager
         }
 
         await using var stream = File.OpenRead(StatePath);
-        _state = await JsonSerializer.DeserializeAsync(stream, WorkspaceJsonContext.Default.WorkspaceState, ct)
-            ?? new WorkspaceState { LastUpdated = DateTime.UtcNow };
+        _state = CheckSchema(await JsonSerializer.DeserializeAsync(stream, WorkspaceJsonContext.Default.WorkspaceState, ct),
+                     s => s.SchemaVersion, StatePath)
+                 ?? new WorkspaceState { LastUpdated = DateTime.UtcNow };
 
         return _state;
     }
@@ -198,7 +204,7 @@ public sealed class WorkspaceManager
     }
 
     /// <summary>
-    /// Gets the path to a version's bundles directory (zstd chunk bundles, hosting format v2).
+    /// Gets the path to a version's bundles directory (zstd chunk bundles).
     /// </summary>
     public string GetBundlesPath(string channelId, string version)
     {
@@ -223,7 +229,8 @@ public sealed class WorkspaceManager
             return null;
 
         await using var stream = File.OpenRead(path);
-        return await JsonSerializer.DeserializeAsync(stream, WorkspaceJsonContext.Default.ChannelState, ct);
+        return CheckSchema(await JsonSerializer.DeserializeAsync(stream, WorkspaceJsonContext.Default.ChannelState, ct),
+            s => s.SchemaVersion, path);
     }
 
     /// <summary>
@@ -254,8 +261,15 @@ public sealed class WorkspaceManager
             return null;
 
         await using var stream = File.OpenRead(path);
-        return await JsonSerializer.DeserializeAsync(stream, WorkspaceJsonContext.Default.VersionMetadata, ct);
+        return CheckSchema(await JsonSerializer.DeserializeAsync(stream, WorkspaceJsonContext.Default.VersionMetadata, ct),
+            m => m.SchemaVersion, path);
     }
+
+    /// <summary>A state file with another schema version is refused like one that does not parse.</summary>
+    private static T? CheckSchema<T>(T? value, Func<T, int> schemaVersion, string path) where T : class =>
+        value is null || schemaVersion(value) == SchemaVersion
+            ? value
+            : throw new JsonException($"'{path}': unsupported schemaVersion {schemaVersion(value)} (expected {SchemaVersion}).");
 
     /// <summary>
     /// Saves a version's metadata atomically.

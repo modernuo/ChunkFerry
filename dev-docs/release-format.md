@@ -29,13 +29,13 @@ Source-generated JSON (`ReleaseManifest`, `PatchSync.Common/Release/ReleaseManif
 
 | Field | Meaning |
 |---|---|
-| `schemaVersion` | `2`. Readers reject any other value. |
+| `schemaVersion` | `1`. Readers reject any other value. |
 | `version`, `buildDate` | Release identity. |
 | `chunking` | Algorithm id (`fastcdc-v1`) and min / average / max size and normalization the client must index with. |
 | `chunkTable` | Path, size, SHA-256 and chunk count of `chunks.bin`. The client checks size and hash before parsing. |
 | `bundles` | Path and size of each bundle, in index order. |
 | `files` | Per file: `path`, `size`, `sha256`, `strategy`, optional `format` (plugin id) and strategy-override flag. Index *i* matches file list *i* in `chunks.bin`. |
-| `managed` | The managed set: exact (only listed files) or glob `include`/`exclude` rules. |
+| `managed` | Required. The managed set: exact (only listed files) or glob `include`/`exclude` rules. |
 | `metadata` | Optional string map for the owner. |
 
 ## `chunks.bin`

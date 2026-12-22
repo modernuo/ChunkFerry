@@ -196,7 +196,7 @@ public sealed record FilesListing(string Channel, string Version, IReadOnlyList<
 public sealed record FileEntry(string Path, UpdateStrategy Strategy, long Size, bool IsOverride);
 
 /// <summary>
-/// Summary of a hosting-format-v2 manifest. <paramref name="Signed"/> means a well-formed <c>.sig</c> envelope sits beside
+/// Summary of a release manifest. <paramref name="Signed"/> means a well-formed <c>.sig</c> envelope sits beside
 /// it; the signatures are not verified (no trusted key is involved), <paramref name="KeyIds"/> name the signers.
 /// </summary>
 public sealed record ManifestInfo(

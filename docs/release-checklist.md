@@ -62,7 +62,7 @@ Decisions taken during implementation that the owner has not yet confirmed. Each
       the installed version (see the [threat model](signing-and-keys.md#threat-model)). Planned after 1.0.
 - [ ] **Spec amendments** (in the maintainers' internal spec), each pending owner sign-off: D7 (what the client may delete:
       tombstones in scope, carried forward, and files blocking a new managed path), D13 (the `files` and `versions`
-      subcommands, `init --quickstart` and `--clear-credentials`, removed commands exit 2) and D8 (the
+      subcommands, `init --quickstart` and `--clear-credentials`) and D8 (the
       `IFormatPlugin` contract, stored-bytes unit identity, format chunks up to 4 MiB, frozen tiling).
 - [ ] **Criterion 5 tolerance.** Plugin wire bytes ≤ plain wire bytes on every pair within one codec era, and ≤ plain
       × 1.001 on a format-epoch pair (Brotli → zstd). The measured classic-1.5 → classic-1.6 pair is 1.0003.

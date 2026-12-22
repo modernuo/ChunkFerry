@@ -84,13 +84,12 @@ public sealed class ManifestLoaderTests : IDisposable
     }
 
     [Fact]
-    public async Task Load_RejectsRemovedVirtualDeltaStrategy_NamingTheField()
+    public async Task Load_RejectsUnknownStrategy_NamingTheField()
     {
-        // UpdateStrategy.VirtualDelta was removed with the v1 container path (P6); pre-1.0 manifests naming it are rejected.
         await BuildSample();
         var path = Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json");
         var node = JsonNode.Parse(File.ReadAllText(path))!;
-        node["files"]![0]!["strategy"] = "VirtualDelta";
+        node["files"]![0]!["strategy"] = "Frobnicate";
         File.WriteAllText(path, node.ToJsonString());
         var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() => Load());
         Assert.StartsWith("manifest.json is not valid", ex.Message);

@@ -7,7 +7,7 @@ const PatchSync.Common.Release.ManagedScope.MaxRules = 256 -> int
 const PatchSync.Common.Release.ReleaseLayout.BundlesDirectory = "bundles" -> string!
 const PatchSync.Common.Release.ReleaseLayout.ChunkTableFileName = "chunks.bin" -> string!
 const PatchSync.Common.Release.ReleaseLayout.ManifestFileName = "manifest.json" -> string!
-const PatchSync.Common.Release.ReleaseManifest.CurrentSchemaVersion = 2 -> int
+const PatchSync.Common.Release.ReleaseManifest.CurrentSchemaVersion = 1 -> int
 const PatchSync.Common.Release.ReleaseValidator.ChunkingAlgorithm = "fastcdc-v1" -> string!
 const PatchSync.Common.Release.ReleaseValidator.MaxChunkSize = 4194304 -> int
 const PatchSync.Common.Release.ReleaseValidator.MaxChunkTableSize = 536870912 -> long
@@ -75,10 +75,8 @@ PatchSync.Common.Chunking.ChunkBoundary.Offset.init -> void
 PatchSync.Common.Chunking.ChunkerRegistry
 PatchSync.Common.Chunking.ChunkerRegistry.ChunkerRegistry() -> void
 PatchSync.Common.Chunking.ChunkerRegistry.ChunkerRegistry(System.Collections.Generic.Dictionary<string!, System.Func<PatchSync.Common.Chunking.IChunker!>!>! factories) -> void
-PatchSync.Common.Chunking.ChunkerRegistry.GetPreferred(System.Collections.Generic.IEnumerable<string!>! available) -> PatchSync.Common.Chunking.IChunker!
 PatchSync.Common.Chunking.ChunkerRegistry.Register(string! algorithmId, System.Func<PatchSync.Common.Chunking.IChunker!>! factory) -> void
 PatchSync.Common.Chunking.ChunkerRegistry.SupportedAlgorithms.get -> System.Collections.Generic.IReadOnlyList<string!>!
-PatchSync.Common.Chunking.ChunkerRegistry.SupportsAny(System.Collections.Generic.IEnumerable<string!>! available) -> bool
 PatchSync.Common.Chunking.ChunkerRegistry.TryGetChunker(string! algorithmId, out PatchSync.Common.Chunking.IChunker? chunker) -> bool
 PatchSync.Common.Chunking.ChunkingOptions
 PatchSync.Common.Chunking.ChunkingOptions.AverageSize.get -> int
@@ -100,9 +98,7 @@ PatchSync.Common.Chunking.IChunker
 PatchSync.Common.Chunking.IChunker.AlgorithmId.get -> string!
 PatchSync.Common.Chunking.IChunker.Chunk(System.IO.Stream! input, PatchSync.Common.Chunking.ChunkingOptions! options) -> System.Collections.Generic.IEnumerable<PatchSync.Common.Chunking.ChunkBoundary>!
 PatchSync.Common.Chunking.IChunkerRegistry
-PatchSync.Common.Chunking.IChunkerRegistry.GetPreferred(System.Collections.Generic.IEnumerable<string!>! available) -> PatchSync.Common.Chunking.IChunker!
 PatchSync.Common.Chunking.IChunkerRegistry.SupportedAlgorithms.get -> System.Collections.Generic.IReadOnlyList<string!>!
-PatchSync.Common.Chunking.IChunkerRegistry.SupportsAny(System.Collections.Generic.IEnumerable<string!>! available) -> bool
 PatchSync.Common.Chunking.IChunkerRegistry.TryGetChunker(string! algorithmId, out PatchSync.Common.Chunking.IChunker? chunker) -> bool
 PatchSync.Common.Hashing.Hash256
 PatchSync.Common.Hashing.Hash256.CopyTo(System.Span<byte> destination) -> void

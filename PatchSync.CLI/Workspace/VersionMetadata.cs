@@ -150,12 +150,6 @@ public sealed class OutputInfo
 
     /// <summary>Raw size of each distinct chunk counted once (after cross-file dedup)</summary>
     public long UniqueRawBytes { get; set; }
-
-    /// <summary>Whether compressed fallback files are available</summary>
-    public bool CompressedAvailable { get; set; }
-
-    /// <summary>Total size of compressed files in bytes</summary>
-    public long CompressedTotalSize { get; set; }
 }
 
 /// <summary>
@@ -207,9 +201,6 @@ public sealed class PublishInfo
 
     /// <summary>When the last upload occurred (for resume)</summary>
     public DateTime? LastUploadAt { get; set; }
-
-    /// <summary>ETag of channel.json after last publish (for cache invalidation tracking)</summary>
-    public string? ChannelJsonETag { get; set; }
 }
 
 /// <summary>

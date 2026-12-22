@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using PatchSync.CLI.Services.Credentials;
 
@@ -178,7 +177,7 @@ public class CredentialStoreTests : IDisposable
     }
 
     [Fact]
-    public void Factory_DefaultConfigDirectory_WindowsKeepsPreP7Location()
+    public void Factory_DefaultConfigDirectory_WindowsUsesUserProfile()
     {
         var dir = CredentialStoreFactory.DefaultConfigDirectory(Env(), isWindows: true);
 
@@ -261,19 +260,16 @@ public class CredentialStoreTests : IDisposable
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(dir));
     }
 
-    /// <summary>A file written by an older PatchSync with only the Cloudflare purge token still yields the token.</summary>
     [Fact]
-    public void File_OnlyCloudflareToken_LoadsTheToken_WithoutKeys()
+    public void File_OnlyCloudflareToken_IsAnError()
     {
         var path = P("credentials.json");
         File.WriteAllText(path, """{"cloudflareToken":"cf-only"}""");
 
         var load = new PosixFileCredentialStore(path).Load();
 
-        Assert.Null(load.Error);
-        Assert.Equal("cf-only", load.Credentials!.CloudflareToken);
-        Assert.Null(load.Credentials.AccessKey);
-        Assert.Null(load.Credentials.SecretKey);
+        Assert.Null(load.Credentials);
+        Assert.Contains("no access key or secret key", load.Error);
     }
 
     [Fact]
@@ -372,24 +368,6 @@ public class CredentialStoreTests : IDisposable
         Assert.Equal("cf-token", load.Credentials.CloudflareToken);
         // Encrypted at rest: the secret never appears in the file.
         Assert.DoesNotContain("secret-file", Encoding.UTF8.GetString(File.ReadAllBytes(P("credentials.protected"))));
-    }
-
-    [Fact]
-    public void Dpapi_PreP7File_StillLoads()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only");
-        if (!OperatingSystem.IsWindows()) return;
-        // Exactly what the pre-P7 CredentialManager wrote: DPAPI(CurrentUser, no entropy) over camelCase JSON, no header.
-        const string legacyJson =
-            """{"endpoint":"https://s3.example.com","bucket":"b","region":"auto","accessKey":"AK_OLD","secretKey":"SK_OLD","prefix":null,"publicUrl":null,"cloudflareToken":null}""";
-        var path = P("credentials.protected");
-        File.WriteAllBytes(path, ProtectedData.Protect(Encoding.UTF8.GetBytes(legacyJson), null, DataProtectionScope.CurrentUser));
-
-        var load = new DpapiCredentialStore(path).Load();
-
-        Assert.Null(load.Error);
-        Assert.Equal(("https://s3.example.com", "b", "auto", "AK_OLD", "SK_OLD"),
-            (load.Credentials!.Endpoint, load.Credentials.Bucket, load.Credentials.Region, load.Credentials.AccessKey, load.Credentials.SecretKey));
     }
 
     [Fact]

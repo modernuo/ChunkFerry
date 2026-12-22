@@ -75,7 +75,7 @@ public class JournalReplayerTests : IDisposable
     private static CommitJournal NewJournal() => new(
         CommitJournal.CurrentSchema, "2.0", new string('2', 64),
         [.. Moves.Select(m => new JournalMove($".patchsync/staging/f{m.Index:D6}.part", m.To, Hash))],
-        Deletes, NewState());
+        Deletes, NewState(), ManagedSet.Exact);
 
     /// <summary>Old install (v1 state), the staged files and an unmanaged user file; returns the journal (not written).</summary>
     private async Task<CommitJournal> ArrangeAsync()

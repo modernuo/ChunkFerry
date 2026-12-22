@@ -403,6 +403,7 @@ public class BuildComparerTests : IDisposable
         return new ReleaseManifest
         {
             SchemaVersion = ReleaseManifest.CurrentSchemaVersion,
+            Managed = ManagedSet.Exact,
             Version = version,
             BuildDate = DateTime.UtcNow,
             Chunking = ChunkingParameters.From("fastcdc-v1", ChunkingOptions.LargeFiles),

@@ -88,25 +88,6 @@ public class FastCDCCompatibilityTests
             new ChunkingOptions { MinSize = 1024, AverageSize = 512, MaxSize = 4096 }.Validate());
     }
 
-    [Fact]
-    public void ChunkerRegistry_GetPreferred_ReturnsFirstSupportedAlgorithm()
-    {
-        var registry = new ChunkerRegistry();
-
-        // Should return fastcdc-v1 when available
-        var chunker = registry.GetPreferred(["unknown-v1", "fastcdc-v1", "another-v1"]);
-        Assert.Equal("fastcdc-v1", chunker.AlgorithmId);
-    }
-
-    [Fact]
-    public void ChunkerRegistry_GetPreferred_ThrowsWhenNoneSupported()
-    {
-        var registry = new ChunkerRegistry();
-
-        Assert.Throws<NotSupportedException>(() =>
-            registry.GetPreferred(["unknown-v1", "another-v1"]));
-    }
-
     private static byte[] GenerateData(TestCase testCase)
     {
         // Use the actual test data from the Go test vectors (avoids PRNG differences)

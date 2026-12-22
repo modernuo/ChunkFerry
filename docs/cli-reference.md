@@ -40,7 +40,7 @@ asks for missing S3 credentials once and then whether to save them (see [credent
 |---|---|---|
 | 0 | `Success` | The operation succeeded (possibly with warnings). |
 | 1 | `Failure` | The operation failed. |
-| 2 | `Usage` | Bad or missing arguments, an unknown option, an unknown or removed command. |
+| 2 | `Usage` | Bad or missing arguments, an unknown option, an unknown command. |
 | 3 | `NotConfigured` | No workspace, a corrupt or invalid `patchsync.workspace.json`, missing credentials, or a configured key that cannot be loaded. |
 | 4 | `VerificationFailed` | Signature, hash or release-validation failure. |
 | 5 | `Network` | Network or storage failure after retries, or a network timeout (`network.timeout`). |
@@ -121,7 +121,7 @@ without overwriting it. Never stores secrets: credentials go to the credential s
 | `--version`, `-v` | Quickstart: the first version. Default `1.0.0`. |
 | `--clear-credentials` | Delete the stored publish credentials (the file in [credentials](#credentials)) and do nothing else. Warns when `PATCHSYNC_S3_*` variables are still set. |
 
-Storage options given with `--quickstart` are applied first, then quickstart runs. Hidden alias: `--path`/`-p` for `folder`.
+Storage options given with `--quickstart` are applied first, then quickstart runs.
 
 ```json
 {"command":"init","ok":true,"exitCode":0,"data":{"workspacePath":"C:\\shard\\ws","channel":"prod","alreadyExisted":false,"channels":["prod","beta"],"updated":true,"storageConfigured":false},"error":null,"warnings":[]}
@@ -145,8 +145,8 @@ Quickstart (`data` is the launcher hand-off: public key and channel URL):
 patchsync status [--channel <id>] [--versions] [--files <version>] [--manifest <path|url>]
 ```
 
-The workspace and each channel's live version and pending work. Absorbs the removed `info`, and the listings of
-`versions` and `files`.
+The workspace and each channel's live version and pending work, the built versions, the files of a version, or a
+manifest summary.
 
 | Option | Meaning |
 |---|---|
@@ -254,7 +254,7 @@ built as a plain file with warning `build.formatFallback`; the build still succe
 | Option | Meaning |
 |---|---|
 | `--version`, `-v` | Version to build. Required. |
-| `--source` | The game files. Default: the workspace's `defaults.inputPath`. Hidden alias `--input`/`-i`. |
+| `--source` | The game files. Default: the workspace's `defaults.inputPath`. |
 | `--channel`, `-c` | Channel. Default: the workspace's default channel. |
 | `--key` | Sign with this private key file instead of the workspace's. |
 | `--base`, `-b` | Compare with this version (`version` or `channel:version`) in the report. |
@@ -279,8 +279,7 @@ patchsync publish [--version <v>] [--channel <id>] [--target <dir:path|profile>]
 ```
 
 Uploads a built version (bundles, chunk table, `manifest.json`, then its `.sig`) and makes it current by writing
-`channel.json` (and its `.sig`) last, so players never see a version whose objects are not all uploaded. Absorbs the
-removed `upload`. Credentials: see [credentials](#credentials). In a terminal, missing credentials are asked for
+`channel.json` (and its `.sig`) last, so players never see a version whose objects are not all uploaded. Credentials: see [credentials](#credentials). In a terminal, missing credentials are asked for
 once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses them for this run only.
 
 | Option | Meaning |
@@ -303,7 +302,6 @@ patchsync promote --version <v> --from <channel> --to <channel> [--as <v>] [--fo
 ```
 
 Copies a built version into another channel as a staged version (local only; `publish` uploads and re-signs it).
-The as-built form `patchsync promote beta:1.0.0 prod` is still accepted.
 
 | Option | Meaning |
 |---|---|
@@ -386,7 +384,7 @@ patchsync patch|repair|scan|verify --url <channel-root> --install <folder> [--ve
 | Option | Meaning |
 |---|---|
 | `--url`, `-u` | Channel root (holds `channel.json` and `versions/`): http(s) URL, `file://` URI or folder. Required. |
-| `--install` | Installation folder. Required. Only `patch` creates it. Hidden aliases `--path`/`-p`. |
+| `--install` | Installation folder. Required. Only `patch` creates it. |
 | `--version` | Release to use. Default: `channel.json`'s current version. |
 | `--trusted-key` | Public key file (PEM or DER) trusted to sign releases; repeatable. Any key makes a valid signature required; none means the release is used unverified (warning `trust.unverified`). |
 | `--insecure-no-verify` | Skip signature verification even with `--trusted-key` (development only; warning `trust.disabled`). |
@@ -467,8 +465,7 @@ Publishing to S3-compatible storage needs an access key and secret. They are loo
    - Elsewhere: `$XDG_CONFIG_HOME/patchsync/credentials.json` (default `~/.config/patchsync/credentials.json`),
      unencrypted with mode `0600` in a folder with mode `0700` (an existing folder is tightened on save).
 
-The Cloudflare purge token comes from `CLOUDFLARE_API_TOKEN`, else from the stored file; a stored file that holds only
-a token (as older versions saved it) still provides it.
+The Cloudflare purge token comes from `CLOUDFLARE_API_TOKEN`, else from the stored file.
 
 To remove stored credentials run `patchsync init --clear-credentials` (or delete that file). Credentials are never
 written to the workspace.
@@ -516,7 +513,7 @@ different condition. Messages and hints are for people and may change. (A test c
 sources in both directions.)
 
 `workspace.corrupt` vs `workspace.invalid`: *corrupt* means a workspace file does not parse as JSON, or names a value
-this build does not know (for example a removed strategy in a `version.json`); restore the file. *invalid* means
+this build does not know (for example an unknown strategy in a `version.json`); restore the file. *invalid* means
 `patchsync.workspace.json` parses but its content is wrong (an unknown managed preset, a bad rule); the message names
 the field to fix. Both are exit 3.
 
@@ -636,9 +633,8 @@ the field to fix. Both are exit 3.
 | `tui.unexpected` | 1 | TUI only: an operation failed unexpectedly. |
 | `url.invalid` | 2 | `--url` is not an http(s) URL, a `file://` URI or an existing folder. |
 | `url.missing` | 2 | No `--url` given. |
-| `usage.invalid` | 2 | A parse error: unknown option or argument, missing value, or a removed subcommand. |
+| `usage.invalid` | 2 | A parse error: unknown option or argument, missing value, or an unknown subcommand. |
 | `usage.noCommand` | 2 | `--json` without a command. |
-| `usage.removedCommand` | 2 | A command removed in v1 (see [removed commands](#removed-commands)). |
 | `verify.failed` | 1 | `verify` failed for a reason not listed here. |
 | `verify.mismatch` | 6 | Files are missing, damaged or outdated (the list is in `data`). |
 | `versions.deleteFailed` | 1 | `versions cleanup` could not delete a version folder. |
@@ -694,21 +690,3 @@ wrong: the files are still byte-identical to the release.
 | `link-in-path` | A pending move or delete runs through a symlink or junction, so it was skipped. |
 | `multirange-unsupported` | `--multi-range` was given but the host did not honour a multi-range request; single-range requests are used from then on. |
 | `no-base-hash` | An `UpdateIfNotModified` file differs from the release and there is no base hash to tell whether the player edited it, so it was kept. |
-
-## Removed commands
-
-Removed commands exit 2 with `usage.removedCommand` and say what replaces them; removed subcommands of `files` and
-`versions` exit 2 with `usage.invalid`.
-
-| Removed | Use instead |
-|---|---|
-| `info` | `status --manifest <path\|url>` |
-| `versions list`, `versions check` | `status --versions`; `rollback` to roll a channel back. `versions check` is not part of v1. (`versions cleanup` remains.) |
-| `files list` | `status --files <version>`. (`files set-strategy`, `add` and `remove` remain.) |
-| `upload` | `publish` |
-| `cdn` (`cdn setup`, `cdn test`) | Storage: `init --endpoint ... --bucket ... --public-url ... [--reconfigure]`. Credentials: the `PATCHSYNC_S3_*` environment variables, or the terminal prompt in `publish` (see [credentials](#credentials)). `cdn test` has no v1 replacement: `publish --target <profile>` reports storage errors with exit 5. |
-| `fonts` | No longer part of PatchSync. |
-
-Removed options: `build --output`/`-o` (the standalone build without a workspace; use a workspace, or `init --quickstart`),
-`build --base-url`/`-u` and `--fallback-url` (ignored since v2 manifests carry no URLs), `build --staged` (every build is
-staged), the local `status --json` (now the global `--json`).

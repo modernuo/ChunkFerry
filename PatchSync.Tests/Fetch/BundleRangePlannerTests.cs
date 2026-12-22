@@ -21,6 +21,7 @@ public sealed class BundleRangePlannerTests
         var manifest = new ReleaseManifest
         {
             SchemaVersion = ReleaseManifest.CurrentSchemaVersion,
+            Managed = ManagedSet.Exact,
             Version = "1.0.0",
             BuildDate = DateTime.UnixEpoch,
             Chunking = ChunkingParameters.From("fastcdc-v1", ChunkingOptions.LargeFiles),

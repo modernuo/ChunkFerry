@@ -35,8 +35,7 @@ The command ran but could not finish. The error code says why; common ones:
 
 ### exit 2: `Usage`
 
-The command line is wrong: an unknown option, a missing required value, an invalid version name, or a command that
-was removed in v1 (`info`, `upload`, `cdn`, `fonts`; the error names the replacement). Run
+The command line is wrong: an unknown option, a missing required value, an invalid version name, or an unknown command. Run
 `patchsync <command> --help`. With `--json` and no command at all you also get exit 2 (`usage.noCommand`).
 
 ### exit 3: `NotConfigured`

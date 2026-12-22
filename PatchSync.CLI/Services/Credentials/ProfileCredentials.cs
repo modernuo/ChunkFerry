@@ -1,4 +1,4 @@
-using PatchSync.CLI.Config;
+using PatchSync.CLI.Storage;
 using PatchSync.CLI.Workspace;
 
 namespace PatchSync.CLI.Services.Credentials;
@@ -9,7 +9,7 @@ public static class ProfileCredentials
     /// <summary>
     /// The S3 settings for <paramref name="profile"/> with keys from <paramref name="store"/>, or null when the store
     /// has none (<paramref name="load"/> then carries the error). Profile fields win; the region falls back to the
-    /// stored one. <see cref="PublishProfile.CredentialSource"/> is advisory and not consulted (R-4).
+    /// stored one.
     /// </summary>
     public static S3Config? Resolve(PublishProfile profile, ICredentialStore store, out CredentialLoad load)
     {

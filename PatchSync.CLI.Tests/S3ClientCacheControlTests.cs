@@ -1,5 +1,4 @@
 using System.Net;
-using PatchSync.CLI.Config;
 using PatchSync.CLI.Publishing;
 using PatchSync.CLI.Storage;
 

@@ -18,14 +18,13 @@ internal sealed record CachedFile(string Path, long Size, long LastWriteUtcTicks
 
 /// <summary>
 /// Persistent per-file chunk lists (<c>.patchsync/chunkcache.bin</c>), keyed by (path, size, last-write ticks, format id)
-/// and valid only for one set of chunking parameters. Version 2 added the format id; a version 1 file is ignored (with a
-/// warning) and rebuilt. The file is untrusted on read: any parse error, bound violation
-/// or parameter mismatch yields an empty cache plus a warning, never an exception.
+/// and valid only for one set of chunking parameters. The file is untrusted on read: any parse error, bound violation,
+/// version or parameter mismatch yields an empty cache plus a warning, never an exception.
 /// </summary>
 internal sealed class ChunkCache
 {
     private static readonly byte[] Magic = "PSCC"u8.ToArray();
-    private const ushort FormatVersion = 2;
+    private const ushort FormatVersion = 1;
     private const long MaxCacheFileBytes = 128L * 1024 * 1024;
     private const int MaxPathBytes = 4096;
     private const int MinEntryBytes = 2 + 1 + 1 + 8 + 8 + 32 + 4;
@@ -197,8 +196,7 @@ internal sealed class ChunkCache
         var r = new Cursor(data);
         if (!r.TryRead(4, out var magic) || !magic.SequenceEqual(Magic)) return "bad magic";
         if (!r.TryU16(out var version)) return "truncated header";
-        if (version < FormatVersion) return $"old version {version}, rebuilding";
-        if (version != FormatVersion) return "unknown version";
+        if (version != FormatVersion) return $"unsupported version {version}";
         if (!r.TryU16(out _)) return "truncated header";
         if (!r.TryU8(out var algLen) || !r.TryRead(algLen, out var alg)) return "truncated header";
         if (!r.TryU32(out var min) || !r.TryU32(out var avg) || !r.TryU32(out var max) || !r.TryU8(out var norm) ||

@@ -6,7 +6,7 @@ using PatchSync.Common.Release;
 namespace PatchSync.Tests.Release;
 
 /// <summary>
-/// Golden bytes for the hosting format v2 wire formats. A failure here means published releases would change
+/// Golden bytes for the release wire formats. A failure here means published releases would change
 /// shape: update DECISIONS/the plan and every reader before touching these literals.
 /// </summary>
 public sealed class WireFormatGoldenTests
@@ -52,7 +52,8 @@ public sealed class WireFormatGoldenTests
         var sha = new string('a', 64);
         var manifest = new ReleaseManifest
         {
-            SchemaVersion = 2,
+            SchemaVersion = 1,
+            Managed = ManagedSet.Exact,
             Version = "1.2.3",
             BuildDate = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
             Chunking = new ChunkingParameters("fastcdc-v1", 16384, 65536, 262144, 2),
@@ -73,7 +74,7 @@ public sealed class WireFormatGoldenTests
 
         var golden = $$"""
             {
-              "schemaVersion": 2,
+              "schemaVersion": 1,
               "version": "1.2.3",
               "buildDate": "2026-01-02T03:04:05Z",
               "chunking": {
@@ -146,7 +147,7 @@ public sealed class WireFormatGoldenTests
         var sha = new string('a', 64);
         var manifest = new ReleaseManifest
         {
-            SchemaVersion = 2,
+            SchemaVersion = 1,
             Version = "2.0.0",
             BuildDate = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
             Chunking = new ChunkingParameters("fastcdc-v1", 16384, 65536, 262144, 2),
@@ -171,7 +172,7 @@ public sealed class WireFormatGoldenTests
 
         var golden = $$"""
             {
-              "schemaVersion": 2,
+              "schemaVersion": 1,
               "version": "2.0.0",
               "buildDate": "2026-01-02T03:04:05Z",
               "chunking": {

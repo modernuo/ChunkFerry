@@ -44,15 +44,12 @@ public sealed class VersionFileInfo
 }
 
 /// <summary>
-/// Service for inspecting and editing a built (hosting format v2) version.
-/// Strategy edits rewrite only <see cref="ReleaseFile.Strategy"/> / <see cref="ReleaseFile.IsStrategyOverride"/>
-/// in manifest.json: chunks do not depend on the strategy, so chunks.bin and the bundles stay valid.
-/// Adding or removing files changes the chunk table and therefore requires a rebuild.
+/// Inspects and edits the file strategies of a built version. Strategy edits rewrite only
+/// <see cref="ReleaseFile.Strategy"/> / <see cref="ReleaseFile.IsStrategyOverride"/> in manifest.json: chunks do not
+/// depend on the strategy, so chunks.bin and the bundles stay valid. Changing the file set needs a rebuild.
 /// </summary>
 public sealed class FileOperationsService
 {
-    private const string RebuildMessage = "Changing the file set requires `patchsync build`";
-
     private readonly WorkspaceManager _workspace;
     private readonly IProgress<string>? _progress;
 
@@ -264,39 +261,6 @@ public sealed class FileOperationsService
         };
     }
 
-    /// <summary>Not supported on a built v2 version: new files need chunking, so rebuild instead.</summary>
-    public Task<FileOperationResult> AddFileAsync(
-        string channel,
-        string version,
-        string sourcePath,
-        string? targetPath = null,
-        UpdateStrategy? strategy = null,
-        CancellationToken cancellationToken = default)
-    {
-        return Task.FromResult(new FileOperationResult
-        {
-            Success = false,
-            Message = RebuildMessage,
-            Path = targetPath ?? sourcePath
-        });
-    }
-
-    /// <summary>Not supported on a built v2 version: the chunk table is positional per file, so rebuild instead.</summary>
-    public Task<FileOperationResult> RemoveFileAsync(
-        string channel,
-        string version,
-        string filePath,
-        bool deletePhysicalFile = true,
-        CancellationToken cancellationToken = default)
-    {
-        return Task.FromResult(new FileOperationResult
-        {
-            Success = false,
-            Message = RebuildMessage,
-            Path = filePath
-        });
-    }
-
     private static async Task<ReleaseManifest?> LoadManifestAsync(string path, CancellationToken cancellationToken)
     {
         await using var stream = File.OpenRead(path);
@@ -311,8 +275,8 @@ public sealed class FileOperationsService
     }
 
     /// <summary>
-    /// The version's <c>version.json</c>, or null when absent. Invalid JSON, or a value this build no longer knows (such as
-    /// the removed <c>VirtualDelta</c> strategy), is a <see cref="WorkspaceException"/> naming the file and the field.
+    /// The version's <c>version.json</c>, or null when absent. Invalid JSON, or an unknown value (such as an unknown
+    /// strategy), is a <see cref="WorkspaceException"/> naming the file and the field.
     /// </summary>
     private async Task<VersionMetadata?> LoadMetadataAsync(string channel, string version, CancellationToken cancellationToken)
     {

@@ -303,7 +303,7 @@ public sealed class LayoutChangeTests : IDisposable
         File.WriteAllText(Full("a/b/x.bin"), "x");
         File.WriteAllText(Full("a/player.txt"), "player");
         var journal = new CommitJournal(CommitJournal.CurrentSchema, "2.0", new string('2', 64), [], ["a/b/x.bin"],
-            new InstallState { Version = "2.0", ManifestSha256 = new string('2', 64) });
+            new InstallState { Version = "2.0", ManifestSha256 = new string('2', 64) }, ManagedSet.Exact);
         await CommitJournalStore.WriteAsync(Install, journal, Ct);
 
         await JournalReplayer.ReplayIfPresentAsync(Install, cache: null, new List<PatchWarning>());

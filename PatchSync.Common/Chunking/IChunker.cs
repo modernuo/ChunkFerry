@@ -3,13 +3,12 @@ namespace PatchSync.Common.Chunking;
 /// <summary>
 /// Defines a content-defined chunking algorithm.
 /// Different algorithms produce different chunk boundaries for the same input.
-/// Build server and client MUST use the same algorithm for compatible signatures.
+/// The builder and the client must use the same algorithm and parameters.
 /// </summary>
 public interface IChunker
 {
     /// <summary>
-    /// Unique algorithm identifier (e.g., "fastcdc-v1", "buzhash-casync-v1").
-    /// This ID is stored in signature files to ensure algorithm compatibility.
+    /// Unique algorithm identifier (e.g. "fastcdc-v1"), recorded in the release manifest.
     /// </summary>
     string AlgorithmId { get; }
 
