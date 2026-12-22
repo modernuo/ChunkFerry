@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <IsAotCompatible>true</IsAotCompatible>
+        <Description>PatchSync format plugin for ModernUO client packs (pack-format 1.x): each Kind 3 zstd frame and each compressed record-store record is one delta unit; raw records are chunked content-defined.</Description>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="PatchSync.Tests"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\PatchSync.SDK\PatchSync.SDK.csproj"/>
+    </ItemGroup>
+
+</Project>

@@ -1,0 +1,161 @@
+# Changelog
+
+All notable changes to PatchSync are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and PatchSync uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). The NuGet packages and the `patchsync` CLI share one
+version number.
+
+SemVer covers the public API of the four NuGet packages: the public types and members in the `PatchSync.Common.*`,
+`PatchSync.SDK.*`, `PatchSync.Formats.Uop` and `PatchSync.Formats.UoPack` namespaces, as recorded in each package's
+`PublicAPI.Shipped.txt`. Some `PatchSync.Common` types (the chunk codec, the bundle and chunk-table formats) are
+public only because the SDK package builds on them; they are covered too, but a launcher does not need them. Internal
+types are not covered, and the `patchsync` CLI's assemblies are an application, not a library API.
+
+## [Unreleased]
+
+### Fixed
+
+- A download that stalls mid-body no longer hangs the patch: `HttpStorageProvider.IdleTimeout` (default 30 s) bounds
+  the wait for headers and for each body read, and a stall is retried as a timeout.
+- Redirects follow an explicit policy: at most five hops, same scheme or `http` to `https`; `https` to `http` is refused.
+- On Linux and macOS the commit journal, the committed renames, the install state and the staging marker are made
+  durable with a directory fsync.
+
+## [1.0.0] - 2026-12-07
+
+The first stable release. PatchSync ships game client updates from any static CDN or bucket: players download only
+the parts of files that changed, every release is signed with the shard owner's key, and an interrupted update
+resumes safely. Version 1 targets Ultima Online shards: vanilla UO clients (UOP/MUL files) and ModernUO client
+packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) or the
+[SDK integration guide](docs/sdk-integration.md). Known limitations of 1.0 are listed in
+[troubleshooting](docs/troubleshooting.md#known-limitations).
+
+### Added
+
+#### Hosting format
+
+- A published release is plain static files, so any CDN or bucket that serves HTTP range requests can host it:
+  `channel.json` points at the current version, and `versions/<version>/` holds `manifest.json` (schema 1), its
+  signature `manifest.json.sig`, the chunk table `chunks.bin` and the chunk bundles `bundles/*.psb`. No server-side
+  code, no per-version patch files.
+- Files are split with content-defined chunking (`fastcdc-v1`: 16 KiB minimum, 64 KiB average, 256 KiB maximum
+  chunks). Each chunk is stored once per version as its own zstd frame, deduplicated across files, in bundles of
+  about 64 MiB.
+- The client reuses matching chunks from every managed file already on the player's disk, not only from the file
+  at the same path, and keeps a hash cache in `.patchsync/` so later updates do not re-read unchanged files.
+- Downloads use HTTP range requests and merge neighbouring ranges. By default each request asks for one range,
+  which works on every CDN with range support. Hosts that answer several ranges in one request
+  (`multipart/byteranges`) can be enabled per host; if such a host answers wrongly, the client falls back to one
+  range per request with warning `multirange-unsupported`. Every range answer must be `206 Partial Content` with a
+  matching `Content-Range`; anything else is refused.
+- Hosting guides for [Cloudflare R2](docs/hosting-cloudflare-r2.md),
+  [AWS S3 + CloudFront](docs/hosting-aws-s3-cloudfront.md) and [Bunny](docs/hosting-bunny.md).
+
+#### Signing
+
+- `manifest.json` and `channel.json` are signed with ECDSA P-256 / SHA-256. The `.sig` file can hold several
+  signatures, so a release can be signed with an old and a new key during key rotation.
+- The client checks the signature against the trusted public keys before it parses the file or touches the
+  install. A manifest that fails is rejected before any file is written; a downloaded chunk or file whose SHA-256
+  does not match is never installed.
+- `channel.json` names its channel, a `sequence` raised by every publish and rollback, and the SHA-256 of the
+  current `manifest.json`. A client refuses another channel's file (when it sets `ExpectedChannelId`), a manifest
+  other than the one named, and, per install, an older `channel.json` than the one it was last updated from, so a
+  replayed signed file cannot downgrade an installed client.
+- Private keys from `patchsync keygen` are DPAPI-protected on Windows by default, and `0600` PEM files on Linux and
+  macOS. `--plaintext` writes a portable PEM, and CI can pass the key in `PATCHSYNC_SIGNING_KEY`. See
+  [signing and keys](docs/signing-and-keys.md).
+
+#### SDK (`PatchSync.SDK`)
+
+- `PatchSyncClient`, the client a launcher uses:
+  - `GetChannelAsync` reads the signed `channel.json` and returns a `ChannelInfo` (channel id, sequence, current
+    version and its manifest SHA-256).
+  - `GetCurrentReleaseAsync` loads and verifies the channel's current release in one call (`GetChannelReleaseAsync`
+    does the second half for a `ChannelInfo` already read). `GetReleaseAsync` loads a given version, and
+    `GetVerifiedChannelBytesAsync` returns the verified bytes of `channel.json`.
+  - `GetInstalledAsync` reads what an install was last updated to (version, channel, sequence, time).
+  - `PatchAsync` brings an install folder to a release. `ScanAsync` reports what a patch would download, reuse and
+    change, and whether there is enough free disk space, without changing anything. `VerifyAsync` hashes every
+    file read-only. `RepairAsync` restores missing or damaged files.
+- `PatchClientOptions`: `TrustedKeys` (`ParseTrustedKeys` accepts PEM or base64 public keys), `RequireSignature`
+  (default `true`: a client without trusted keys throws, so unsigned channels need an explicit `false`),
+  `ExpectedChannelId`, `Formats` (the format plugins), `Retry`, `MaxConcurrency`, `MaxConcurrentRequests` (download
+  requests in flight, default 6) and a custom `ManifestVerifier`.
+- Storage providers: `HttpStorageProvider` (`supportsMultiRange` turns on multi-range requests) and
+  `LocalStorageProvider` for a local folder.
+- `PatchProgress` (a class with init-only properties) reports the phase, files and bytes done, bytes downloaded,
+  copied from local files and resumed, and `OverallPercentage`, for a progress bar.
+- Typed errors for launcher UIs, among them `ManifestVerificationException` (and its `ManifestSignatureException`,
+  `ChannelMismatchException` and `StaleChannelException`),
+  `PatchDownloadException`, `InsufficientDiskSpaceException`, `InstallLockedException`,
+  `InstallFilesInUseException` and `PendingCommitException`.
+- A minimal launcher sample in [`samples/MinimalLauncher`](samples/MinimalLauncher/README.md).
+
+#### Resumable, crash-safe patching
+
+- Downloads are verified and staged in `.patchsync/staging/` inside the install folder. Staging progress is saved
+  every 16 MiB or 2 seconds and when the update is cancelled, so running the patch again downloads only what is
+  missing. A killed process or a power cut loses at most the last 16 MiB or 2 seconds of downloads.
+- Files are replaced by renames listed first in a commit journal (`.patchsync/journal.json`). If the process dies
+  during the commit, the next run finishes it first, so no file is left half old and half new.
+- Before downloading, the client checks that the disk has room for the staged data plus 64 MiB.
+- Failed requests are retried up to 5 times with exponential backoff and jitter (at most 30 seconds between tries).
+- An install lock keeps two patchers out of the same folder. On Windows, files held open by the running game are
+  reported before anything is changed.
+
+#### Managed set and repair
+
+- A release changes only the files it lists, plus the files matched by the owner's include and exclude rules
+  (presets `uo-pack` and `vanilla-uo`). Nothing outside that managed set is read for repair, written or deleted,
+  apart from the client's own `.patchsync/` folder, so player settings and override files survive every update.
+- Manifest paths are validated before use: no `..`, absolute or drive paths, alternate data streams or reserved
+  device names, and nothing that resolves outside the install folder. One bad path rejects the whole manifest.
+- Per-file update strategies: `Delta`, `AlwaysCompressed` and `HashCheck`, plus `CreateOnly` and
+  `UpdateIfNotModified` for files the player may edit.
+- Files removed from a release are deleted from players' installs, also when a player skips versions, and the
+  folders those deletes empty are removed.
+- `repair` (and `RepairAsync`) re-hashes every managed file, restores the ones that are missing or damaged, and
+  leaves unmanaged files byte-for-byte unchanged. Player-edited files are kept unless the player asks to restore them
+  (`--restore-modified`, `RepairOptions.RestoreModified`).
+
+#### Format plugins
+
+- `PatchSync.Formats.Uop` (`uop-v1`, `UopFormat`): the stored data of each entry of a vanilla UO `.uop`
+  container is a unit (per-entry headers, which a repack rewrites, are kept apart), so unchanged entries are copied
+  from the player's own file even when the entries around them moved.
+- `PatchSync.Formats.UoPack` (`uopack-v1`, `UoPackFormat`): ModernUO client packs; each Kind 3 zstd frame and each
+  compressed record-store record is a unit.
+- Installed files are always byte-identical to the published ones. A launcher without a plugin still installs
+  correct files and only downloads more (warning `format-not-registered`).
+- A pack file of a kind, version or record codec the plugin does not know is chunked as a plain file.
+- `IFormatPlugin` and `FormatRegistry` in the SDK for registering plugins.
+- Measurements on real client packs are in [`dev-docs/benchmarks.md`](dev-docs/benchmarks.md).
+
+#### Owner tool (`patchsync` CLI and TUI)
+
+- Commands: `init` (with `--quickstart`: empty folder to a signed, published channel in one step, and
+  `--clear-credentials`), `status`, `files` (`set-strategy`, `add`, `remove`), `versions cleanup`, `build`,
+  `publish`, `promote`, `rollback`, `keygen`, `sign`, and the player-side tools `patch`, `repair`, `scan` and
+  `verify`, which run the SDK exactly as a launcher would. They fail closed: `--trusted-key` is required unless
+  `--allow-unsigned` is given, and `--channel-id` pins the expected channel.
+- `tui` (or `patchsync` with no arguments in a terminal) opens a terminal UI that calls the same services as the
+  commands.
+- Publishes to S3-compatible storage (Cloudflare R2, AWS S3 and others) or to a local folder (`dir:<folder>`).
+  `channel.json` is uploaded last, so players never see a version whose files are not all uploaded.
+- Publish credentials come from the `PATCHSYNC_S3_*` environment variables or a stored credentials file
+  (DPAPI-encrypted on Windows, `0600` on Linux and macOS). S3 uploads use a built-in request signer, with no AWS SDK
+  dependency.
+- Global `--json` output with stable error and warning codes, and documented exit codes. See the
+  [CLI reference](docs/cli-reference.md) and [troubleshooting](docs/troubleshooting.md).
+
+#### Release artifacts
+
+- NuGet packages `PatchSync.Common`, `PatchSync.SDK`, `PatchSync.Formats.Uop` and `PatchSync.Formats.UoPack`
+  (net11.0), with SourceLink, symbol packages (`.snupkg`) and XML documentation.
+- Self-contained NativeAOT `patchsync` binaries for win-x64, win-arm64, linux-x64, linux-arm64 and osx-arm64, each
+  with a separate `-symbols` archive, and `SHA256SUMS.txt` to verify the downloads. The Linux binaries need glibc
+  2.35 or later (Ubuntu 22.04, Debian 12); musl (Alpine) is not supported.
+
+[Unreleased]: https://github.com/modernuo/PatchSync/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/modernuo/PatchSync/releases/tag/v1.0.0

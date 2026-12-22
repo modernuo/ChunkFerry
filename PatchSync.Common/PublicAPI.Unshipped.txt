@@ -1,0 +1,408 @@
+#nullable enable
+const PatchSync.Common.Release.ChunkCodec.MaxWindowLog2 = 22 -> int
+const PatchSync.Common.Release.ChunkTableFormat.RecordSize = 56 -> int
+const PatchSync.Common.Release.GlobPattern.MaxLength = 260 -> int
+const PatchSync.Common.Release.GlobPattern.MaxSegments = 32 -> int
+const PatchSync.Common.Release.ManagedScope.MaxRules = 256 -> int
+const PatchSync.Common.Release.ReleaseLayout.BundlesDirectory = "bundles" -> string!
+const PatchSync.Common.Release.ReleaseLayout.ChunkTableFileName = "chunks.bin" -> string!
+const PatchSync.Common.Release.ReleaseLayout.ManifestFileName = "manifest.json" -> string!
+const PatchSync.Common.Release.ReleaseManifest.CurrentSchemaVersion = 1 -> int
+const PatchSync.Common.Release.ReleaseValidator.ChunkingAlgorithm = "fastcdc-v1" -> string!
+const PatchSync.Common.Release.ReleaseValidator.MaxChunkSize = 4194304 -> int
+const PatchSync.Common.Release.ReleaseValidator.MaxChunkTableSize = 536870912 -> long
+const PatchSync.Common.Signing.KeyId.Length = 16 -> int
+const PatchSync.Common.Signing.SignatureEnvelope.MaxBytes = 65536 -> int
+const PatchSync.Common.Signing.SignatureEnvelope.MaxEntries = 8 -> int
+const PatchSync.Common.Signing.SignatureEnvelope.SignatureSuffix = ".sig" -> string!
+const PatchSync.Common.Signing.TrustedKey.MaxPemLength = 16384 -> int
+override PatchSync.Common.Chunking.ChunkBoundary.GetHashCode() -> int
+override PatchSync.Common.Hashing.Hash256.Equals(object? obj) -> bool
+override PatchSync.Common.Hashing.Hash256.GetHashCode() -> int
+override PatchSync.Common.Hashing.Hash256.ToString() -> string!
+override PatchSync.Common.Hashing.Sha256ReadStream.CanRead.get -> bool
+override PatchSync.Common.Hashing.Sha256ReadStream.CanSeek.get -> bool
+override PatchSync.Common.Hashing.Sha256ReadStream.CanWrite.get -> bool
+override PatchSync.Common.Hashing.Sha256ReadStream.Flush() -> void
+override PatchSync.Common.Hashing.Sha256ReadStream.Length.get -> long
+override PatchSync.Common.Hashing.Sha256ReadStream.Position.get -> long
+override PatchSync.Common.Hashing.Sha256ReadStream.Position.set -> void
+override PatchSync.Common.Hashing.Sha256ReadStream.Read(byte[]! buffer, int offset, int count) -> int
+override PatchSync.Common.Hashing.Sha256ReadStream.Read(System.Span<byte> buffer) -> int
+override PatchSync.Common.Hashing.Sha256ReadStream.Seek(long offset, System.IO.SeekOrigin origin) -> long
+override PatchSync.Common.Hashing.Sha256ReadStream.SetLength(long value) -> void
+override PatchSync.Common.Hashing.Sha256ReadStream.Write(byte[]! buffer, int offset, int count) -> void
+override PatchSync.Common.Release.BundleRef.Equals(object? obj) -> bool
+override PatchSync.Common.Release.BundleRef.GetHashCode() -> int
+override PatchSync.Common.Release.BundleRef.ToString() -> string!
+override PatchSync.Common.Release.ChunkingParameters.Equals(object? obj) -> bool
+override PatchSync.Common.Release.ChunkingParameters.GetHashCode() -> int
+override PatchSync.Common.Release.ChunkingParameters.ToString() -> string!
+override PatchSync.Common.Release.ChunkRecord.GetHashCode() -> int
+override PatchSync.Common.Release.ChunkTableRef.Equals(object? obj) -> bool
+override PatchSync.Common.Release.ChunkTableRef.GetHashCode() -> int
+override PatchSync.Common.Release.ChunkTableRef.ToString() -> string!
+override PatchSync.Common.Release.ManagedRule.Equals(object? obj) -> bool
+override PatchSync.Common.Release.ManagedRule.GetHashCode() -> int
+override PatchSync.Common.Release.ManagedRule.ToString() -> string!
+override PatchSync.Common.Release.ManagedSet.Equals(object? obj) -> bool
+override PatchSync.Common.Release.ManagedSet.GetHashCode() -> int
+override PatchSync.Common.Release.ManagedSet.ToString() -> string!
+override PatchSync.Common.Release.ReleaseFile.Equals(object? obj) -> bool
+override PatchSync.Common.Release.ReleaseFile.GetHashCode() -> int
+override PatchSync.Common.Release.ReleaseFile.ToString() -> string!
+override PatchSync.Common.Release.ReleaseManifest.Equals(object? obj) -> bool
+override PatchSync.Common.Release.ReleaseManifest.GetHashCode() -> int
+override PatchSync.Common.Release.ReleaseManifest.ToString() -> string!
+override PatchSync.Common.Signing.SignatureEntry.Equals(object? obj) -> bool
+override PatchSync.Common.Signing.SignatureEntry.GetHashCode() -> int
+override PatchSync.Common.Signing.SignatureEntry.ToString() -> string!
+override PatchSync.Common.Signing.TrustedKey.ToString() -> string!
+override PatchSync.Common.Storage.ByteRange.GetHashCode() -> int
+override PatchSync.Common.Storage.RangePart.GetHashCode() -> int
+PatchSync.Common.Chunking.ChunkBoundary
+PatchSync.Common.Chunking.ChunkBoundary.ChunkBoundary() -> void
+PatchSync.Common.Chunking.ChunkBoundary.ChunkBoundary(long Offset, int Length, byte[]! Hash) -> void
+PatchSync.Common.Chunking.ChunkBoundary.Deconstruct(out long Offset, out int Length, out byte[]! Hash) -> void
+PatchSync.Common.Chunking.ChunkBoundary.End.get -> long
+PatchSync.Common.Chunking.ChunkBoundary.Equals(PatchSync.Common.Chunking.ChunkBoundary other) -> bool
+PatchSync.Common.Chunking.ChunkBoundary.Hash.get -> byte[]!
+PatchSync.Common.Chunking.ChunkBoundary.Hash.init -> void
+PatchSync.Common.Chunking.ChunkBoundary.Length.get -> int
+PatchSync.Common.Chunking.ChunkBoundary.Length.init -> void
+PatchSync.Common.Chunking.ChunkBoundary.Offset.get -> long
+PatchSync.Common.Chunking.ChunkBoundary.Offset.init -> void
+PatchSync.Common.Chunking.ChunkerRegistry
+PatchSync.Common.Chunking.ChunkerRegistry.ChunkerRegistry() -> void
+PatchSync.Common.Chunking.ChunkerRegistry.ChunkerRegistry(System.Collections.Generic.Dictionary<string!, System.Func<PatchSync.Common.Chunking.IChunker!>!>! factories) -> void
+PatchSync.Common.Chunking.ChunkerRegistry.Register(string! algorithmId, System.Func<PatchSync.Common.Chunking.IChunker!>! factory) -> void
+PatchSync.Common.Chunking.ChunkerRegistry.SupportedAlgorithms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+PatchSync.Common.Chunking.ChunkerRegistry.TryGetChunker(string! algorithmId, out PatchSync.Common.Chunking.IChunker? chunker) -> bool
+PatchSync.Common.Chunking.ChunkingOptions
+PatchSync.Common.Chunking.ChunkingOptions.AverageSize.get -> int
+PatchSync.Common.Chunking.ChunkingOptions.AverageSize.init -> void
+PatchSync.Common.Chunking.ChunkingOptions.ChunkingOptions() -> void
+PatchSync.Common.Chunking.ChunkingOptions.MaxSize.get -> int
+PatchSync.Common.Chunking.ChunkingOptions.MaxSize.init -> void
+PatchSync.Common.Chunking.ChunkingOptions.MinSize.get -> int
+PatchSync.Common.Chunking.ChunkingOptions.MinSize.init -> void
+PatchSync.Common.Chunking.ChunkingOptions.Normalization.get -> int
+PatchSync.Common.Chunking.ChunkingOptions.Normalization.init -> void
+PatchSync.Common.Chunking.ChunkingOptions.Validate() -> void
+PatchSync.Common.Chunking.FastCDCChunker
+PatchSync.Common.Chunking.FastCDCChunker.AlgorithmId.get -> string!
+PatchSync.Common.Chunking.FastCDCChunker.Chunk(System.IO.Stream! input, PatchSync.Common.Chunking.ChunkingOptions! options) -> System.Collections.Generic.IEnumerable<PatchSync.Common.Chunking.ChunkBoundary>!
+PatchSync.Common.Chunking.FastCDCChunker.Chunk(System.IO.Stream! input, PatchSync.Common.Chunking.ChunkingOptions! options, byte[]! buffer) -> System.Collections.Generic.IEnumerable<PatchSync.Common.Chunking.ChunkBoundary>!
+PatchSync.Common.Chunking.FastCDCChunker.FastCDCChunker() -> void
+PatchSync.Common.Chunking.IChunker
+PatchSync.Common.Chunking.IChunker.AlgorithmId.get -> string!
+PatchSync.Common.Chunking.IChunker.Chunk(System.IO.Stream! input, PatchSync.Common.Chunking.ChunkingOptions! options) -> System.Collections.Generic.IEnumerable<PatchSync.Common.Chunking.ChunkBoundary>!
+PatchSync.Common.Chunking.IChunkerRegistry
+PatchSync.Common.Chunking.IChunkerRegistry.SupportedAlgorithms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+PatchSync.Common.Chunking.IChunkerRegistry.TryGetChunker(string! algorithmId, out PatchSync.Common.Chunking.IChunker? chunker) -> bool
+PatchSync.Common.Hashing.Hash256
+PatchSync.Common.Hashing.Hash256.CopyTo(System.Span<byte> destination) -> void
+PatchSync.Common.Hashing.Hash256.Equals(PatchSync.Common.Hashing.Hash256 other) -> bool
+PatchSync.Common.Hashing.Hash256.Hash256() -> void
+PatchSync.Common.Hashing.Hash256.Hash256(byte[]! bytes) -> void
+PatchSync.Common.Hashing.Hash256.Hash256(System.ReadOnlySpan<byte> bytes) -> void
+PatchSync.Common.Hashing.Hash256.ToByteArray() -> byte[]!
+PatchSync.Common.Hashing.Hash256.ToHexString() -> string!
+PatchSync.Common.Hashing.Sha256ReadStream
+PatchSync.Common.Hashing.Sha256ReadStream.BytesRead.get -> long
+PatchSync.Common.Hashing.Sha256ReadStream.FinishHash() -> PatchSync.Common.Hashing.Hash256
+PatchSync.Common.Hashing.Sha256ReadStream.Sha256ReadStream(System.IO.Stream! inner, bool leaveOpen = false) -> void
+PatchSync.Common.Manifest.ManifestPath
+PatchSync.Common.Manifest.UnsafeManifestPathException
+PatchSync.Common.Manifest.UnsafeManifestPathException.Path.get -> string!
+PatchSync.Common.Manifest.UnsafeManifestPathException.UnsafeManifestPathException(string! path, string! reason) -> void
+PatchSync.Common.Manifest.UpdateStrategy
+PatchSync.Common.Manifest.UpdateStrategy.AlwaysCompressed = 1 -> PatchSync.Common.Manifest.UpdateStrategy
+PatchSync.Common.Manifest.UpdateStrategy.CreateOnly = 3 -> PatchSync.Common.Manifest.UpdateStrategy
+PatchSync.Common.Manifest.UpdateStrategy.Delete = 4 -> PatchSync.Common.Manifest.UpdateStrategy
+PatchSync.Common.Manifest.UpdateStrategy.Delta = 0 -> PatchSync.Common.Manifest.UpdateStrategy
+PatchSync.Common.Manifest.UpdateStrategy.HashCheck = 2 -> PatchSync.Common.Manifest.UpdateStrategy
+PatchSync.Common.Manifest.UpdateStrategy.UpdateIfNotModified = 5 -> PatchSync.Common.Manifest.UpdateStrategy
+PatchSync.Common.Release.BundleRef
+PatchSync.Common.Release.BundleRef.<Clone>$() -> PatchSync.Common.Release.BundleRef!
+PatchSync.Common.Release.BundleRef.BundleRef(string! Path, long Size) -> void
+PatchSync.Common.Release.BundleRef.Deconstruct(out string! Path, out long Size) -> void
+PatchSync.Common.Release.BundleRef.Equals(PatchSync.Common.Release.BundleRef? other) -> bool
+PatchSync.Common.Release.BundleRef.Path.get -> string!
+PatchSync.Common.Release.BundleRef.Path.init -> void
+PatchSync.Common.Release.BundleRef.Size.get -> long
+PatchSync.Common.Release.BundleRef.Size.init -> void
+PatchSync.Common.Release.BundleWriter
+PatchSync.Common.Release.BundleWriter.Append(System.ReadOnlySpan<byte> frame) -> (int Bundle, long Offset)
+PatchSync.Common.Release.BundleWriter.BundleWriter(string! bundlesDirectory, long targetBundleSize) -> void
+PatchSync.Common.Release.BundleWriter.Complete() -> System.Collections.Generic.IReadOnlyList<PatchSync.Common.Release.BundleRef!>!
+PatchSync.Common.Release.BundleWriter.Dispose() -> void
+PatchSync.Common.Release.ChunkCodec
+PatchSync.Common.Release.ChunkingParameters
+PatchSync.Common.Release.ChunkingParameters.<Clone>$() -> PatchSync.Common.Release.ChunkingParameters!
+PatchSync.Common.Release.ChunkingParameters.Algorithm.get -> string!
+PatchSync.Common.Release.ChunkingParameters.Algorithm.init -> void
+PatchSync.Common.Release.ChunkingParameters.AverageSize.get -> int
+PatchSync.Common.Release.ChunkingParameters.AverageSize.init -> void
+PatchSync.Common.Release.ChunkingParameters.ChunkingParameters(string! Algorithm, int MinSize, int AverageSize, int MaxSize, int Normalization) -> void
+PatchSync.Common.Release.ChunkingParameters.Deconstruct(out string! Algorithm, out int MinSize, out int AverageSize, out int MaxSize, out int Normalization) -> void
+PatchSync.Common.Release.ChunkingParameters.Equals(PatchSync.Common.Release.ChunkingParameters? other) -> bool
+PatchSync.Common.Release.ChunkingParameters.MaxSize.get -> int
+PatchSync.Common.Release.ChunkingParameters.MaxSize.init -> void
+PatchSync.Common.Release.ChunkingParameters.MinSize.get -> int
+PatchSync.Common.Release.ChunkingParameters.MinSize.init -> void
+PatchSync.Common.Release.ChunkingParameters.Normalization.get -> int
+PatchSync.Common.Release.ChunkingParameters.Normalization.init -> void
+PatchSync.Common.Release.ChunkingParameters.ToOptions() -> PatchSync.Common.Chunking.ChunkingOptions!
+PatchSync.Common.Release.ChunkIntegrityException
+PatchSync.Common.Release.ChunkIntegrityException.ChunkIndex.get -> int
+PatchSync.Common.Release.ChunkIntegrityException.ChunkIntegrityException(int chunkIndex, string! message) -> void
+PatchSync.Common.Release.ChunkRecord
+PatchSync.Common.Release.ChunkRecord.Bundle.get -> int
+PatchSync.Common.Release.ChunkRecord.Bundle.init -> void
+PatchSync.Common.Release.ChunkRecord.ChunkRecord() -> void
+PatchSync.Common.Release.ChunkRecord.ChunkRecord(PatchSync.Common.Hashing.Hash256 Hash, int Bundle, long Offset, int CompressedLength, int Length, byte Transform) -> void
+PatchSync.Common.Release.ChunkRecord.CompressedLength.get -> int
+PatchSync.Common.Release.ChunkRecord.CompressedLength.init -> void
+PatchSync.Common.Release.ChunkRecord.Deconstruct(out PatchSync.Common.Hashing.Hash256 Hash, out int Bundle, out long Offset, out int CompressedLength, out int Length, out byte Transform) -> void
+PatchSync.Common.Release.ChunkRecord.Equals(PatchSync.Common.Release.ChunkRecord other) -> bool
+PatchSync.Common.Release.ChunkRecord.Hash.get -> PatchSync.Common.Hashing.Hash256
+PatchSync.Common.Release.ChunkRecord.Hash.init -> void
+PatchSync.Common.Release.ChunkRecord.Length.get -> int
+PatchSync.Common.Release.ChunkRecord.Length.init -> void
+PatchSync.Common.Release.ChunkRecord.Offset.get -> long
+PatchSync.Common.Release.ChunkRecord.Offset.init -> void
+PatchSync.Common.Release.ChunkRecord.Transform.get -> byte
+PatchSync.Common.Release.ChunkRecord.Transform.init -> void
+PatchSync.Common.Release.ChunkTable
+PatchSync.Common.Release.ChunkTable.Chunks.get -> System.Collections.Generic.IReadOnlyList<PatchSync.Common.Release.ChunkRecord>!
+PatchSync.Common.Release.ChunkTable.FileCount.get -> int
+PatchSync.Common.Release.ChunkTable.GetFileChunks(int fileIndex) -> System.ReadOnlySpan<int>
+PatchSync.Common.Release.ChunkTableFormat
+PatchSync.Common.Release.ChunkTableRef
+PatchSync.Common.Release.ChunkTableRef.<Clone>$() -> PatchSync.Common.Release.ChunkTableRef!
+PatchSync.Common.Release.ChunkTableRef.ChunkCount.get -> int
+PatchSync.Common.Release.ChunkTableRef.ChunkCount.init -> void
+PatchSync.Common.Release.ChunkTableRef.ChunkTableRef(string! Path, long Size, string! Sha256, int ChunkCount) -> void
+PatchSync.Common.Release.ChunkTableRef.Deconstruct(out string! Path, out long Size, out string! Sha256, out int ChunkCount) -> void
+PatchSync.Common.Release.ChunkTableRef.Equals(PatchSync.Common.Release.ChunkTableRef? other) -> bool
+PatchSync.Common.Release.ChunkTableRef.Path.get -> string!
+PatchSync.Common.Release.ChunkTableRef.Path.init -> void
+PatchSync.Common.Release.ChunkTableRef.Sha256.get -> string!
+PatchSync.Common.Release.ChunkTableRef.Sha256.init -> void
+PatchSync.Common.Release.ChunkTableRef.Size.get -> long
+PatchSync.Common.Release.ChunkTableRef.Size.init -> void
+PatchSync.Common.Release.GlobPattern
+PatchSync.Common.Release.GlobPattern.IsMatch(string! relativePath) -> bool
+PatchSync.Common.Release.GlobPattern.Pattern.get -> string!
+PatchSync.Common.Release.InvalidReleaseException
+PatchSync.Common.Release.InvalidReleaseException.InvalidReleaseException(string! message) -> void
+PatchSync.Common.Release.ManagedMode
+PatchSync.Common.Release.ManagedMode.Exact = 0 -> PatchSync.Common.Release.ManagedMode
+PatchSync.Common.Release.ManagedMode.Rules = 1 -> PatchSync.Common.Release.ManagedMode
+PatchSync.Common.Release.ManagedRule
+PatchSync.Common.Release.ManagedRule.<Clone>$() -> PatchSync.Common.Release.ManagedRule!
+PatchSync.Common.Release.ManagedRule.Deconstruct(out PatchSync.Common.Release.ManagedRuleKind Kind, out string! Pattern, out PatchSync.Common.Manifest.UpdateStrategy? Strategy) -> void
+PatchSync.Common.Release.ManagedRule.Equals(PatchSync.Common.Release.ManagedRule? other) -> bool
+PatchSync.Common.Release.ManagedRule.Kind.get -> PatchSync.Common.Release.ManagedRuleKind
+PatchSync.Common.Release.ManagedRule.Kind.init -> void
+PatchSync.Common.Release.ManagedRule.ManagedRule(PatchSync.Common.Release.ManagedRuleKind Kind, string! Pattern, PatchSync.Common.Manifest.UpdateStrategy? Strategy = null) -> void
+PatchSync.Common.Release.ManagedRule.Pattern.get -> string!
+PatchSync.Common.Release.ManagedRule.Pattern.init -> void
+PatchSync.Common.Release.ManagedRule.Strategy.get -> PatchSync.Common.Manifest.UpdateStrategy?
+PatchSync.Common.Release.ManagedRule.Strategy.init -> void
+PatchSync.Common.Release.ManagedRuleKind
+PatchSync.Common.Release.ManagedRuleKind.Exclude = 1 -> PatchSync.Common.Release.ManagedRuleKind
+PatchSync.Common.Release.ManagedRuleKind.Include = 0 -> PatchSync.Common.Release.ManagedRuleKind
+PatchSync.Common.Release.ManagedScope
+PatchSync.Common.Release.ManagedScope.Contains(string! relativePath) -> bool
+PatchSync.Common.Release.ManagedScope.DecidingRule(string! relativePath) -> PatchSync.Common.Release.ManagedRule?
+PatchSync.Common.Release.ManagedScope.Mode.get -> PatchSync.Common.Release.ManagedMode
+PatchSync.Common.Release.ManagedSet
+PatchSync.Common.Release.ManagedSet.<Clone>$() -> PatchSync.Common.Release.ManagedSet!
+PatchSync.Common.Release.ManagedSet.Equals(PatchSync.Common.Release.ManagedSet? other) -> bool
+PatchSync.Common.Release.ManagedSet.ManagedSet() -> void
+PatchSync.Common.Release.ManagedSet.Mode.get -> PatchSync.Common.Release.ManagedMode
+PatchSync.Common.Release.ManagedSet.Mode.init -> void
+PatchSync.Common.Release.ManagedSet.Rules.get -> System.Collections.Generic.IReadOnlyList<PatchSync.Common.Release.ManagedRule!>!
+PatchSync.Common.Release.ManagedSet.Rules.init -> void
+PatchSync.Common.Release.ManifestVerificationException
+PatchSync.Common.Release.ManifestVerificationException.ManifestVerificationException(string! message) -> void
+PatchSync.Common.Release.ManifestVerificationException.ManifestVerificationException(string! message, System.Exception! inner) -> void
+PatchSync.Common.Release.ReleaseFile
+PatchSync.Common.Release.ReleaseFile.<Clone>$() -> PatchSync.Common.Release.ReleaseFile!
+PatchSync.Common.Release.ReleaseFile.BaseHash.get -> string?
+PatchSync.Common.Release.ReleaseFile.BaseHash.init -> void
+PatchSync.Common.Release.ReleaseFile.Equals(PatchSync.Common.Release.ReleaseFile? other) -> bool
+PatchSync.Common.Release.ReleaseFile.Format.get -> string?
+PatchSync.Common.Release.ReleaseFile.Format.init -> void
+PatchSync.Common.Release.ReleaseFile.IsStrategyOverride.get -> bool
+PatchSync.Common.Release.ReleaseFile.IsStrategyOverride.init -> void
+PatchSync.Common.Release.ReleaseFile.Path.get -> string!
+PatchSync.Common.Release.ReleaseFile.Path.init -> void
+PatchSync.Common.Release.ReleaseFile.ReleaseFile() -> void
+PatchSync.Common.Release.ReleaseFile.Sha256.get -> string!
+PatchSync.Common.Release.ReleaseFile.Sha256.init -> void
+PatchSync.Common.Release.ReleaseFile.Size.get -> long
+PatchSync.Common.Release.ReleaseFile.Size.init -> void
+PatchSync.Common.Release.ReleaseFile.Strategy.get -> PatchSync.Common.Manifest.UpdateStrategy
+PatchSync.Common.Release.ReleaseFile.Strategy.init -> void
+PatchSync.Common.Release.ReleaseLayout
+PatchSync.Common.Release.ReleaseManifest
+PatchSync.Common.Release.ReleaseManifest.<Clone>$() -> PatchSync.Common.Release.ReleaseManifest!
+PatchSync.Common.Release.ReleaseManifest.BuildDate.get -> System.DateTime
+PatchSync.Common.Release.ReleaseManifest.BuildDate.init -> void
+PatchSync.Common.Release.ReleaseManifest.Bundles.get -> System.Collections.Generic.IReadOnlyList<PatchSync.Common.Release.BundleRef!>!
+PatchSync.Common.Release.ReleaseManifest.Bundles.init -> void
+PatchSync.Common.Release.ReleaseManifest.Chunking.get -> PatchSync.Common.Release.ChunkingParameters!
+PatchSync.Common.Release.ReleaseManifest.Chunking.init -> void
+PatchSync.Common.Release.ReleaseManifest.ChunkTable.get -> PatchSync.Common.Release.ChunkTableRef!
+PatchSync.Common.Release.ReleaseManifest.ChunkTable.init -> void
+PatchSync.Common.Release.ReleaseManifest.Equals(PatchSync.Common.Release.ReleaseManifest? other) -> bool
+PatchSync.Common.Release.ReleaseManifest.Files.get -> System.Collections.Generic.IReadOnlyList<PatchSync.Common.Release.ReleaseFile!>!
+PatchSync.Common.Release.ReleaseManifest.Files.init -> void
+PatchSync.Common.Release.ReleaseManifest.Managed.get -> PatchSync.Common.Release.ManagedSet!
+PatchSync.Common.Release.ReleaseManifest.Managed.init -> void
+PatchSync.Common.Release.ReleaseManifest.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+PatchSync.Common.Release.ReleaseManifest.Metadata.init -> void
+PatchSync.Common.Release.ReleaseManifest.ReleaseManifest() -> void
+PatchSync.Common.Release.ReleaseManifest.SchemaVersion.get -> int
+PatchSync.Common.Release.ReleaseManifest.SchemaVersion.init -> void
+PatchSync.Common.Release.ReleaseManifest.Version.get -> string!
+PatchSync.Common.Release.ReleaseManifest.Version.init -> void
+PatchSync.Common.Release.ReleaseManifestJson
+PatchSync.Common.Release.ReleaseValidator
+PatchSync.Common.Signing.EnvelopeSigner
+PatchSync.Common.Signing.KeyId
+PatchSync.Common.Signing.ManifestSignatureException
+PatchSync.Common.Signing.ManifestSignatureException.ManifestSignatureException(PatchSync.Common.Signing.SignatureFailure reason, string! message) -> void
+PatchSync.Common.Signing.ManifestSignatureException.ManifestSignatureException(PatchSync.Common.Signing.SignatureFailure reason, string! message, System.Exception! inner) -> void
+PatchSync.Common.Signing.ManifestSignatureException.Reason.get -> PatchSync.Common.Signing.SignatureFailure
+PatchSync.Common.Signing.ManifestSignatureException.SignedPath.get -> string?
+PatchSync.Common.Signing.ManifestSignatureException.SignedPath.init -> void
+PatchSync.Common.Signing.SignatureEntry
+PatchSync.Common.Signing.SignatureEntry.<Clone>$() -> PatchSync.Common.Signing.SignatureEntry!
+PatchSync.Common.Signing.SignatureEntry.Alg.get -> string!
+PatchSync.Common.Signing.SignatureEntry.Alg.init -> void
+PatchSync.Common.Signing.SignatureEntry.Deconstruct(out string! Alg, out string! KeyId, out string! Sig) -> void
+PatchSync.Common.Signing.SignatureEntry.Equals(PatchSync.Common.Signing.SignatureEntry? other) -> bool
+PatchSync.Common.Signing.SignatureEntry.KeyId.get -> string!
+PatchSync.Common.Signing.SignatureEntry.KeyId.init -> void
+PatchSync.Common.Signing.SignatureEntry.Sig.get -> string!
+PatchSync.Common.Signing.SignatureEntry.Sig.init -> void
+PatchSync.Common.Signing.SignatureEntry.SignatureEntry(string! Alg, string! KeyId, string! Sig) -> void
+PatchSync.Common.Signing.SignatureEnvelope
+PatchSync.Common.Signing.SignatureEnvelopeVerifier
+PatchSync.Common.Signing.SignatureFailure
+PatchSync.Common.Signing.SignatureFailure.Invalid = 3 -> PatchSync.Common.Signing.SignatureFailure
+PatchSync.Common.Signing.SignatureFailure.Malformed = 1 -> PatchSync.Common.Signing.SignatureFailure
+PatchSync.Common.Signing.SignatureFailure.Missing = 0 -> PatchSync.Common.Signing.SignatureFailure
+PatchSync.Common.Signing.SignatureFailure.NoTrustedSignature = 2 -> PatchSync.Common.Signing.SignatureFailure
+PatchSync.Common.Signing.SigningKey
+PatchSync.Common.Signing.SigningKey.Algorithm.get -> string!
+PatchSync.Common.Signing.SigningKey.Dispose() -> void
+PatchSync.Common.Signing.SigningKey.ExportPrivateKeyPem() -> string!
+PatchSync.Common.Signing.SigningKey.ExportPublicKeyPem() -> string!
+PatchSync.Common.Signing.SigningKey.KeyId.get -> string!
+PatchSync.Common.Signing.SigningKey.PublicKey.get -> PatchSync.Common.Signing.TrustedKey!
+PatchSync.Common.Signing.SigningKey.Sign(System.ReadOnlySpan<byte> content) -> byte[]!
+PatchSync.Common.Signing.TrustedKey
+PatchSync.Common.Signing.TrustedKey.Algorithm.get -> string!
+PatchSync.Common.Signing.TrustedKey.KeyId.get -> string!
+PatchSync.Common.Signing.TrustedKey.Spki.get -> System.ReadOnlyMemory<byte>
+PatchSync.Common.Storage.ByteRange
+PatchSync.Common.Storage.ByteRange.ByteRange() -> void
+PatchSync.Common.Storage.ByteRange.ByteRange(long Offset, long Length) -> void
+PatchSync.Common.Storage.ByteRange.Deconstruct(out long Offset, out long Length) -> void
+PatchSync.Common.Storage.ByteRange.End.get -> long
+PatchSync.Common.Storage.ByteRange.Equals(PatchSync.Common.Storage.ByteRange other) -> bool
+PatchSync.Common.Storage.ByteRange.Length.get -> long
+PatchSync.Common.Storage.ByteRange.Length.init -> void
+PatchSync.Common.Storage.ByteRange.Offset.get -> long
+PatchSync.Common.Storage.ByteRange.Offset.init -> void
+PatchSync.Common.Storage.IStorageProvider
+PatchSync.Common.Storage.IStorageProvider.BaseUrl.get -> System.Uri!
+PatchSync.Common.Storage.IStorageProvider.GetAsync(string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+PatchSync.Common.Storage.IStorageProvider.GetRangeAsync(string! path, long offset, long length, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+PatchSync.Common.Storage.IStorageProvider.GetRangesAsync(string! path, System.Collections.Generic.IReadOnlyList<PatchSync.Common.Storage.ByteRange>! ranges, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<PatchSync.Common.Storage.RangePart>!
+PatchSync.Common.Storage.IStorageProvider.SupportsMultiRange.get -> bool
+PatchSync.Common.Storage.RangePart
+PatchSync.Common.Storage.RangePart.Body.get -> System.IO.Stream!
+PatchSync.Common.Storage.RangePart.Body.init -> void
+PatchSync.Common.Storage.RangePart.Deconstruct(out long Offset, out long Length, out System.IO.Stream! Body) -> void
+PatchSync.Common.Storage.RangePart.Equals(PatchSync.Common.Storage.RangePart other) -> bool
+PatchSync.Common.Storage.RangePart.Length.get -> long
+PatchSync.Common.Storage.RangePart.Length.init -> void
+PatchSync.Common.Storage.RangePart.Offset.get -> long
+PatchSync.Common.Storage.RangePart.Offset.init -> void
+PatchSync.Common.Storage.RangePart.RangePart() -> void
+PatchSync.Common.Storage.RangePart.RangePart(long Offset, long Length, System.IO.Stream! Body) -> void
+static PatchSync.Common.Chunking.ChunkBoundary.operator !=(PatchSync.Common.Chunking.ChunkBoundary left, PatchSync.Common.Chunking.ChunkBoundary right) -> bool
+static PatchSync.Common.Chunking.ChunkBoundary.operator ==(PatchSync.Common.Chunking.ChunkBoundary left, PatchSync.Common.Chunking.ChunkBoundary right) -> bool
+static PatchSync.Common.Chunking.ChunkerRegistry.Default.get -> PatchSync.Common.Chunking.ChunkerRegistry!
+static PatchSync.Common.Chunking.ChunkingOptions.Default.get -> PatchSync.Common.Chunking.ChunkingOptions!
+static PatchSync.Common.Chunking.ChunkingOptions.LargeFiles.get -> PatchSync.Common.Chunking.ChunkingOptions!
+static PatchSync.Common.Hashing.Hash256.FromHexString(string! hex) -> PatchSync.Common.Hashing.Hash256
+static PatchSync.Common.Hashing.Hash256.operator !=(PatchSync.Common.Hashing.Hash256 left, PatchSync.Common.Hashing.Hash256 right) -> bool
+static PatchSync.Common.Hashing.Hash256.operator ==(PatchSync.Common.Hashing.Hash256 left, PatchSync.Common.Hashing.Hash256 right) -> bool
+static PatchSync.Common.Manifest.ManifestPath.IsValid(string? relativePath, out string? reason) -> bool
+static PatchSync.Common.Manifest.ManifestPath.Resolve(string! installRoot, string! relativePath) -> string!
+static PatchSync.Common.Manifest.ManifestPath.ValidateAll(PatchSync.Common.Release.ReleaseManifest! manifest) -> void
+static PatchSync.Common.Release.BundleRef.operator !=(PatchSync.Common.Release.BundleRef? left, PatchSync.Common.Release.BundleRef? right) -> bool
+static PatchSync.Common.Release.BundleRef.operator ==(PatchSync.Common.Release.BundleRef? left, PatchSync.Common.Release.BundleRef? right) -> bool
+static PatchSync.Common.Release.ChunkCodec.Compress(System.ReadOnlySpan<byte> raw, int level) -> byte[]!
+static PatchSync.Common.Release.ChunkCodec.DecodeAndVerify(in PatchSync.Common.Release.ChunkRecord record, int chunkIndex, System.ReadOnlySpan<byte> frame, System.Span<byte> destination) -> void
+static PatchSync.Common.Release.ChunkCodec.MaxCompressedLength(int length) -> int
+static PatchSync.Common.Release.ChunkingParameters.From(string! algorithm, PatchSync.Common.Chunking.ChunkingOptions! options) -> PatchSync.Common.Release.ChunkingParameters!
+static PatchSync.Common.Release.ChunkingParameters.operator !=(PatchSync.Common.Release.ChunkingParameters? left, PatchSync.Common.Release.ChunkingParameters? right) -> bool
+static PatchSync.Common.Release.ChunkingParameters.operator ==(PatchSync.Common.Release.ChunkingParameters? left, PatchSync.Common.Release.ChunkingParameters? right) -> bool
+static PatchSync.Common.Release.ChunkRecord.operator !=(PatchSync.Common.Release.ChunkRecord left, PatchSync.Common.Release.ChunkRecord right) -> bool
+static PatchSync.Common.Release.ChunkRecord.operator ==(PatchSync.Common.Release.ChunkRecord left, PatchSync.Common.Release.ChunkRecord right) -> bool
+static PatchSync.Common.Release.ChunkTableFormat.Read(System.ReadOnlySpan<byte> data, int expectedChunkCount, int expectedFileCount) -> PatchSync.Common.Release.ChunkTable!
+static PatchSync.Common.Release.ChunkTableFormat.Write(System.IO.Stream! output, System.Collections.Generic.IReadOnlyList<PatchSync.Common.Release.ChunkRecord>! chunks, System.Collections.Generic.IReadOnlyList<int[]!>! fileChunks) -> void
+static PatchSync.Common.Release.ChunkTableRef.operator !=(PatchSync.Common.Release.ChunkTableRef? left, PatchSync.Common.Release.ChunkTableRef? right) -> bool
+static PatchSync.Common.Release.ChunkTableRef.operator ==(PatchSync.Common.Release.ChunkTableRef? left, PatchSync.Common.Release.ChunkTableRef? right) -> bool
+static PatchSync.Common.Release.GlobPattern.Parse(string! pattern) -> PatchSync.Common.Release.GlobPattern!
+static PatchSync.Common.Release.GlobPattern.TryParse(string! pattern, out PatchSync.Common.Release.GlobPattern? glob, out string? error) -> bool
+static PatchSync.Common.Release.ManagedRule.operator !=(PatchSync.Common.Release.ManagedRule? left, PatchSync.Common.Release.ManagedRule? right) -> bool
+static PatchSync.Common.Release.ManagedRule.operator ==(PatchSync.Common.Release.ManagedRule? left, PatchSync.Common.Release.ManagedRule? right) -> bool
+static PatchSync.Common.Release.ManagedScope.Create(PatchSync.Common.Release.ManagedSet! set, System.Collections.Generic.IEnumerable<string!>! listedPaths) -> PatchSync.Common.Release.ManagedScope!
+static PatchSync.Common.Release.ManagedScope.Create(PatchSync.Common.Release.ReleaseManifest! manifest) -> PatchSync.Common.Release.ManagedScope!
+static PatchSync.Common.Release.ManagedSet.Exact.get -> PatchSync.Common.Release.ManagedSet!
+static PatchSync.Common.Release.ManagedSet.operator !=(PatchSync.Common.Release.ManagedSet? left, PatchSync.Common.Release.ManagedSet? right) -> bool
+static PatchSync.Common.Release.ManagedSet.operator ==(PatchSync.Common.Release.ManagedSet? left, PatchSync.Common.Release.ManagedSet? right) -> bool
+static PatchSync.Common.Release.ReleaseFile.operator !=(PatchSync.Common.Release.ReleaseFile? left, PatchSync.Common.Release.ReleaseFile? right) -> bool
+static PatchSync.Common.Release.ReleaseFile.operator ==(PatchSync.Common.Release.ReleaseFile? left, PatchSync.Common.Release.ReleaseFile? right) -> bool
+static PatchSync.Common.Release.ReleaseLayout.BundlePath(int index) -> string!
+static PatchSync.Common.Release.ReleaseLayout.VersionPrefix(string! version) -> string!
+static PatchSync.Common.Release.ReleaseManifest.operator !=(PatchSync.Common.Release.ReleaseManifest? left, PatchSync.Common.Release.ReleaseManifest? right) -> bool
+static PatchSync.Common.Release.ReleaseManifest.operator ==(PatchSync.Common.Release.ReleaseManifest? left, PatchSync.Common.Release.ReleaseManifest? right) -> bool
+static PatchSync.Common.Release.ReleaseManifestJson.TypeInfo.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<PatchSync.Common.Release.ReleaseManifest!>!
+static PatchSync.Common.Release.ReleaseValidator.IsValidVersion(string? version) -> bool
+static PatchSync.Common.Release.ReleaseValidator.MaxChunkLength(string? format, int chunkingMaxSize) -> int
+static PatchSync.Common.Release.ReleaseValidator.Validate(PatchSync.Common.Release.ReleaseManifest! manifest) -> void
+static PatchSync.Common.Release.ReleaseValidator.Validate(PatchSync.Common.Release.ReleaseManifest! manifest, PatchSync.Common.Release.ChunkTable! table) -> void
+static PatchSync.Common.Signing.EnvelopeSigner.Sign(System.ReadOnlySpan<byte> content, PatchSync.Common.Signing.SigningKey! key) -> PatchSync.Common.Signing.SignatureEntry!
+static PatchSync.Common.Signing.KeyId.FromSpki(System.ReadOnlySpan<byte> spkiDer) -> string!
+static PatchSync.Common.Signing.SignatureEntry.operator !=(PatchSync.Common.Signing.SignatureEntry? left, PatchSync.Common.Signing.SignatureEntry? right) -> bool
+static PatchSync.Common.Signing.SignatureEntry.operator ==(PatchSync.Common.Signing.SignatureEntry? left, PatchSync.Common.Signing.SignatureEntry? right) -> bool
+static PatchSync.Common.Signing.SignatureEnvelope.Parse(System.ReadOnlySpan<byte> json) -> System.Collections.Generic.IReadOnlyList<PatchSync.Common.Signing.SignatureEntry!>!
+static PatchSync.Common.Signing.SignatureEnvelope.Serialize(System.Collections.Generic.IReadOnlyList<PatchSync.Common.Signing.SignatureEntry!>! entries) -> byte[]!
+static PatchSync.Common.Signing.SignatureEnvelopeVerifier.Verify(System.ReadOnlySpan<byte> content, System.ReadOnlySpan<byte> envelopeJson, System.Collections.Generic.IReadOnlyCollection<PatchSync.Common.Signing.TrustedKey!>! trusted) -> void
+static PatchSync.Common.Signing.SigningKey.FromPem(System.ReadOnlySpan<char> pem) -> PatchSync.Common.Signing.SigningKey!
+static PatchSync.Common.Signing.SigningKey.Generate() -> PatchSync.Common.Signing.SigningKey!
+static PatchSync.Common.Signing.TrustedKey.FromPem(string! pem) -> PatchSync.Common.Signing.TrustedKey!
+static PatchSync.Common.Signing.TrustedKey.FromSpki(System.ReadOnlySpan<byte> der) -> PatchSync.Common.Signing.TrustedKey!
+static PatchSync.Common.Storage.ByteRange.operator !=(PatchSync.Common.Storage.ByteRange left, PatchSync.Common.Storage.ByteRange right) -> bool
+static PatchSync.Common.Storage.ByteRange.operator ==(PatchSync.Common.Storage.ByteRange left, PatchSync.Common.Storage.ByteRange right) -> bool
+static PatchSync.Common.Storage.RangePart.operator !=(PatchSync.Common.Storage.RangePart left, PatchSync.Common.Storage.RangePart right) -> bool
+static PatchSync.Common.Storage.RangePart.operator ==(PatchSync.Common.Storage.RangePart left, PatchSync.Common.Storage.RangePart right) -> bool
+static readonly PatchSync.Common.Hashing.Hash256.Empty -> PatchSync.Common.Hashing.Hash256
+~override PatchSync.Common.Chunking.ChunkBoundary.Equals(object obj) -> bool
+~override PatchSync.Common.Chunking.ChunkBoundary.ToString() -> string
+~override PatchSync.Common.Release.ChunkRecord.Equals(object obj) -> bool
+~override PatchSync.Common.Release.ChunkRecord.ToString() -> string
+~override PatchSync.Common.Storage.ByteRange.Equals(object obj) -> bool
+~override PatchSync.Common.Storage.ByteRange.ToString() -> string
+~override PatchSync.Common.Storage.RangePart.Equals(object obj) -> bool
+~override PatchSync.Common.Storage.RangePart.ToString() -> string
