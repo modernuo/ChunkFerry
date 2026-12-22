@@ -16,8 +16,9 @@ public class PackageMetadataTests
         var packable = new List<string>();
         foreach (var csproj in Directory.EnumerateFiles(RepoRoot(), "*.csproj", SearchOption.AllDirectories))
         {
-            if (csproj.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") ||
-                csproj.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            // Skips build output and dot-folders (.git, agent worktrees under .claude/).
+            var segments = Path.GetRelativePath(RepoRoot(), csproj).Split(Path.DirectorySeparatorChar);
+            if (segments.Any(d => d is "obj" or "bin" || d.StartsWith('.')))
                 continue;
 
             var text = File.ReadAllText(csproj);
