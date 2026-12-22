@@ -4,8 +4,7 @@ using PatchSync.Common.Storage;
 namespace PatchSync.SDK.Storage;
 
 /// <summary>
-/// Storage provider backed by local file system.
-/// Useful for testing and offline scenarios.
+/// Storage provider backed by a local directory, for testing and offline use.
 /// </summary>
 public sealed class LocalStorageProvider : IStorageProvider
 {
@@ -55,7 +54,6 @@ public sealed class LocalStorageProvider : IStorageProvider
 
         var fullPath = GetFullPath(path);
 
-        // Read the range into memory
         using var fs = new FileStream(
             fullPath,
             FileMode.Open,
@@ -116,16 +114,14 @@ public sealed class LocalStorageProvider : IStorageProvider
 
     private string GetFullPath(string relativePath)
     {
-        // Normalize path separators
         relativePath = relativePath.Replace('/', Path.DirectorySeparatorChar);
 
-        // Remove leading separator if present
         if (relativePath.StartsWith(Path.DirectorySeparatorChar))
             relativePath = relativePath[1..];
 
         var fullPath = Path.GetFullPath(Path.Combine(_basePath, relativePath));
 
-        // Security check: ensure path is within base path
+        // Containment: the resolved path must stay under the base path.
         var prefix = _basePath.EndsWith(Path.DirectorySeparatorChar) ? _basePath : _basePath + Path.DirectorySeparatorChar;
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!fullPath.StartsWith(prefix, comparison))

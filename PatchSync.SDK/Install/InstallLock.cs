@@ -50,7 +50,7 @@ internal sealed class InstallLock : IDisposable
 
     // Windows: ERROR_SHARING_VIOLATION (32) / ERROR_LOCK_VIOLATION (33) in the low 16 bits of the HResult.
     // Unix: .NET takes an advisory flock(LOCK_NB) and reports EWOULDBLOCK as an IOException whose HResult is
-    // the raw errno (EAGAIN/EWOULDBLOCK = 11 on Linux, 35 on macOS/BSD). Not probed on Unix in this repo's CI.
+    // the raw errno (EAGAIN/EWOULDBLOCK = 11 on Linux, 35 on macOS/BSD).
     internal static bool IsContention(IOException ex)
     {
         if (OperatingSystem.IsWindows())

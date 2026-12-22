@@ -4,8 +4,8 @@ using PatchSync.SDK.Install;
 namespace PatchSync.SDK.Commit;
 
 /// <summary>
-/// Install files the commit must replace or delete are open in another process (typically the running game). Thrown
-/// before the commit journal is written: nothing was changed, and staging is kept so the next run resumes at once.
+/// Files the commit must replace or delete are open in another process; thrown before the journal is written, so
+/// nothing was changed and staging is kept.
 /// </summary>
 public sealed class InstallFilesInUseException : IOException
 {
@@ -19,15 +19,11 @@ public sealed class InstallFilesInUseException : IOException
     public IReadOnlyList<string> Paths { get; }
 }
 
-/// <summary>Checks, before the journal is written, that every file the commit touches can be replaced.</summary>
 internal static class FilesInUseProbe
 {
     /// <summary>
-    /// Opens every existing file among <paramref name="paths"/> exclusively (<see cref="FileShare.None"/>) and closes
-    /// it again. A sharing or lock violation means another process holds the file, and the commit's move or delete
-    /// would fail half-way, so all such paths are collected and reported together. A read-only file is opened for
-    /// reading only (the commit clears the attribute); other errors are left for the commit to report. A path that is a
-    /// link, or lies under one, is not opened.
+    /// Opens each existing file exclusively so a held file fails here, before the journal, rather than half-way through
+    /// the commit. Read-only files are opened for reading; links are skipped; other errors are left to the commit.
     /// </summary>
     /// <exception cref="InstallFilesInUseException">At least one file is open elsewhere.</exception>
     public static void EnsureNotInUse(string installRoot, IEnumerable<string> paths)
@@ -35,7 +31,7 @@ internal static class FilesInUseProbe
         var inUse = new List<string>();
         foreach (var path in paths)
         {
-            // Never open through a link: the file behind it may be outside the install (commit replaces the link).
+            // Never open through a link: its target may be outside the install.
             if (InstallPathGuard.IsLinkOrUnderLink(installRoot, path)) continue;
             var full = ManifestPath.Resolve(installRoot, path);
             try
@@ -50,7 +46,7 @@ internal static class FilesInUseProbe
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException)
             {
-                // Gone or not ours to judge: the commit handles (or reports) it.
+                // Left for the commit to handle or report.
             }
         }
         if (inUse.Count > 0) throw new InstallFilesInUseException(inUse);

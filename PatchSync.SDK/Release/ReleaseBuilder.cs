@@ -86,7 +86,7 @@ public sealed class ReleaseBuilder
         if (options.PreviousManifest is { Files: null })
             throw new ArgumentException("PreviousManifest has no files.", nameof(options));
 
-        // 1. Enumerate and validate before writing anything.
+        // Enumerate and validate before writing anything.
         progress?.Report(new(ReleaseBuildPhase.Scanning, 0, 0, 0, 0, null));
         var files = Enumerate(sourceDirectory, outputDirectory, excludes, options.ExcludePaths, scope);
         foreach (var f in files)
@@ -99,7 +99,6 @@ public sealed class ReleaseBuilder
         // Delete tombstones are never read, so they do not count toward the byte total.
         var totalBytes = files.Where(f => f.Strategy != UpdateStrategy.Delete).Sum(f => f.Size);
 
-        // 2. One pass per file: SHA-256 + chunk list.
         var filesDone = 0;
         long bytesDone = 0;
         await Parallel.ForEachAsync(files,
@@ -113,7 +112,7 @@ public sealed class ReleaseBuilder
                 return ValueTask.CompletedTask;
             });
 
-        // 3. Sequential first-use assignment in file order.
+        // Chunk indices are assigned by first use, in file order.
         var index = new Dictionary<Hash256, int>();
         var firstUse = new List<(int File, long Offset, int Length, Hash256 Hash)>();
         var fileChunks = new int[files.Count][];
@@ -139,7 +138,7 @@ public sealed class ReleaseBuilder
             f.Chunks = null!;
         }
 
-        // 4. Clear previous output, then compress and append in index order.
+        // Clear previous output, then compress and append in index order.
         Directory.CreateDirectory(outputDirectory);
         var bundlesDir = Path.Combine(outputDirectory, ReleaseLayout.BundlesDirectory);
         if (Directory.Exists(bundlesDir)) Directory.Delete(bundlesDir, true);
@@ -206,7 +205,7 @@ public sealed class ReleaseBuilder
         }
         var stored = bundles.Sum(b => b.Size);
 
-        // 5. chunks.bin, then manifest.json last (tmp + move).
+        // chunks.bin, then manifest.json last (tmp + move).
         progress?.Report(new(ReleaseBuildPhase.Writing, filesDone, files.Count, bytesDone, totalBytes, null));
         var tablePath = Path.Combine(outputDirectory, ReleaseLayout.ChunkTableFileName);
         var tableTmp = tablePath + ".tmp";
@@ -399,9 +398,8 @@ public sealed class ReleaseBuilder
     }
 
     /// <summary>
-    /// Plan decision (e): every path the previous release listed (live files and its own tombstones) that is not listed
-    /// now becomes a tombstone, unless it has left the managed scope (it then belongs to the player). Keeps the
-    /// Ordinal order.
+    /// Every path the previous release listed (live files and its own tombstones) that is not listed in this one
+    /// becomes a tombstone, unless it has left the managed scope (it then belongs to the player). Keeps Ordinal order.
     /// </summary>
     /// <remarks>
     /// A path cannot be a file and a directory in one manifest (<see cref="ManifestPath.ValidateAll"/>, tombstones

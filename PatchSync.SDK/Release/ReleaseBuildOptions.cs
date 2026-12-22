@@ -69,7 +69,7 @@ public sealed class ReleaseBuildOptions
     public IReadOnlyList<(string Pattern, UpdateStrategy Strategy)> StrategyOverrides { get; init; } = [];
 
     /// <summary>
-    /// The release's managed set (D7), written to the manifest. In rules mode only source files in scope are listed.
+    /// The release's managed set, written to the manifest. In rules mode only source files in scope are listed.
     /// </summary>
     public ManagedSet Managed { get; init; } = ManagedSet.Exact;
 

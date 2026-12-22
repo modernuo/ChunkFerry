@@ -9,7 +9,7 @@ namespace PatchSync.SDK.Planning;
 /// <summary>Inputs a file strategy may consult. Strategies must be pure (no I/O).</summary>
 internal sealed record PlanContext(LoadedRelease Release, LocalChunkIndex Local, StagingSnapshot Staged);
 
-/// <summary>Plans the slots of one staged file. Selected per <see cref="ReleaseFile.Format"/> (the P6 container hook).</summary>
+/// <summary>Plans the slots of one staged file. Selected per <see cref="ReleaseFile.Format"/>.</summary>
 internal interface IFilePlanStrategy
 {
     FilePlan Plan(int fileIndex, ReleaseFile file, PlanContext context);

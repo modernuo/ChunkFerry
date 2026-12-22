@@ -7,21 +7,21 @@ namespace PatchSync.SDK.Index;
 /// <summary>
 /// A file to index. <paramref name="FormatId"/> is the format its chunk list must follow (null = plain). With
 /// <paramref name="DetectFormat"/>, the format is instead detected from the file's first
-/// <see cref="Formats.FormatRegistry.HeadLength"/> bytes by the registered plugins (P6 decision i).
+/// <see cref="Formats.FormatRegistry.HeadLength"/> bytes by the registered plugins.
 /// </summary>
 internal readonly record struct IndexSource(string Path, string? FormatId, bool DetectFormat);
 
-/// <summary>The single place that decides which install files may be read to build the local chunk index (D3, D7).</summary>
+/// <summary>The single place that decides which install files may be read to build the local chunk index.</summary>
 internal static class IndexScope
 {
     /// <summary>
-    /// Plan decision (d): every path the release lists, <c>Delete</c> tombstones included (so renamed content is
+    /// Every path the release lists, <c>Delete</c> tombstones included (so renamed content is
     /// reused and present tombstoned files are found), plus the previous install's managed files that are still in
     /// <paramref name="scope"/>. A file the owner has since excluded belongs to the player and is never opened again.
     /// Paths are deduplicated case-insensitively (the listed spelling wins), re-validated by <see cref="ManifestPath"/>
     /// and sorted ordinally. Existence is checked by the index, which also refuses links (<see cref="InstallPathGuard"/>).
     /// <para>
-    /// Each path carries how it is chunked (P6 decision i, F8): a listed non-<c>Delete</c> path uses its manifest
+    /// Each path carries how it is chunked: a listed non-<c>Delete</c> path uses its manifest
     /// <see cref="ReleaseFile.Format"/>, so it is cut exactly as the release cut it. A <c>Delete</c> tombstone (whose
     /// manifest format is always null) and a previously managed path the release no longer lists detect their format
     /// from their head, so units that moved out of them can still be reused.

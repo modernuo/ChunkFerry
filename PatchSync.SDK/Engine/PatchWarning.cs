@@ -22,7 +22,7 @@ public static class PatchWarningCodes
     public const string NoBaseHash = "no-base-hash";
 
     /// <summary>
-    /// The release uses a format plugin this client has not registered (P6): its files were indexed as plain files, so
+    /// The release uses a format plugin this client has not registered: its files were indexed as plain files, so
     /// fewer local bytes are reused, but the patch is still exact. Emitted once per format id, with an empty path.
     /// </summary>
     public const string FormatNotRegistered = "format-not-registered";

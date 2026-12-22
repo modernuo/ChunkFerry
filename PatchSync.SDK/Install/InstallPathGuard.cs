@@ -1,7 +1,7 @@
 namespace PatchSync.SDK.Install;
 
 /// <summary>
-/// A managed path runs through a symbolic link or junction inside the install root (decision h): writing there could
+/// A managed path runs through a symbolic link or junction inside the install root: writing there could
 /// land outside the root, so the operation is refused before anything is staged.
 /// </summary>
 public sealed class UnsafeInstallPathException(string relativePath, string linkPath)
@@ -16,7 +16,7 @@ public sealed class UnsafeInstallPathException(string relativePath, string linkP
 }
 
 /// <summary>
-/// The single link check (decision h, criterion 3) for everything that reads-to-trust or writes install files: the
+/// The single link check for everything that reads-to-trust or writes install files: the
 /// local index, the disk preflight, the in-use probe, journal replay and verify. <see cref="Path.GetFullPath(string)"/>
 /// does not resolve links, so a lexically contained path can still lead out of the root through a symlink or junction.
 /// The install root itself may be a link; only components below it are checked.

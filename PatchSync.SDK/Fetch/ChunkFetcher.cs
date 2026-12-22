@@ -64,7 +64,7 @@ internal sealed record FetchWarning(string Code, string Message)
 /// multi-range requests for the rest of its lifetime and re-issues the affected spans one per request.
 /// </summary>
 /// <remarks>
-/// Exception taxonomy for the client engine (P4), across <see cref="ManifestLoader"/> and this fetcher:
+/// Exception taxonomy across <see cref="ManifestLoader"/> and this fetcher:
 /// <list type="bullet">
 /// <item><b>Corrupt data</b> (per chunk, in <see cref="FetchResult.Undelivered"/>): <see cref="InvalidDataException"/>
 /// (malformed zstd frame) and <see cref="ChunkIntegrityException"/> (SHA-256 mismatch).</item>

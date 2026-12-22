@@ -6,10 +6,7 @@ namespace PatchSync.SDK.Signing;
 /// <summary>Refuses a release that was not authenticated when signatures are required.</summary>
 internal static class ReleaseGuard
 {
-    /// <exception cref="ManifestSignatureException">
-    /// <paramref name="signatureRequired"/> and <paramref name="release"/> was not loaded through an
-    /// <see cref="IAuthenticatingManifestVerifier"/> (<see cref="SignatureFailure.Missing"/>).
-    /// </exception>
+    /// <exception cref="ManifestSignatureException">Signatures are required and the release was not authenticated.</exception>
     public static void EnsureAllowed(LoadedRelease release, bool signatureRequired)
     {
         ArgumentNullException.ThrowIfNull(release);

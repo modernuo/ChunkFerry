@@ -4,7 +4,7 @@ namespace PatchSync.SDK.Staging;
 
 /// <summary>
 /// The slots of an interrupted run whose staged bytes were re-hashed and found correct. The planner sources those
-/// slots as <c>Staged</c> and neither copies nor fetches them again. Built by the staging area on open (T4).
+/// slots as <c>Staged</c> and neither copies nor fetches them again. Built by the staging area on open.
 /// </summary>
 internal sealed class StagingSnapshot
 {

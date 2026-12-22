@@ -2,10 +2,7 @@ using PatchSync.Common.Release;
 
 namespace PatchSync.SDK.Client;
 
-/// <summary>
-/// <c>channel.json</c> names a channel other than <see cref="PatchClientOptions.ExpectedChannelId"/>: a validly signed
-/// file from another channel (same signing key) was served at this channel's URL.
-/// </summary>
+/// <summary><c>channel.json</c> names a channel other than <see cref="PatchClientOptions.ExpectedChannelId"/>.</summary>
 public sealed class ChannelMismatchException : ManifestVerificationException
 {
     public ChannelMismatchException(string expectedChannelId, string channelId)
@@ -23,8 +20,8 @@ public sealed class ChannelMismatchException : ManifestVerificationException
 }
 
 /// <summary>
-/// The release came from an older <c>channel.json</c> (lower <see cref="ChannelInfo.Sequence"/>) of the channel this
-/// install was last updated from: an old signed file is being replayed. Thrown before any file is touched.
+/// The release's <c>channel.json</c> has a lower <see cref="ChannelInfo.Sequence"/> than the install last used: an old
+/// signed file is being replayed. Thrown before any file is touched.
 /// </summary>
 public sealed class StaleChannelException : ManifestVerificationException
 {

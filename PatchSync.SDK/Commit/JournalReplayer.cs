@@ -9,18 +9,17 @@ using PatchSync.SDK.Planning;
 namespace PatchSync.SDK.Commit;
 
 /// <param name="Moved">Moves performed by this replay.</param>
-/// <param name="AlreadyApplied">Moves found already done (source gone, target present) by an earlier, interrupted replay.</param>
-/// <param name="Deleted">Files actually deleted by this replay (a missing delete target is not counted).</param>
-/// <param name="Inconsistent">Move targets whose source and target were both missing, or that were not committed
-/// because a directory on the way is a symlink or junction.</param>
+/// <param name="AlreadyApplied">Moves an interrupted replay already did (source gone, target present).</param>
+/// <param name="Deleted">Files deleted by this replay; missing targets are not counted.</param>
+/// <param name="Inconsistent">Move targets with neither side present, or not committed because of a link on the way.</param>
 internal sealed record ReplayResult(int Moved, int AlreadyApplied, int Deleted, IReadOnlyList<string> Inconsistent);
 
 /// <summary>
-/// A decided commit (the journal exists) could not be finished because of an I/O error, typically a file held open by
-/// the running game. The update is half-applied: the journal, staging and state are kept, and the next run finishes
-/// the commit once the blocker is gone. <see cref="Exception.InnerException"/> is the original error; it is null when a
-/// read-only operation (<see cref="Client.PatchSyncClient.VerifyAsync"/>) found the journal and did not try to finish it.
+/// A commit journal exists but could not be finished (typically a file held open by the game); the next run finishes it.
 /// </summary>
+/// <remarks>
+/// <see cref="Exception.InnerException"/> is the original error, or null when a read-only operation found the journal.
+/// </remarks>
 public sealed class PendingCommitException : IOException
 {
     public PendingCommitException(Exception inner)
@@ -34,12 +33,8 @@ public sealed class PendingCommitException : IOException
     }
 }
 
-/// <summary>
-/// The pending commit journal deletes a path outside the release's managed set and outside the previous install's
-/// managed files (D7). This is a consistency check on the engine's own output, not a security boundary: such a journal
-/// was not written by this engine for this install, so it is neither applied nor silently discarded. Nothing was
-/// changed and the journal is kept.
-/// </summary>
+/// <summary>The pending commit journal deletes a path outside the managed files; nothing was changed and the journal is kept.</summary>
+/// <remarks>A consistency check on the engine's own output, not a security boundary.</remarks>
 public sealed class UnsafeCommitJournalException(string path)
     : IOException($"The pending commit journal deletes '{path}', which is outside the managed files; nothing was changed. " +
         "Inspect or remove .patchsync/journal.json.")
@@ -49,20 +44,13 @@ public sealed class UnsafeCommitJournalException(string path)
 }
 
 /// <summary>
-/// Applies a commit journal idempotently: deletes (pruning directories they leave empty), then moves, then the
-/// install state, then staging removal, and
-/// the journal deletion last. Every step can be repeated after a crash at any point, so replaying until the journal
-/// is gone always converges to the committed state. There is no cancellation: once the journal exists, the commit
-/// runs to completion.
+/// Applies a commit journal idempotently in this order: deletes, moves, install state, staging removal, journal
+/// deletion. Replaying after a crash at any point converges; once the journal exists there is no cancellation.
 /// </summary>
 /// <remarks>
-/// The caller holds the <see cref="InstallLock"/> and has closed every <c>.part</c> handle (disposed its
-/// <c>StagingArea</c>) before replaying; an open handle would make the moves or the staging removal fail.
-/// An empty real directory at a move target is removed (non-recursively) first. A non-empty directory (or a link) at
-/// a move target, or a file where a parent directory of the target must be created, throws
-/// <see cref="InstallPathConflictException"/> (with <see cref="InstallPathConflictException.DuringCommit"/> set); any
-/// I/O error while applying the journal is wrapped in <see cref="PendingCommitException"/>. Both leave the journal,
-/// staging and state in place, so the next start retries (and converges once the blocker is removed).
+/// The caller holds the <see cref="InstallLock"/> and has closed every <c>.part</c> handle. Conflicts throw
+/// <see cref="InstallPathConflictException"/> and I/O errors <see cref="PendingCommitException"/>; both keep the
+/// journal, staging and state so the next start retries.
 /// </remarks>
 internal static class JournalReplayer
 {
@@ -70,15 +58,15 @@ internal static class JournalReplayer
     private const string CacheWarningPath = ".patchsync/chunkcache.bin";
 
     /// <summary>
-    /// Replays <c>.patchsync/journal.json</c> if one exists (D10: before anything else on start). Returns
-    /// <see langword="null"/> when there is no journal or it was discarded. A corrupt or invalid journal is discarded
-    /// with a warning; by construction each file is then wholly old or wholly new, so the install state's
-    /// <see cref="InstallState.Version"/> is cleared (forcing a re-check), staging is wiped and the journal deleted.
-    /// Inconsistent moves (neither side present) are reported as warnings. A leftover <c>journal.json.tmp</c> (a write
-    /// that never completed, so the commit was never decided) is deleted first.
+    /// Replays <c>.patchsync/journal.json</c> if present; must run before anything else on start. Returns null when
+    /// there is no journal or it was discarded.
     /// </summary>
-    /// <exception cref="InstallPathConflictException">A move target is blocked; the journal is kept for the next start.</exception>
-    /// <exception cref="PendingCommitException">An I/O error stopped the replay; the journal is kept for the next start.</exception>
+    /// <remarks>
+    /// A corrupt journal is discarded with a warning: each file is then wholly old or wholly new, so the state version
+    /// is cleared to force a re-check. A leftover <c>journal.json.tmp</c> means the commit was never decided and is deleted.
+    /// </remarks>
+    /// <exception cref="InstallPathConflictException">A move target is blocked; the journal is kept.</exception>
+    /// <exception cref="PendingCommitException">An I/O error stopped the replay; the journal is kept.</exception>
     public static Task<ReplayResult?> ReplayIfPresentAsync(string installRoot, ChunkCache? cache, IList<PatchWarning> warnings) =>
         ReplayIfPresentAsync(installRoot, cache, warnings, hook: null);
 
@@ -107,15 +95,12 @@ internal static class JournalReplayer
     }
 
     /// <summary>
-    /// Applies <paramref name="journal"/>. It is validated first (as <see cref="CommitJournalStore.TryRead"/> does);
-    /// an invalid journal throws before anything is touched. The engine calls this right after
-    /// <see cref="CommitJournalStore.WriteAsync"/>: the same code path as crash recovery.
+    /// Validates and applies <paramref name="journal"/>; the engine calls this right after writing it, so a normal
+    /// commit takes the crash-recovery path.
     /// </summary>
-    /// <param name="warnings">Receives a warning when the chunk cache cannot be saved (the commit still completes).</param>
-    /// <param name="time">Clock for the chunk cache's racy-entry rule; <see cref="TimeProvider.System"/> by default.</param>
+    /// <param name="time">Clock for the chunk cache's racy-entry rule.</param>
     /// <exception cref="InvalidDataException">The journal is invalid; nothing was changed.</exception>
-    /// <exception cref="UnsafeCommitJournalException">A delete is outside the managed files; nothing was changed and the
-    /// journal is kept.</exception>
+    /// <exception cref="UnsafeCommitJournalException">A delete is outside the managed files; nothing was changed.</exception>
     /// <exception cref="InstallPathConflictException">A move target is blocked; the journal is kept.</exception>
     /// <exception cref="PendingCommitException">An I/O error stopped the replay; the journal is kept.</exception>
     public static async Task<ReplayResult> ReplayAsync(string installRoot, CommitJournal journal, ChunkCache? cache,
@@ -132,20 +117,14 @@ internal static class JournalReplayer
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && ex is not PendingCommitException)
         {
-            // A move or delete onto a file held open (the game is running) fails with a sharing violation or, for
-            // a replace, access denied. The journal is still there, so the next run finishes the commit.
+            // A file held open by the game fails with a sharing violation or access denied; the journal stays.
             throw new PendingCommitException(ex);
         }
     }
 
-    /// <summary>
-    /// Engine-consistency check, not a security boundary (whoever can write the journal can write the install): every
-    /// delete the engine plans is inside the release's managed set or the previous install's managed files (the state
-    /// on disk before this commit saves its own), so a journal that says otherwise did not come from this engine for
-    /// this install and is not applied. Only <c>rules</c> journals are checked: in <c>exact</c> mode the scope is the
-    /// listed paths, and the engine's planned deletes there are the listed tombstones plus files that block a new
-    /// path (previously managed by this install), which are not all listed paths.
-    /// </summary>
+    // Consistency check, not a security boundary (whoever can write the journal can write the install): every planned
+    // delete is in the release's managed set or the previous state's managed files. Only rules mode is checked; exact
+    // mode also deletes files blocking a new path, which need not be listed.
     private static async Task EnsureDeletesManagedAsync(string installRoot, CommitJournal journal)
     {
         if (journal.Deletes.Count == 0 || journal.Managed is not { Mode: ManagedMode.Rules } managed) return;
@@ -169,14 +148,13 @@ internal static class JournalReplayer
         int moved = 0, alreadyApplied = 0, deleted = 0;
         var inconsistent = new List<string>();
 
-        // Deletes first: a file being replaced by a directory of the same name must be gone before the move (its
-        // bytes, if reused, were copied into staging before the journal was written).
+        // Deletes first: a file replaced by a same-named directory must be gone before the move.
         foreach (var delete in journal.Deletes)
         {
             var path = ManifestPath.Resolve(installRoot, delete);
             if (InstallPathGuard.FindLink(installRoot, delete, includeLeaf: true) is { } link)
             {
-                // Never delete through (or a) link: what it points at is not the managed file.
+                // Never delete a link or through one.
                 warnings?.Add(new PatchWarning(delete, $"Not deleted: '{link}' is a symbolic link or junction.",
                     PatchWarningCodes.LinkInPath));
             }
@@ -190,7 +168,7 @@ internal static class JournalReplayer
             cache?.Remove(delete);
             hook?.At(FaultPoints.Delete);
         }
-        // Directories emptied by the deletes go too (also on a re-run after a crash, when the file is already gone).
+        // Prune emptied directories, also on a re-run when the file is already gone.
         foreach (var delete in journal.Deletes)
         {
             if (InstallPathGuard.FindLink(installRoot, delete, includeLeaf: true) is null
@@ -204,8 +182,7 @@ internal static class JournalReplayer
             var to = ManifestPath.Resolve(installRoot, move.To);
             if (InstallPathGuard.FindLink(installRoot, move.To, includeLeaf: false) is { } link)
             {
-                // A link appeared on the way since the preflight: moving would write outside the root. No I/O at all;
-                // the state's version is cleared so the next run re-checks (and its preflight refuses the link).
+                // A link appeared since the preflight: skip it and clear the version so the next run re-checks.
                 warnings?.Add(new PatchWarning(move.To, $"Not committed: '{link}' is a symbolic link or junction.",
                     PatchWarningCodes.LinkInPath));
                 inconsistent.Add(move.To);
@@ -235,8 +212,7 @@ internal static class JournalReplayer
             DirectorySync.FlushAll(journal.Deletes.Concat(journal.Moves.Select(m => m.To))
                 .Select(p => Path.GetDirectoryName(ManifestPath.Resolve(installRoot, p))!));
 
-        // A move that was not committed must not leave its target's base hash behind: the bytes it describes are not
-        // on disk. Without a base the file is staged if missing and kept (no-base-hash) if present.
+        // Drop base hashes of uncommitted moves: the bytes they describe are not on disk.
         var state = inconsistent.Count == 0 ? journal.State : journal.State with
         {
             Version = null,
@@ -257,14 +233,11 @@ internal static class JournalReplayer
         return kept;
     }
 
-    /// <summary>
-    /// Discards a corrupt journal: clears the state version, wipes staging, deletes the journal last. Every step is
-    /// idempotent, so a crash here repeats the discard on the next start.
-    /// </summary>
+    // Idempotent: a crash here repeats the discard on the next start. The journal is deleted last.
     private static async Task DiscardCorruptAsync(string installRoot, IPatchFaultHook? hook)
     {
         var (state, _) = await InstallState.LoadAsync(installRoot, CancellationToken.None).ConfigureAwait(false);
-        // A corrupt or missing state file already loads as Version = null; it is left for the engine to report.
+        // A corrupt or missing state already loads as Version = null.
         if (state.Version is not null)
             await (state with { Version = null }).SaveAsync(installRoot, CancellationToken.None).ConfigureAwait(false);
         hook?.At(FaultPoints.StateSaved);
@@ -281,10 +254,7 @@ internal static class JournalReplayer
         File.Delete(InstallLayout.JournalPath(installRoot));
     }
 
-    /// <summary>
-    /// The cache is an optimisation: failing to save it never stops a commit. The file on disk may still list the
-    /// replaced files under their old size and mtime, so it is deleted if possible (the next run re-indexes).
-    /// </summary>
+    // Failing to save never stops a commit; the stale file on disk is deleted so the next run re-indexes.
     private static void SaveCache(string installRoot, ChunkCache cache, IList<PatchWarning>? warnings, TimeProvider time)
     {
         var path = InstallLayout.ChunkCachePath(installRoot);
@@ -304,12 +274,7 @@ internal static class JournalReplayer
         }
     }
 
-    /// <summary>
-    /// Removes an empty real directory at the target (non-recursive), and throws
-    /// <see cref="InstallPathConflictException"/> when another directory exists at the target or a file exists at any
-    /// parent component of it. Only components under the install root are checked (the manifest path's own prefixes),
-    /// and the file system's name comparison is used, so it is case-insensitive where the file system is.
-    /// </summary>
+    // Removes an empty directory at the target; throws when a directory remains there or a file blocks a parent.
     private static void EnsureTargetUsable(string installRoot, string relative, string full)
     {
         if (InstallPathGuard.IsEmptyRealDirectory(full))
@@ -327,11 +292,8 @@ internal static class JournalReplayer
         }
     }
 
-    /// <summary>
-    /// Removes the now-empty parent directories of a deleted file, deepest first, up to (not including) the install
-    /// root. Non-recursive: it stops at the first directory that is not empty, is a link, or cannot be removed. Delete
-    /// paths never lie under <c>.patchsync/</c> (<see cref="ManifestPath"/>), so the state directory is never touched.
-    /// </summary>
+    // Stops at the first directory that is not empty, is a link, or cannot be removed. Delete paths never lie under
+    // .patchsync/, so the state directory is never touched.
     private static void PruneEmptyParents(string installRoot, string relative)
     {
         for (int i = relative.LastIndexOf('/'); i > 0; i = relative.LastIndexOf('/', i - 1))
@@ -343,10 +305,10 @@ internal static class JournalReplayer
         }
     }
 
-    /// <summary>A read-only target would make the overwrite or delete fail (on Windows) on every start.</summary>
+    // On Windows a read-only target would fail the overwrite or delete on every start.
     private static void ClearReadOnly(string path)
     {
-        // Setting attributes on a link would change the file it points at, possibly outside the install.
+        // Attributes set on a link change its target, possibly outside the install.
         if (InstallPathGuard.IsLink(path)) return;
         try
         {

@@ -6,11 +6,8 @@ namespace PatchSync.SDK.Release;
 public sealed record LoadedRelease(ReleaseManifest Manifest, ChunkTable Chunks, string VersionPrefix, string ManifestSha256)
 {
     /// <summary>
-    /// Set only by <see cref="Client.PatchSyncClient.GetReleaseAsync"/> (and the other release loads), when the manifest passed an <see cref="IAuthenticatingManifestVerifier"/>.
-    /// A release built by hand, or loaded with a verifier that does not authenticate, is not authenticated and is refused
-    /// when signatures are required. A <c>with { ... }</c> copy keeps the value, even when it replaces members: the flag
-    /// guards against a release that skipped verification, not against the calling code, which already holds the
-    /// verified release.
+    /// Set only by the client's release loads when the manifest passed an <see cref="IAuthenticatingManifestVerifier"/>;
+    /// unauthenticated releases are refused when signatures are required. A <c>with { ... }</c> copy keeps the value.
     /// </summary>
     internal bool Authenticated { get; init; }
 

@@ -5,9 +5,7 @@ using PatchSync.SDK.Storage;
 namespace PatchSync.SDK.Net;
 
 /// <summary>
-/// Bounded exponential backoff with full jitter (D10): <see cref="MaxAttempts"/> attempts, base
-/// <see cref="BaseDelay"/>, capped at <see cref="MaxDelay"/>. A server's Retry-After is honoured up to the cap.
-/// <see cref="Delay"/> and <see cref="Jitter"/> are seams so tests never sleep.
+/// Bounded exponential backoff with full jitter; a server's Retry-After is honoured up to <see cref="MaxDelay"/>.
 /// </summary>
 public sealed class RetryPolicy
 {
@@ -26,10 +24,7 @@ public sealed class RetryPolicy
         return TimeSpan.FromMilliseconds(capped * Jitter());
     }
 
-    /// <summary>
-    /// Whether retrying could help. Caller cancellation is never transient; an <see cref="OperationCanceledException"/>
-    /// while <paramref name="ct"/> is not cancelled is a timeout (HttpClient's, or the storage provider's idle timeout).
-    /// </summary>
+    // Caller cancellation is never transient; a cancellation while ct is not cancelled is a timeout.
     internal static bool IsTransient(Exception ex, CancellationToken ct)
     {
         switch (ex)
@@ -59,7 +54,6 @@ public sealed class RetryPolicy
     internal static bool IsTransientStatus(HttpStatusCode status) =>
         status == HttpStatusCode.RequestTimeout || status == HttpStatusCode.TooManyRequests || (int)status >= 500;
 
-    /// <summary>Runs <paramref name="action"/>, retrying transient failures up to <see cref="MaxAttempts"/> attempts.</summary>
     internal async Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(action);
