@@ -2,7 +2,7 @@
 # Signing hook for .github/workflows/release.yml (job sign-hook, macOS runner). It runs only when the repository
 # variable PATCHSYNC_SIGN_HOOK is 'true'. Usage: sign-artifacts.sh [artifacts-dir]   (default: artifacts)
 #
-# This shipped version is a STUB: it prints what the owner must implement and exits 1, so enabling the hook
+# This version is a stub: it prints what the owner must implement and exits 1, so enabling the hook
 # without implementing signing fails the release before any draft is created. It references no secret; put
 # signing credentials in GitHub secrets or an environment you create, and reference them only in your version.
 set -euo pipefail

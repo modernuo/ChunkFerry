@@ -7,7 +7,7 @@ using Spectre.Console;
 namespace PatchSync.CLI.TUI.Core;
 
 /// <summary>
-/// Text helpers for rendering (R-11): every user or remote string (paths, versions, messages, notices) goes through
+/// Text helpers for rendering: every user or remote string (paths, versions, messages, notices) goes through
 /// <see cref="Safe"/> before it is put into markup, or <see cref="Plain"/> before a <see cref="Text"/>: control characters
 /// are removed and markup is never interpreted.
 /// </summary>

@@ -166,7 +166,7 @@ jobs:
             *) echo "::error::$bin --version printed '$actual', expected $VERSION"; exit 1 ;;
           esac
 
-      # Criterion-8 walkthrough against the AOT binary: pwsh script on Windows, bash script elsewhere.
+      # Quickstart walkthrough against the AOT binary: pwsh script on Windows, bash script elsewhere.
       - name: Smoke test (quickstart walkthrough)
         env:
           PATCHSYNC_CLI: ${{ github.workspace }}/${{ runner.os == 'Windows' && 'out/patchsync.exe' || 'out/patchsync' }}

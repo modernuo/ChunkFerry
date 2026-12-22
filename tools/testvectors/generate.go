@@ -1,6 +1,5 @@
-// Test vector generator for PatchSync FastCDC compatibility testing.
-// Generates deterministic test data and chunks it using fastcdc-go,
-// outputting JSON test vectors that can be verified against the C# implementation.
+// Generates FastCDC test vectors with fastcdc-go for the C# chunker. The fastcdc-v1 boundaries are a frozen
+// wire format: never regenerate the vectors to match a changed chunker.
 //
 // Usage: go run generate.go > testvectors.json
 package main
@@ -29,7 +28,7 @@ type TestCase struct {
 	Description string        `json:"description"`
 	Seed        int64         `json:"seed"`
 	DataSize    int           `json:"dataSize"`
-	DataBase64  string        `json:"dataBase64"` // Actual test data to avoid PRNG differences
+	DataBase64  string        `json:"dataBase64"` // the data itself, so no PRNG has to match
 	MinSize     int           `json:"minSize"`
 	AverageSize int           `json:"averageSize"`
 	MaxSize     int           `json:"maxSize"`
@@ -49,7 +48,6 @@ func main() {
 		TestCases: []TestCase{},
 	}
 
-	// Test case 1: Small file with default options
 	vectors.TestCases = append(vectors.TestCases, generateTestCase(
 		"small_default",
 		"Small file (64KB) with default chunk sizes",
@@ -60,7 +58,6 @@ func main() {
 		64*1024,
 	))
 
-	// Test case 2: Medium file
 	vectors.TestCases = append(vectors.TestCases, generateTestCase(
 		"medium_default",
 		"Medium file (1MB) with default chunk sizes",
@@ -71,7 +68,6 @@ func main() {
 		64*1024,
 	))
 
-	// Test case 3: File smaller than min size
 	vectors.TestCases = append(vectors.TestCases, generateTestCase(
 		"tiny",
 		"File smaller than minimum chunk size",
@@ -82,7 +78,6 @@ func main() {
 		64*1024,
 	))
 
-	// Test case 4: Large chunks
 	vectors.TestCases = append(vectors.TestCases, generateTestCase(
 		"large_chunks",
 		"File with larger chunk sizes",
@@ -93,7 +88,6 @@ func main() {
 		256*1024,
 	))
 
-	// Test case 5: File exactly at chunk boundaries
 	vectors.TestCases = append(vectors.TestCases, generateTestCase(
 		"boundary_aligned",
 		"File size aligned to average chunk size",
@@ -104,7 +98,6 @@ func main() {
 		64*1024,
 	))
 
-	// Test case 6: Highly compressible data (zeros)
 	vectors.TestCases = append(vectors.TestCases, generateTestCaseZeros(
 		"zeros",
 		"All zeros - tests boundary behavior on uniform data",
@@ -124,7 +117,6 @@ func main() {
 }
 
 func generateTestCase(name, desc string, seed int64, dataSize, minSize, avgSize, maxSize int) TestCase {
-	// Generate deterministic random data
 	rng := rand.New(rand.NewSource(seed))
 	data := make([]byte, dataSize)
 	rng.Read(data)
@@ -134,7 +126,6 @@ func generateTestCase(name, desc string, seed int64, dataSize, minSize, avgSize,
 
 func generateTestCaseZeros(name, desc string, dataSize, minSize, avgSize, maxSize int) TestCase {
 	data := make([]byte, dataSize)
-	// All zeros by default
 	return generateTestCaseFromData(name, desc, 0, data, minSize, avgSize, maxSize)
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Criterion-8 smoke: init --quickstart to a dir: target, patch an empty install with --trusted-key, verify.
+# Quickstart smoke test: init --quickstart to a dir: target, patch an empty install with --trusted-key, verify.
 # Usage: quickstart-smoke.sh [path-to-patchsync]   (or PATCHSYNC_CLI; default: dotnet run --project PatchSync.CLI --)
 # The published binary is patchsync(.exe): dotnet publish PatchSync.CLI -c Release -> PatchSync.CLI/bin/Release/net11.0/<rid>/publish/.
 # Exits non-zero on any failure. Generated keys live only in a temp dir that is removed on exit.

@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: dotnet publish PatchSync.CLI -c Release --use-current-runtime -o out-cli -v q -clp:ErrorsOnly
 
-      # Criterion-8 walkthrough against the AOT binary: pwsh script on Windows, bash script elsewhere.
+      # Quickstart walkthrough against the AOT binary: pwsh script on Windows, bash script elsewhere.
       - name: Smoke test (quickstart walkthrough)
         shell: bash
         env:

@@ -1,6 +1,6 @@
 #requires -Version 7
 <#
-Criterion-8 smoke: init --quickstart to a dir: target, patch an empty install with --trusted-key, verify.
+Quickstart smoke test: init --quickstart to a dir: target, patch an empty install with --trusted-key, verify.
 Usage: quickstart-smoke.ps1 [-Cli <path-to-patchsync>]   (or $env:PATCHSYNC_CLI; default: dotnet run --project PatchSync.CLI --)
 The published binary is patchsync(.exe): dotnet publish PatchSync.CLI -c Release -> PatchSync.CLI/bin/Release/net11.0/<rid>/publish/.
 Requires PowerShell 7+ (pwsh) on Windows, Linux or macOS. Exits non-zero on any failure. Generated keys live only in a temp dir that is removed on exit.

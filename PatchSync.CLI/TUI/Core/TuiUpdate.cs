@@ -180,7 +180,7 @@ public static class TuiUpdate
             PendingRollback = null,
         };
 
-        // Missing credentials in a terminal session: ask for them, then retry (T8 rule: save only if the owner agrees).
+        // Missing credentials in a terminal session: ask for them, then retry (saved only if the owner agrees).
         if (error.Code == "credentials.missing" && command is PublishCommand or RollbackCommand)
         {
             return (WithStatus(state with { PendingRetry = command, Form = TuiForms.Create(FormKind.Credentials, state) },
@@ -299,7 +299,7 @@ public static class TuiUpdate
     }
 
     /// <summary>
-    /// The final publish status line, carrying the signing status (C3): "Publish completed — signed by &lt;ids&gt;", or a
+    /// The final publish status line, carrying the signing status: "Publish completed — signed by &lt;ids&gt;", or a
     /// warning for an unsigned release.
     /// </summary>
     public static StatusMessage PublishCompletedStatus(PublishResult result)
