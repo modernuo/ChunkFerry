@@ -7,7 +7,7 @@ namespace PatchSync.Tests.Release;
 
 /// <summary>
 /// Golden bytes for the release wire formats. A failure here means published releases would change
-/// shape: update DECISIONS/the plan and every reader before touching these literals.
+/// shape: update every reader before touching these literals.
 /// </summary>
 public sealed class WireFormatGoldenTests
 {

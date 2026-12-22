@@ -6,7 +6,7 @@ using PatchSync.Tests.Infrastructure;
 
 namespace PatchSync.Tests.Engine;
 
-/// <summary>Release criterion 2 (chunk/file half): tampered CDN content is never committed.</summary>
+/// <summary>Tampered CDN chunks and files are never committed.</summary>
 public sealed class TamperTests
 {
     [Fact]

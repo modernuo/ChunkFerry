@@ -16,7 +16,7 @@ namespace PatchSync.Tests.Benchmarks;
 
 /// <summary>
 /// The benchmark's method, on synthetic packs (runs in CI). The measured wire bytes are what a real patch
-/// downloads, the published version directories are never written, and the D9 diagnostics count what they claim.
+/// downloads, the published version directories are never written, and the unit diagnostics count what they claim.
 /// </summary>
 public sealed class BenchmarkMethodologyTests : IDisposable
 {
@@ -143,8 +143,6 @@ public sealed class BenchmarkMethodologyTests : IDisposable
         return sb.ToString();
     }
 
-    // ---- UnitDiagnostics ----
-
     private (string Old, string New) WritePair(PackSpec v1, PackSpec v2)
     {
         var oldDir = Path.Combine(_root, "old");
@@ -208,8 +206,6 @@ public sealed class BenchmarkMethodologyTests : IDisposable
         return Encoding.ASCII.GetBytes(sb.ToString(0, length));
     }
 
-    // ---- Report ----
-
     private static BenchmarkRow Row(string from, string to, string mode, long wire, UnitDiff? units = null) =>
         new(from, to, mode, ShippedBytes: 1_000_000_000, ChangedFileBytes: 600_000_000, WireBytes: wire, RequestCount: 12,
             BytesFromLocal: 400_000_000, ChunkTableBytes: 900_000, ChunkCount: 16_000, BuildTime: TimeSpan.FromSeconds(61),
@@ -244,7 +240,7 @@ public sealed class BenchmarkMethodologyTests : IDisposable
         var criterion = text[text.IndexOf("## Release criterion 5", StringComparison.Ordinal)..];
         Assert.Contains("classic-1.0 → classic-1.1: plugin ≤ plain", criterion);
         Assert.Contains("classic-1.1 → classic-1.2: plugin > plain", criterion);
-        // The D9 violations of the second pair are listed for the converter issue.
+        // The second pair's violations are listed.
         Assert.Contains("classic-1.1 → classic-1.2: 3 units decoded-same/stored-different (D9.3), 1 file with a frame cascade (D9.2)", criterion);
         Assert.DoesNotContain("classic-1.0 → classic-1.1: 0 units", criterion);
     }

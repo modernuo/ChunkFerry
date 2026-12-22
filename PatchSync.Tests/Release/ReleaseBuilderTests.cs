@@ -322,7 +322,7 @@ public sealed class ReleaseBuilderTests : IDisposable
             Build(Opts(), formats: Formats(new ThrowingPlugin(() => new NotSupportedException("bug")))));
     }
 
-    /// <summary>Throws a data exception from <see cref="Detect"/>: unlike GetChunks, that is never a plain fallback (D8).</summary>
+    /// <summary>Throws a data exception from <see cref="Detect"/>: unlike GetChunks, that is never a plain fallback.</summary>
     private sealed class ThrowingDetectPlugin : IFormatPlugin
     {
         public string FormatId => "test-detect-throw";

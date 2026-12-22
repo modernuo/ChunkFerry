@@ -10,7 +10,7 @@ using PatchSync.Tests.Formats.Uop;
 namespace PatchSync.Tests.Benchmarks;
 
 /// <summary>
-/// The delta benchmark over real data (manual, release criterion 5), writing <c>dev-docs/benchmarks.md</c>.
+/// The delta benchmark over real data (manual), writing <c>dev-docs/benchmarks.md</c>.
 /// Skipped unless <c>PATCHSYNC_BENCH=1</c> (it takes minutes to hours).
 /// </summary>
 /// <remarks>
@@ -71,8 +71,6 @@ public sealed class FormatBenchmarkTests
         foreach (var r in rows)
             Assert.Single(lines, l => l.StartsWith($"| {r.From} → {r.To} | {r.Mode} |", StringComparison.Ordinal));
     }
-
-    // ---- The run ----
 
     private const string RealUopOld = "uo-client-old";
     private const string RealUop = "uo-client";
@@ -217,13 +215,13 @@ public sealed class FormatBenchmarkTests
         return await UopModesAsync(dirs, null, workRoot, "syn", level, uop, ct);
     }
 
-    /// <summary>The rejected alternative of the I2 decision, measured beside uop-v1 for the record (never shipped).</summary>
+    /// <summary>An alternative UOP tiling, measured beside uop-v1 for comparison (never shipped).</summary>
     private static readonly UopUnitVariant UopAlternative = new(UopAlternativeMode, uncompressedEntriesAreUnits: false);
 
     /// <summary>Mode label of <see cref="UopAlternative"/>; <see cref="BenchmarkReport"/> leaves "alt:" modes out of criterion 5.</summary>
     private const string UopAlternativeMode = BenchmarkReport.AlternativePrefix + "uncompressed-entries-as-gaps";
 
-    /// <summary>Plain, uop-v1 and the I2 alternative over one UOP version chain, interleaved per pair.</summary>
+    /// <summary>Plain, uop-v1 and the alternative over one UOP version chain, interleaved per pair.</summary>
     private static async Task<IReadOnlyList<BenchmarkRow>> UopModesAsync(string[] dirs, string[]? names, string workRoot, string tag,
         int level, FormatRegistry uop, CancellationToken ct)
     {
@@ -236,7 +234,7 @@ public sealed class FormatBenchmarkTests
         return plain.Zip(plugin, alt).SelectMany(x => new[] { x.First, x.Second, x.Third }).ToArray();
     }
 
-    /// <summary>The real-file UOP containers the I2 pair is made from: small uncompressed entries, mixed sizes, and entries above MaxSize.</summary>
+    /// <summary>The real-file UOP containers the real-file pair is made from: small uncompressed entries, mixed sizes, and entries above MaxSize.</summary>
     private static readonly string[] UopEditFiles = ["artLegacyMUL.uop", "gumpartLegacyMUL.uop", "map2LegacyMUL.uop"];
 
     /// <summary>

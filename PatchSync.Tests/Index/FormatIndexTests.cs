@@ -11,7 +11,7 @@ using PatchSync.Tests.Infrastructure;
 
 namespace PatchSync.Tests.Index;
 
-/// <summary>P6 T2: the local index tiles format files the way the release's plugin does, and the cache keys on the format.</summary>
+/// <summary>The local index tiles format files the way the release's plugin does, and the cache keys on the format.</summary>
 public sealed class FormatIndexTests : IDisposable
 {
     private static readonly ChunkingParameters Params = ChunkingParameters.From("fastcdc-v1", ReleaseFixture.SmallChunks);

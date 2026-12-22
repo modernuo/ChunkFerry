@@ -3,7 +3,7 @@ using PatchSync.Tests.Infrastructure;
 
 namespace PatchSync.Tests.Engine;
 
-/// <summary>Release criteria 1 and 6: a v1 → v2 delta patch reproduces v2 exactly and downloads less than a fresh install.</summary>
+/// <summary>A v1 → v2 delta patch reproduces v2 exactly and downloads less than a fresh install.</summary>
 public sealed class DeltaEndToEndTests
 {
     [Theory]
@@ -27,7 +27,7 @@ public sealed class DeltaEndToEndTests
         Assert.True(result.BytesFromLocal > 0);
         Assert.Equal(2, result.FilesDeleted); // orig.bin, old.bin
 
-        // The rename is served entirely from the local copy of orig.bin (D3, criterion 6).
+        // The rename is served entirely from the local copy of orig.bin.
         var renamed = s.R2.Chunks.GetFileChunks(s.FileIndex(s.R2, EngineScenario.RenamedPath)).ToArray();
         Assert.Empty(renamed.Intersect(result.FetchedChunks));
 

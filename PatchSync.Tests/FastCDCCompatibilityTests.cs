@@ -4,8 +4,7 @@ using PatchSync.Common.Chunking;
 namespace PatchSync.Tests;
 
 /// <summary>
-/// Tests that verify the C# FastCDC implementation produces identical
-/// chunk boundaries to the reference fastcdc-go implementation.
+/// The FastCDC chunker produces the same chunk boundaries as the reference fastcdc-go implementation.
 /// </summary>
 public class FastCDCCompatibilityTests
 {
@@ -34,10 +33,8 @@ public class FastCDCCompatibilityTests
     {
         var testCase = _vectors.TestCases.First(tc => tc.Name == testCaseName);
 
-        // Generate the same deterministic data
         byte[] data = GenerateData(testCase);
 
-        // Chunk with our implementation
         var chunker = new FastCDCChunker();
         var options = new ChunkingOptions
         {
@@ -49,10 +46,8 @@ public class FastCDCCompatibilityTests
         using var stream = new MemoryStream(data);
         var chunks = chunker.Chunk(stream, options).ToList();
 
-        // Verify chunk count matches
         Assert.Equal(testCase.Chunks.Count, chunks.Count);
 
-        // Verify each chunk matches
         for (int i = 0; i < chunks.Count; i++)
         {
             var expected = testCase.Chunks[i];
@@ -95,7 +90,6 @@ public class FastCDCCompatibilityTests
     }
 }
 
-// DTOs for test vector JSON
 public class TestVectors
 {
     public string Version { get; set; } = "";

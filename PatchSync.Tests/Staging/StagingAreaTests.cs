@@ -510,7 +510,7 @@ public sealed class StagingAreaTests : IDisposable
         var content = TestTrees.Random(30_000, 4);
         _fx.Tree.Add("b/a2.bin", content);
         _fx.Tree.Add("a.bin", content);
-        // a.bin is tombstoned (plan decision e), so the index may read it (decision d).
+        // a.bin is tombstoned, so the index may read it.
         var release = await Release("2.0.0", [("a.bin", UpdateStrategy.Delete)]);
         var old = Path.Combine(_install, "a.bin");
         File.WriteAllBytes(old, content);

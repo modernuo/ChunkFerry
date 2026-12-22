@@ -27,7 +27,7 @@ namespace PatchSync.Tests.Benchmarks;
 /// <param name="ChunkCount">Chunk records in the new release.</param>
 /// <param name="BuildTime">Time to build the new release.</param>
 /// <param name="PlanTime">Time to index the old install with an empty cache (the first-index cost) plus planning.</param>
-/// <param name="Units">D9 diagnostics (UoPack plugin runs only).</param>
+/// <param name="Units">Unit diagnostics (UoPack plugin runs only).</param>
 public sealed record BenchmarkRow(
     string From, string To, string Mode, long ShippedBytes, long ChangedFileBytes, long WireBytes, int RequestCount,
     long BytesFromLocal, long ChunkTableBytes, int ChunkCount, TimeSpan BuildTime, TimeSpan PlanTime, UnitDiff? Units);
@@ -53,7 +53,7 @@ public static class DeltaBenchmark
     /// Builds each of <paramref name="versionDirs"/> once (version = the directory name; each build gets the previous
     /// manifest, so tombstones are real), then for each consecutive pair indexes the old directory read-only with an
     /// empty, never-saved <see cref="ChunkCache"/> and state <c>ManagedFiles</c> = the old release's listed paths, and
-    /// plans the new release with a single-range host. With the UoPack plugin registered, each row carries the D9
+    /// plans the new release with a single-range host. With the UoPack plugin registered, each row carries the
     /// <see cref="UnitDiagnostics"/>.
     /// </summary>
     /// <param name="managed">The releases' managed set; <see cref="ManagedSet.Exact"/> (the uo-pack preset) when null.</param>

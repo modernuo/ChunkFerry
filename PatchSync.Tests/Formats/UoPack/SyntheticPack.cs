@@ -71,8 +71,6 @@ public static class SyntheticPack
     public const int PageLogicalBytes = 192 * 1024;
     public const int PageChunkBytes = 64 * 1024;
 
-    // ---- File builders ----
-
     /// <summary>A Kind 3 file: <paramref name="logical"/> in <paramref name="chunkBytes"/> chunks, each a zstd frame.</summary>
     public static byte[] Kind3(uint magic, ReadOnlySpan<byte> logical, int chunkBytes, int level = 3) =>
         Chunked(magic, logical, chunkBytes, _ => level);
@@ -171,8 +169,6 @@ public static class SyntheticPack
             throw new InvalidOperationException("zstd compression failed.");
         return buffer[..written];
     }
-
-    // ---- Packs ----
 
     /// <summary>
     /// A small pack: 3 atlas pages (Kind 3, 64 KiB chunks), 2 map regions (Kind 3, one chunk), gumps.bin (300 ids,
@@ -330,8 +326,6 @@ public static class SyntheticPack
         }
         File.WriteAllBytes(System.IO.Path.Combine(directory, "manifest.json"), ms.ToArray());
     }
-
-    // ---- Content ----
 
     /// <summary>Seeded bytes that zstd compresses a few times: runs of 1–24 bytes over a 12-value alphabet.</summary>
     public static byte[] Compressible(Random rng, int length)

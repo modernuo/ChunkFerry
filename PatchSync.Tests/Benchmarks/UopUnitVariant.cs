@@ -9,7 +9,7 @@ namespace PatchSync.Tests.Benchmarks;
 /// It is never shipped; its id differs from <see cref="UopFormat.Id"/> so both can be built side by side.
 /// </summary>
 /// <param name="uncompressedEntriesAreUnits">
-/// True: every entry is a unit (uncompressed entries splittable above MaxSize), the tiling before the I2 decision.
+/// True: every entry is a unit (uncompressed entries splittable above MaxSize).
 /// False: only compressed entries are units and uncompressed entries are FastCDC gaps.
 /// </param>
 internal sealed class UopUnitVariant(string formatId, bool uncompressedEntriesAreUnits) : IFormatPlugin

@@ -15,7 +15,7 @@ using PatchSync.Tests.Infrastructure;
 namespace PatchSync.Tests.Planning;
 
 /// <summary>
-/// Plan decision (f): engine-maintained base hashes for <see cref="UpdateStrategy.UpdateIfNotModified"/> files, and
+/// Engine-maintained base hashes for <see cref="UpdateStrategy.UpdateIfNotModified"/> files, and
 /// <see cref="InstallStateTransition"/>, the install state a commit records.
 /// </summary>
 public sealed class UpdateIfNotModifiedTests : IDisposable

@@ -59,7 +59,7 @@ public sealed class UopLayoutReaderTests
     public void Skips_EmptySlots()
     {
         var file = Valid();
-        // Slot 0 of block 1: a non-zero offset with an empty range (F17) is skipped too.
+        // Slot 0 of block 1: a non-zero offset with an empty range is skipped too.
         BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(Slot(file, 1, 0) + 8), 0);
         BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(Slot(file, 1, 0) + 12), 0);
 
@@ -84,10 +84,8 @@ public sealed class UopLayoutReaderTests
 
     public static TheoryData<string> HostileCases =>
     [
-        // Ported from ContainerAssemblerHostileLayoutTests (the reader analogues).
         "entryCountHuge", "entryCountNegative", "blockOffsetMax", "blockOffsetNegative", "blockOffsetPastEof",
         "blockExtendsPastEof", "blockCountHuge",
-        // Reader-specific.
         "chainCycle", "chainSelfLoop", "blockAtLengthMinus11", "entryCountAboveRemaining", "entryPastEof",
         "entryOffsetNegative", "headerLengthNegative", "compressedSizeNegative", "decompressedSizeNegative",
         "entryRangeOverflow", "blockOverlapsHeader", "blocksOverlap", "badMagic", "truncatedHeader", "truncatedTable",

@@ -16,7 +16,7 @@ using PatchSync.Tests.Infrastructure;
 namespace PatchSync.Tests.Formats.UoPack;
 
 /// <summary>
-/// Release criterion 5, automated half: a client with the UoPack plugin patches a ModernUO client pack by fetching only
+/// A client with the UoPack plugin patches a ModernUO client pack by fetching only
 /// changed Kind 3 frames and record-store records (plus the table chunks around them) and copying the rest verbatim
 /// from its local files; the installed tree is byte-identical to the release.
 /// </summary>
@@ -113,8 +113,6 @@ public sealed class UoPackDeltaEndToEndTests
         public void Dispose() => Fx.Dispose();
     }
 
-    // ---- Release helpers ----
-
     private static HashSet<Hash256> Hashes(LoadedRelease release) => release.Chunks.Chunks.Select(c => c.Hash).ToHashSet();
 
     private static int FileIndex(LoadedRelease release, string path)
@@ -170,8 +168,6 @@ public sealed class UoPackDeltaEndToEndTests
         Assert.Equal(result.Summary.WireBytes, result.BytesDownloaded);
         Assert.DoesNotContain(result.Warnings, w => w.Code is PatchWarningCodes.FormatNotRegistered or PatchWarningCodes.FormatPluginFailed);
     }
-
-    // ---- Tests ----
 
     [Theory]
     [InlineData(CdnRangeMode.SingleRange)]
@@ -283,7 +279,7 @@ public sealed class UoPackDeltaEndToEndTests
     [Fact]
     public async Task RecompressFrame_DecodedSame_StoredDifferent_FetchedAndExact()
     {
-        // Review Focus 1: a frame re-encoded at another zstd level decodes to the same bytes, but units are identified by
+        // A frame re-encoded at another zstd level decodes to the same bytes, but units are identified by
         // their stored bytes, so it is fetched and the installed file is the published one.
         const int frame = 2;
         var v1 = SyntheticPack.Default(15);
