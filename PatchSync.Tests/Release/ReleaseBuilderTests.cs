@@ -31,8 +31,8 @@ public sealed class ReleaseBuilderTests : IDisposable
             .BuildAsync(_tree.Source, _tree.Output(out_), "1.0.0", o, null, CancellationToken.None);
 
     private ChunkTable ReadTable(ReleaseBuildResult r, string out_ = "out") =>
-        ChunkTableFormat.Read(File.ReadAllBytes(Path.Combine(_tree.Output(out_), "chunks.bin")),
-            r.Manifest.ChunkTable.ChunkCount, r.Manifest.Files.Count);
+        ReleaseMetadata.DecodeChunkTable(File.ReadAllBytes(Path.Combine(_tree.Output(out_), "chunks.bin.zst")),
+            r.Manifest.ChunkTable, r.Manifest.Files.Count);
 
     [Fact]
     public async Task Build_ProducesLayout()
@@ -41,8 +41,8 @@ public sealed class ReleaseBuilderTests : IDisposable
         _tree.Add("sub/b.bin", TestTrees.Random(3000, 2));
         var r = await Build(Opts());
         var o = _tree.Output();
-        Assert.True(File.Exists(Path.Combine(o, "manifest.json")));
-        Assert.True(File.Exists(Path.Combine(o, "chunks.bin")));
+        Assert.True(File.Exists(Path.Combine(o, "manifest.json.zst")));
+        Assert.True(File.Exists(Path.Combine(o, "chunks.bin.zst")));
         Assert.True(File.Exists(Path.Combine(o, "bundles", "0000.psb")));
         ReleaseValidator.Validate(r.Manifest, ReadTable(r));
         Assert.Equal(["a.bin", "sub/b.bin"], r.Manifest.Files.Select(f => f.Path));

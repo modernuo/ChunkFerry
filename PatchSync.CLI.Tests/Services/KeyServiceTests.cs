@@ -88,7 +88,7 @@ public sealed class KeyServiceTests : IDisposable
     {
         var a = NewKey("a.key");
         var b = NewKey("b.key");
-        var file = Path.Combine(_root, "release", "manifest.json");
+        var file = Path.Combine(_root, "release", "manifest.json.zst");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, """{"version":"1.0.0"}""");
 
@@ -123,7 +123,7 @@ public sealed class KeyServiceTests : IDisposable
     [Fact]
     public async Task Sign_KeyCannotLoad_Exit3()
     {
-        var file = Path.Combine(_root, "manifest.json");
+        var file = Path.Combine(_root, "manifest.json.zst");
         File.WriteAllText(file, "{}");
 
         var result = await _service.SignAsync(new SignRequest(file, [Path.Combine(_root, "missing.key")]), Ct);

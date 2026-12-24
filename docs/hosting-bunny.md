@@ -15,9 +15,9 @@ What a published channel looks like at the origin (one folder per channel):
 ```
 prod/channel.json                              current version pointer (signed)
 prod/channel.json.sig
-prod/versions/1.0.1/manifest.json              file list (signed)
-prod/versions/1.0.1/manifest.json.sig
-prod/versions/1.0.1/chunks.bin                 chunk table
+prod/versions/1.0.1/manifest.json.zst          file list (signed)
+prod/versions/1.0.1/manifest.json.zst.sig
+prod/versions/1.0.1/chunks.bin.zst             chunk table
 prod/versions/1.0.1/bundles/0000.psb           compressed chunks, read with range requests
 ```
 
@@ -50,7 +50,7 @@ Credentials for setup A: `PATCHSYNC_S3_ACCESS_KEY` / `PATCHSYNC_S3_SECRET_KEY`, 
 ### Upload by hand
 
 If you upload the tree yourself (setup B), keep the order `publish` uses, so players never see a `channel.json` that
-points at files that are not there yet: bundles and `chunks.bin`, then `manifest.json`, then `manifest.json.sig`,
+points at files that are not there yet: bundles and `chunks.bin.zst`, then `manifest.json.zst`, then `manifest.json.zst.sig`,
 then `channel.json.sig`, and `channel.json` last ([upload order](signing-and-keys.md#3-upload-order)). Upload the
 files byte for byte: any change to a `.json` file breaks its signature. Files written to a folder carry no
 `Cache-Control` header, so set the cache times in the pull zone instead (next section).
@@ -63,8 +63,8 @@ Not required. Launchers are native programs, not web pages, and CORS only applie
 
 | Objects | Cache | Why |
 |---|---|---|
-| `bundles/*.psb`, `chunks.bin`, `versions/<v>/manifest.json` | One year, immutable | A published version never changes; a new build is a new version folder. |
-| `channel.json`, `channel.json.sig`, `manifest.json.sig` | Short, or revalidate every time | `channel.json` is the pointer that moves on every publish and rollback; signatures can be replaced when you rotate keys. |
+| `bundles/*.psb`, `chunks.bin.zst`, `versions/<v>/manifest.json.zst` | One year, immutable | A published version never changes; a new build is a new version folder. |
+| `channel.json`, `channel.json.sig`, `manifest.json.zst.sig` | Short, or revalidate every time | `channel.json` is the pointer that moves on every publish and rollback; signatures can be replaced when you rotate keys. |
 
 In setup A, `publish` already sets these as `Cache-Control` headers on the objects (`public, max-age=31536000,
 immutable` and `no-cache`); configure the pull zone to respect the origin's cache headers. In setup B, or if you set a
@@ -99,9 +99,9 @@ does not honour it, the patch still succeeds and reports `multirange-unsupported
 ## 6. Never compress `bundles/`
 
 Do not enable compression or image and content optimisation (for example Bunny Optimizer, or edge rules that change
-bodies) for `bundles/` or `chunks.bin`. Bundles are already zstd-compressed, and a compressed range response no
+bodies) for `bundles/` or `chunks.bin.zst`. Bundles are already zstd-compressed, and a compressed range response no
 longer matches the byte offsets the manifest records, so PatchSync refuses it (`network.cdnError`). Nothing may
-rewrite `channel.json`, `manifest.json` or the `.sig` files either: any byte change breaks the signature.
+rewrite `channel.json`, `manifest.json.zst` or the `.sig` files either: any byte change breaks the signature.
 
 ## 7. Cost notes
 

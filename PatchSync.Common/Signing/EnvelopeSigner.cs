@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace PatchSync.Common.Signing;
 
 /// <summary>
-/// Produces envelope entries over the exact bytes of a signed file (<c>manifest.json</c>, <c>channel.json</c>); no
+/// Produces envelope entries over the exact bytes of a signed file (<c>manifest.json.zst</c>, <c>channel.json</c>); no
 /// canonicalization.
 /// </summary>
 public static class EnvelopeSigner

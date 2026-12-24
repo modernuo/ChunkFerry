@@ -23,7 +23,7 @@ namespace PatchSync.Tests.Benchmarks;
 /// <param name="WireBytes">Bundle bytes the patch downloads (<see cref="PlanSummary.WireBytes"/>, single-range host).</param>
 /// <param name="RequestCount">HTTP range requests of the patch.</param>
 /// <param name="BytesFromLocal">Bytes copied from the old install.</param>
-/// <param name="ChunkTableBytes">Size of the new release's <c>chunks.bin</c>.</param>
+/// <param name="ChunkTableBytes">Size of the new release's <c>chunks.bin.zst</c>.</param>
 /// <param name="ChunkCount">Chunk records in the new release.</param>
 /// <param name="BuildTime">Time to build the new release.</param>
 /// <param name="PlanTime">Time to index the old install with an empty cache (the first-index cost) plus planning.</param>

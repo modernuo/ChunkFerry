@@ -387,7 +387,7 @@ public sealed class PatchClientOptions
     /// </remarks>
     public bool RequireSignature { get; init; } = true;
 
-    /// <summary>Checks <c>manifest.json</c> before it is parsed; null selects one from <see cref="TrustedKeys"/>.</summary>
+    /// <summary>Checks <c>manifest.json.zst</c> before it is parsed; null selects one from <see cref="TrustedKeys"/>.</summary>
     /// <remarks>
     /// When signatures are required a custom verifier must implement <see cref="IAuthenticatingManifestVerifier"/>,
     /// or every release it loads is refused.

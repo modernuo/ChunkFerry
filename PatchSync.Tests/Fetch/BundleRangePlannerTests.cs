@@ -25,7 +25,7 @@ public sealed class BundleRangePlannerTests
             Version = "1.0.0",
             BuildDate = DateTime.UnixEpoch,
             Chunking = ChunkingParameters.From("fastcdc-v1", ChunkingOptions.LargeFiles),
-            ChunkTable = new ChunkTableRef(ReleaseLayout.ChunkTableFileName, ms.Length, new string('0', 64), records.Length),
+            ChunkTable = new ChunkTableRef(ReleaseLayout.ChunkTableFileName, ms.Length, new string('0', 64), records.Length, ms.Length),
             Bundles = Enumerable.Range(0, bundleCount).Select(b => new BundleRef(ReleaseLayout.BundlePath(b), 1L << 40)).ToArray(),
             Files = [new ReleaseFile { Path = "f.bin", Size = 0, Sha256 = new string('0', 64) }],
         };

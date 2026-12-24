@@ -24,7 +24,7 @@ var options = new PatchClientOptions
     RequireSignature = true, // the default: unsigned or tampered releases are refused, and no key throws
 };
 using var client = new PatchSyncClient(new HttpStorageProvider(new Uri("https://patch.example.com/prod/")), options);
-var release = await client.GetCurrentReleaseAsync();   // channel.json and manifest.json, both signature-checked
+var release = await client.GetCurrentReleaseAsync();   // channel.json and manifest.json.zst, both signature-checked
 await client.PatchAsync(@"C:\Games\MyShard", release); // downloads only what changed; crash-safe commit
 ```
 

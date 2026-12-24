@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace PatchSync.Common.Signing;
 
 /// <summary>
-/// Checks a <c>.sig</c> envelope against the exact bytes of the signed file (<c>manifest.json</c> or <c>channel.json</c>)
+/// Checks a <c>.sig</c> envelope against the exact bytes of the signed file (<c>manifest.json.zst</c> or <c>channel.json</c>)
 /// and a set of trusted keys.
 /// </summary>
 public static class SignatureEnvelopeVerifier

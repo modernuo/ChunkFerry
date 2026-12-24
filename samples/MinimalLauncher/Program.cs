@@ -170,7 +170,7 @@ public static class Program
         // channel.json is for another channel, or older than the one this install already used.
         ChannelMismatchException or StaleChannelException =>
             (VerificationFailed, $"update rejected: {ex.Message}"),
-        // channel.json or manifest.json is unsigned, signed by a key you do not trust, or tampered with.
+        // channel.json or manifest.json.zst is unsigned, signed by a key you do not trust, or tampered with.
         ManifestSignatureException s =>
             (VerificationFailed, $"update rejected: signature ({s.Reason}): {s.Message}"),
         // A release (or channel.json) that fails its own checks. Nothing was changed.

@@ -16,7 +16,7 @@ namespace PatchSync.CLI.Tests;
 /// </summary>
 internal static class ReleaseTestHelper
 {
-    /// <summary>Writes {channelDir}/channel.json naming <paramref name="version"/>, bound to its manifest.json in {channelDir}/versions/.</summary>
+    /// <summary>Writes {channelDir}/channel.json naming <paramref name="version"/>, bound to its manifest.json.zst in {channelDir}/versions/.</summary>
     public static void WriteChannelJson(string channelDir, string channelId, string version, long sequence = 1)
     {
         var manifest = File.ReadAllBytes(Path.Combine(channelDir, "versions", version, ReleaseLayout.ManifestFileName));
@@ -99,8 +99,7 @@ internal static class ReleaseTestHelper
             var outcome = await BuildAsync(workspace, channel, version, input);
 
             var manifestPath = workspace.GetManifestPath(channel, version);
-            var manifest = JsonSerializer.Deserialize(
-                File.ReadAllBytes(manifestPath), ReleaseManifestJsonContext.Default.ReleaseManifest)!;
+            var manifest = ReleaseMetadata.DecodeManifest(File.ReadAllBytes(manifestPath));
             var edited = manifest with
             {
                 Files = manifest.Files.Select(f =>
@@ -110,7 +109,7 @@ internal static class ReleaseTestHelper
                 }).ToList()
             };
             File.WriteAllBytes(manifestPath,
-                JsonSerializer.SerializeToUtf8Bytes(edited, ReleaseManifestJsonContext.Default.ReleaseManifest));
+                ReleaseMetadata.EncodeManifest(edited));
             return outcome;
         }
         finally

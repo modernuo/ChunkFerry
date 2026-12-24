@@ -11,13 +11,12 @@ namespace PatchSync.Common.Release;
 [JsonSerializable(typeof(ManagedRuleKind))]
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-    WriteIndented = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 internal partial class ReleaseManifestJsonContext : JsonSerializerContext;
 
 /// <summary>
-/// AOT-safe JSON metadata for <c>manifest.json</c>: pass <see cref="TypeInfo"/> to <see cref="System.Text.Json.JsonSerializer"/>
-/// to read or write a <see cref="ReleaseManifest"/> exactly as the SDK does (camelCase, indented, nulls omitted).
+/// AOT-safe JSON metadata for the JSON inside <c>manifest.json.zst</c>: pass <see cref="TypeInfo"/> to <see cref="System.Text.Json.JsonSerializer"/>
+/// to read or write a <see cref="ReleaseManifest"/> exactly as the SDK does (camelCase, compact, nulls omitted). For the file itself use <see cref="ReleaseMetadata"/>.
 /// </summary>
 public static class ReleaseManifestJson
 {

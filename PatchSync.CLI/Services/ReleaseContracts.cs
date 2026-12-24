@@ -49,7 +49,7 @@ public sealed record BuildRequest(
     ManagedSet? Managed = null,
     int? CompressionLevel = null);
 
-/// <param name="Signed">manifest.json was signed; <paramref name="KeyId"/> is the first signer, <paramref name="KeyIds"/> all of them.</param>
+/// <param name="Signed">manifest.json.zst was signed; <paramref name="KeyId"/> is the first signer, <paramref name="KeyIds"/> all of them.</param>
 /// <param name="PreviousRelease"><c>channel/version</c> the delete entries were computed against; null when there was none.</param>
 /// <param name="Comparison">Against <see cref="BuildRequest.Base"/>, when one was given.</param>
 /// <param name="DryRun">Nothing was built: the sizes are zero.</param>
@@ -118,7 +118,7 @@ public sealed record PublishRequest(
     string? SigningKeyPath = null,
     bool SkipChannelJson = false);
 
-/// <param name="UploadedObjects">Objects written (manifest.json and every <c>.sig</c> are always written).</param>
+/// <param name="UploadedObjects">Objects written (manifest.json.zst and every <c>.sig</c> are always written).</param>
 /// <param name="SkippedObjects">Objects already on the target with the same size (same build, resumed).</param>
 /// <param name="ChannelJsonUrl">Public URL (or, for a folder target, path) of channel.json.</param>
 /// <param name="ChannelJsonUpdated">False with <see cref="PublishRequest.SkipChannelJson"/>.</param>
@@ -139,7 +139,7 @@ public sealed record PublishResult(
 /// Copies a built <paramref name="Version"/> of <paramref name="FromChannel"/> into <paramref name="ToChannel"/> as a staged
 /// version (local only; <c>publish</c> uploads and signs it).
 /// </summary>
-/// <param name="As">The target version name. Null: the same name. A rename rewrites manifest.json and drops its stale <c>.sig</c>.</param>
+/// <param name="As">The target version name. Null: the same name. A rename rewrites manifest.json.zst and drops its stale <c>.sig</c>.</param>
 /// <param name="Force">Replace a target version that already exists.</param>
 public sealed record PromoteRequest(
     string WorkspacePath,

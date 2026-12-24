@@ -49,7 +49,7 @@ public sealed class WorkspaceBuildRequest
     public DateTime? BuildDate { get; init; }
 }
 
-/// <param name="SignedBy">Key ids that signed manifest.json; empty when the build is unsigned.</param>
+/// <param name="SignedBy">Key ids that signed manifest.json.zst; empty when the build is unsigned.</param>
 /// <param name="PreviousRelease">"channel/version" the delete entries were computed against; null when there was none
 /// (no earlier version with build metadata and no base version).</param>
 /// <param name="ExcludedPaths">Files and folders under the input that were left out as the workspace's own (relative, '/').</param>
@@ -138,9 +138,7 @@ public sealed class WorkspaceBuildService
         var path = _workspace.GetManifestPath(from.Channel, from.Version);
         try
         {
-            await using var stream = File.OpenRead(path);
-            var manifest = await JsonSerializer.DeserializeAsync(stream, ReleaseManifestJson.TypeInfo, ct)
-                ?? throw new InvalidReleaseException("manifest.json is empty.");
+            var manifest = ReleaseMetadata.DecodeManifest(await File.ReadAllBytesAsync(path, ct));
             ReleaseValidator.Validate(manifest);
             return (manifest, $"{from.Channel}/{from.Version}");
         }
@@ -270,7 +268,7 @@ public sealed class WorkspaceBuildService
         {
             // Only a directory this build created is removed. A pre-existing version (build --force, possibly
             // already published) is left alone: the builder may have failed before touching it (scan, names,
-            // chunking, cancellation), and if it failed after clearing the old output there is no manifest.json
+            // chunking, cancellation), and if it failed after clearing the old output there is no manifest.json.zst
             // (written last, tmp + move), so publish rejects the directory.
             buildLock.Dispose();
             if (!versionExisted) TryDeleteDirectory(versionPath);

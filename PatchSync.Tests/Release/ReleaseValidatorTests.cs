@@ -16,7 +16,7 @@ public class ReleaseValidatorTests
         Version = version,
         BuildDate = DateTime.UnixEpoch,
         Chunking = new ChunkingParameters(algorithm, 16 * 1024, 64 * 1024, maxSize, 2),
-        ChunkTable = new ChunkTableRef("chunks.bin", 100, Zero, 1),
+        ChunkTable = new ChunkTableRef("chunks.bin.zst", 100, Zero, 1, 200),
         Bundles = [new BundleRef(ReleaseLayout.BundlePath(0), bundleSize)],
         Files = (files ?? [File("a.bin", 100)]).ToList(),
         Managed = managed ?? ManagedSet.Exact,
@@ -182,7 +182,7 @@ public class ReleaseValidatorTests
     public void Json_RoundTrip_UsesCamelCase_AndOtherSchemaIsRejected()
     {
         var json = System.Text.Json.JsonSerializer.Serialize(Manifest(), ReleaseManifestJsonContext.Default.ReleaseManifest);
-        Assert.Contains("\"schemaVersion\": 1", json);
+        Assert.Contains("\"schemaVersion\":1", json);
         Assert.Contains("\"chunkTable\"", json);
         Assert.Contains("\"buildDate\"", json);
         Assert.DoesNotContain("\"metadata\"", json);
@@ -191,21 +191,21 @@ public class ReleaseValidatorTests
         Assert.Equal("a.bin", back.Files[0].Path);
 
         var other = System.Text.Json.JsonSerializer.Deserialize(
-            json.Replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"), ReleaseManifestJsonContext.Default.ReleaseManifest)!;
+            json.Replace("\"schemaVersion\":1", "\"schemaVersion\":2"), ReleaseManifestJsonContext.Default.ReleaseManifest)!;
         Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(other));
     }
 
     [Fact]
     public void Rejects_ChunkTablePathMismatch() =>
         Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(
-            Manifest() with { ChunkTable = new ChunkTableRef("other.bin", 100, Zero, 1) }));
+            Manifest() with { ChunkTable = new ChunkTableRef("other.bin", 100, Zero, 1, 200) }));
 
     [Theory]
     [InlineData(0L)]
     [InlineData(512L * 1024 * 1024 + 1)]
     public void Rejects_ChunkTableSizeOutOfRange(long size) =>
         Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(
-            Manifest() with { ChunkTable = new ChunkTableRef("chunks.bin", size, Zero, 1) }));
+            Manifest() with { ChunkTable = new ChunkTableRef("chunks.bin.zst", size, Zero, 1, 200) }));
 
     [Theory]
     [InlineData("ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789")]
@@ -217,7 +217,7 @@ public class ReleaseValidatorTests
         Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(
             Manifest([new ReleaseFile { Path = "a", Size = 0, Sha256 = Zero, BaseHash = sha }])));
         Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(
-            Manifest() with { ChunkTable = new ChunkTableRef("chunks.bin", 100, sha, 1) }));
+            Manifest() with { ChunkTable = new ChunkTableRef("chunks.bin.zst", 100, sha, 1, 200) }));
     }
 
     [Fact]

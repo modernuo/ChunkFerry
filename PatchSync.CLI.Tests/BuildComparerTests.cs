@@ -357,7 +357,7 @@ public class BuildComparerTests : IDisposable
             Version = version,
             BuildDate = DateTime.UtcNow,
             Chunking = ChunkingParameters.From("fastcdc-v1", ChunkingOptions.LargeFiles),
-            ChunkTable = new ChunkTableRef("chunks.bin", 1, new string('0', 64), 0),
+            ChunkTable = new ChunkTableRef("chunks.bin.zst", 1, new string('0', 64), 0, 24),
             Bundles = [],
             Files = files.Select(f => new ReleaseFile
             {

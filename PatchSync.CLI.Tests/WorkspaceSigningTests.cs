@@ -162,7 +162,7 @@ public sealed class WorkspaceSigningTests : IDisposable
 
         Assert.Equal([key.KeyId], outcome.SignedBy);
         var versionDir = workspace.GetVersionPath("prod", "1.0.0");
-        Assert.True(File.Exists(Path.Combine(versionDir, "manifest.json.sig")));
+        Assert.True(File.Exists(Path.Combine(versionDir, "manifest.json.zst.sig")));
 
         var loaded = await ManifestLoader.LoadAsync(new LocalStorageProvider(versionDir), "", "1.0.0",
             new TestSignatureVerifier(key.PublicKey), CancellationToken.None);

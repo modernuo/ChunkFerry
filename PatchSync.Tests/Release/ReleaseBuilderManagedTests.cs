@@ -36,8 +36,8 @@ public sealed class ReleaseBuilderManagedTests : IDisposable
             .BuildAsync(_tree.Source, _tree.Output(out_), version, o, null, CancellationToken.None);
 
     private ChunkTable ReadTable(ReleaseBuildResult r, string out_ = "out") =>
-        ChunkTableFormat.Read(File.ReadAllBytes(Path.Combine(_tree.Output(out_), "chunks.bin")),
-            r.Manifest.ChunkTable.ChunkCount, r.Manifest.Files.Count);
+        ReleaseMetadata.DecodeChunkTable(File.ReadAllBytes(Path.Combine(_tree.Output(out_), "chunks.bin.zst")),
+            r.Manifest.ChunkTable, r.Manifest.Files.Count);
 
     private void Remove(string relativePath) => File.Delete(Path.Combine(_tree.Source, relativePath));
 
@@ -271,7 +271,7 @@ public sealed class ReleaseBuilderManagedTests : IDisposable
         Assert.Contains("needs two releases", ex.Message);
         Assert.Contains($"'{before}'", ex.Message);
         Assert.Contains($"'{after}'", ex.Message);
-        Assert.False(File.Exists(Path.Combine(_tree.Output("v2"), "manifest.json")));
+        Assert.False(File.Exists(Path.Combine(_tree.Output("v2"), "manifest.json.zst")));
 
         // The validator does not exempt Delete entries either: a hand-written manifest with both is rejected.
         var listed = await Build(Opts(), "2.0.0", "v2-plain");

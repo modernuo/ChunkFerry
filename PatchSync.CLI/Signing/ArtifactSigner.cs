@@ -1,12 +1,13 @@
+using PatchSync.Common.Release;
 using PatchSync.Common.Signing;
 
 namespace PatchSync.CLI.Signing;
 
-/// <summary>Writes <c>.sig</c> envelopes beside <c>manifest.json</c> and <c>channel.json</c>.</summary>
+/// <summary>Writes <c>.sig</c> envelopes beside <c>manifest.json.zst</c> and <c>channel.json</c>.</summary>
 public static class ArtifactSigner
 {
     /// <summary>File names <see cref="SignTree"/> signs.</summary>
-    public static readonly string[] SignedFileNames = ["manifest.json", "channel.json"];
+    public static readonly string[] SignedFileNames = [ReleaseLayout.ManifestFileName, "channel.json"];
 
     /// <summary>
     /// Signs the exact bytes of <paramref name="filePath"/> and writes <c>&lt;file&gt;.sig</c> atomically. Without
@@ -86,11 +87,11 @@ public static class ArtifactSigner
         return envelope;
     }
 
-    /// <summary>Signs every <c>manifest.json</c> and <c>channel.json</c> under <paramref name="directory"/>. Returns the <c>.sig</c> paths written.</summary>
+    /// <summary>Signs every <c>manifest.json.zst</c> and <c>channel.json</c> under <paramref name="directory"/>. Returns the <c>.sig</c> paths written.</summary>
     public static IReadOnlyList<string> SignTree(string directory, IReadOnlyList<SigningKey> keys, bool add)
     {
         var written = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(directory, "*.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             if (Array.IndexOf(SignedFileNames, Path.GetFileName(file)) >= 0)
                 written.Add(SignFile(file, keys, add));

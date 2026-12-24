@@ -20,7 +20,7 @@ public sealed record KeygenRequest(string OutPath, bool Force = false, bool Plai
 public sealed record KeygenResult(string KeyId, string PrivatePath, string PublicPemPath, string PublicKeyBase64, bool DpapiProtected);
 
 /// <summary>
-/// Signs <paramref name="Path"/> (manifest.json or channel.json) or every such file under a folder, writing <c>.sig</c> beside each.
+/// Signs <paramref name="Path"/> (manifest.json.zst or channel.json) or every such file under a folder, writing <c>.sig</c> beside each.
 /// </summary>
 /// <param name="KeyPaths">Private key files. Empty: <c>PATCHSYNC_SIGNING_KEY</c>.</param>
 /// <param name="Add">Keep existing signatures and add these (key rotation).</param>

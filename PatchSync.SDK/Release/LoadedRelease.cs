@@ -22,4 +22,20 @@ public sealed record LoadedRelease(ReleaseManifest Manifest, ChunkTable Chunks, 
     /// sequence lower than the one the install recorded for the same channel.
     /// </summary>
     public long? ChannelSequence { get; internal init; }
+
+    /// <summary>Provider-relative path of bundle <paramref name="index"/>, in this release or an earlier one beside it.</summary>
+    /// <exception cref="InvalidReleaseException">
+    /// The bundle is an earlier release's, but <see cref="VersionPrefix"/> does not end in <c>versions/{version}/</c>.
+    /// </exception>
+    internal string BundlePath(int index)
+    {
+        var bundle = Manifest.Bundles[index];
+        if (bundle.Version is null) return VersionPrefix + bundle.Path;
+        var own = ReleaseLayout.VersionPrefix(Manifest.Version);
+        if (!VersionPrefix.EndsWith(own, StringComparison.Ordinal)
+            || (VersionPrefix.Length > own.Length && VersionPrefix[^(own.Length + 1)] != '/'))
+            throw new InvalidReleaseException(
+                $"The release uses bundles of version '{bundle.Version}', so it must be loaded from '{own}', not '{VersionPrefix}'.");
+        return VersionPrefix[..^own.Length] + ReleaseLayout.VersionPrefix(bundle.Version) + bundle.Path;
+    }
 }

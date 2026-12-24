@@ -43,9 +43,9 @@ public sealed class ManifestLoaderTests : IDisposable
         Assert.Equal("versions/1.0.0/", r.VersionPrefix);
         Assert.Equal(2, r.Manifest.Files.Count);
         Assert.Equal(2, r.Chunks.FileCount);
-        var raw = File.ReadAllBytes(Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json"));
+        var raw = File.ReadAllBytes(Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json.zst"));
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(raw)), r.ManifestSha256);
-        Assert.Equal(["versions/1.0.0/manifest.json", "versions/1.0.0/chunks.bin"], _fx.Cdn.Requests.Select(x => x.Path));
+        Assert.Equal(["versions/1.0.0/manifest.json.zst", "versions/1.0.0/chunks.bin.zst"], _fx.Cdn.Requests.Select(x => x.Path));
     }
 
     [Fact]
@@ -54,16 +54,16 @@ public sealed class ManifestLoaderTests : IDisposable
         await BuildSample();
         var verifier = new RecordingVerifier(new ManifestVerificationException("bad signature"));
         await Assert.ThrowsAsync<ManifestVerificationException>(() => Load(verifier: verifier));
-        Assert.Equal(File.ReadAllBytes(Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json")), verifier.Seen);
-        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin"));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json.zst")), verifier.Seen);
+        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin.zst"));
     }
 
     [Fact]
     public async Task Load_VerifierRunsBeforeJsonParsing()
     {
         await BuildSample();
-        var path = Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json");
-        File.WriteAllText(path, "{ not json");
+        var path = Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json.zst");
+        ManifestFile.WriteJson(path, "{ not json");
         var verifier = new RecordingVerifier(new ManifestVerificationException("no"));
         await Assert.ThrowsAsync<ManifestVerificationException>(() => Load(verifier: verifier));
         Assert.NotNull(verifier.Seen);
@@ -74,50 +74,50 @@ public sealed class ManifestLoaderTests : IDisposable
     public async Task Load_RejectsSchemaVersion3()
     {
         await BuildSample();
-        var path = Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json");
-        var node = JsonNode.Parse(File.ReadAllText(path))!;
+        var path = Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json.zst");
+        var node = JsonNode.Parse(ManifestFile.ReadJson(path))!;
         node["schemaVersion"] = 3;
-        File.WriteAllText(path, node.ToJsonString());
+        ManifestFile.WriteJson(path, node.ToJsonString());
         var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() => Load());
         Assert.Contains("schemaVersion", ex.Message);
-        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin"));
+        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin.zst"));
     }
 
     [Fact]
     public async Task Load_RejectsUnknownStrategy_NamingTheField()
     {
         await BuildSample();
-        var path = Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json");
-        var node = JsonNode.Parse(File.ReadAllText(path))!;
+        var path = Path.Combine(_fx.VersionDirectory("1.0.0"), "manifest.json.zst");
+        var node = JsonNode.Parse(ManifestFile.ReadJson(path))!;
         node["files"]![0]!["strategy"] = "Frobnicate";
-        File.WriteAllText(path, node.ToJsonString());
+        ManifestFile.WriteJson(path, node.ToJsonString());
         var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() => Load());
-        Assert.StartsWith("manifest.json is not valid", ex.Message);
+        Assert.StartsWith("manifest.json.zst is not valid", ex.Message);
         Assert.Contains("$.files[0].strategy", ex.Message);
-        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin"));
+        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin.zst"));
     }
 
     [Fact]
     public async Task Load_RejectsStaleChunkTable()
     {
         await BuildSample("1.0.0", seed: 1);
-        // Same version re-published with different content; the CDN still serves the old chunks.bin.
-        var oldTable = File.ReadAllBytes(Path.Combine(_fx.VersionDirectory("1.0.0"), "chunks.bin"));
+        // Same version re-published with different content; the CDN still serves the old chunks.bin.zst.
+        var oldTable = File.ReadAllBytes(Path.Combine(_fx.VersionDirectory("1.0.0"), "chunks.bin.zst"));
         Directory.Delete(_fx.VersionDirectory("1.0.0"), true);
         File.Delete(Path.Combine(_fx.Tree.Source, "a.bin"));
         _fx.Tree.Add("a.bin", TestTrees.Random(9000, 77));
         await _fx.BuildAsync("1.0.0");
-        File.WriteAllBytes(Path.Combine(_fx.VersionDirectory("1.0.0"), "chunks.bin"), oldTable);
+        File.WriteAllBytes(Path.Combine(_fx.VersionDirectory("1.0.0"), "chunks.bin.zst"), oldTable);
 
         var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() => Load());
-        Assert.Contains("chunks.bin does not match manifest (stale CDN cache?)", ex.Message);
+        Assert.Contains("chunks.bin.zst does not match manifest (stale CDN cache?)", ex.Message);
     }
 
     [Fact]
     public async Task Load_RejectsSameSizeTamperedChunkTable()
     {
         await BuildSample();
-        var path = Path.Combine(_fx.VersionDirectory("1.0.0"), "chunks.bin");
+        var path = Path.Combine(_fx.VersionDirectory("1.0.0"), "chunks.bin.zst");
         var bytes = File.ReadAllBytes(path);
         bytes[^1] ^= 1;
         File.WriteAllBytes(path, bytes);
@@ -129,7 +129,7 @@ public sealed class ManifestLoaderTests : IDisposable
     public async Task Load_RejectsOversizeChunkTable_WithoutReadingItAll()
     {
         await BuildSample();
-        var path = Path.Combine(_fx.VersionDirectory("1.0.0"), "chunks.bin");
+        var path = Path.Combine(_fx.VersionDirectory("1.0.0"), "chunks.bin.zst");
         var bytes = File.ReadAllBytes(path);
         File.WriteAllBytes(path, [.. bytes, .. new byte[100_000]]);
         var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() => Load());
@@ -141,11 +141,11 @@ public sealed class ManifestLoaderTests : IDisposable
     {
         var dir = _fx.VersionDirectory("9.9.9");
         Directory.CreateDirectory(dir);
-        await using (var f = File.Create(Path.Combine(dir, "manifest.json")))
+        await using (var f = File.Create(Path.Combine(dir, "manifest.json.zst")))
             f.SetLength(ManifestLoader.MaxManifestSize + 1);
         var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() => Load("9.9.9"));
         Assert.Contains("64", ex.Message.Replace("67108864", "64"));
-        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin"));
+        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin.zst"));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public sealed class ManifestLoaderTests : IDisposable
     {
         var dir = _fx.VersionDirectory("2.0.0");
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "manifest.json"), "{ nope");
+        ManifestFile.WriteJson(Path.Combine(dir, "manifest.json.zst"), "{ nope");
         await Assert.ThrowsAsync<InvalidReleaseException>(() => Load("2.0.0"));
     }
 
@@ -183,7 +183,7 @@ public sealed class ManifestLoaderTests : IDisposable
             ManifestLoader.LoadAsync(_fx.Storage, ReleaseFixture.Prefix("1.1.0"), "1.1.0", UnsignedManifestVerifier.Instance, CancellationToken.None));
         Assert.Contains("'1.0.0'", ex.Message);
         Assert.Contains("'1.1.0'", ex.Message);
-        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin"));
+        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin.zst"));
     }
 
     [Theory]
@@ -230,10 +230,10 @@ public sealed class ManifestLoaderTests : IDisposable
         await BuildSample();
         var pin = (await Load()).Manifest.ChunkTable;
 
-        // manifest.json: a body one byte over the cap (never buffered past cap + 1).
+        // manifest.json.zst: a body one byte over the cap (never buffered past cap + 1).
         var oversizeManifest = new LyingHandler(_fx.CdnRoot, lie)
         {
-            Override = path => path.EndsWith("manifest.json") ? new ZeroStream(ManifestLoader.MaxManifestSize + 1) : null,
+            Override = path => path.EndsWith("manifest.json.zst") ? new ZeroStream(ManifestLoader.MaxManifestSize + 1) : null,
         };
         using (var client = new HttpClient(oversizeManifest) { BaseAddress = new Uri("http://cdn.test/") })
         using (var storage = new PatchSync.SDK.Storage.HttpStorageProvider(client))
@@ -243,11 +243,11 @@ public sealed class ManifestLoaderTests : IDisposable
             Assert.Contains("limit", ex.Message);
         }
 
-        // chunks.bin: the pinned bytes plus trailing data.
-        var table = File.ReadAllBytes(Path.Combine(_fx.VersionDirectory("1.0.0"), "chunks.bin"));
+        // chunks.bin.zst: the pinned bytes plus trailing data.
+        var table = File.ReadAllBytes(Path.Combine(_fx.VersionDirectory("1.0.0"), "chunks.bin.zst"));
         var longTable = new LyingHandler(_fx.CdnRoot, lie)
         {
-            Override = path => path.EndsWith("chunks.bin") ? new MemoryStream([.. table, .. new byte[4096]]) : null,
+            Override = path => path.EndsWith("chunks.bin.zst") ? new MemoryStream([.. table, .. new byte[4096]]) : null,
         };
         using (var client = new HttpClient(longTable) { BaseAddress = new Uri("http://cdn.test/") })
         using (var storage = new PatchSync.SDK.Storage.HttpStorageProvider(client))

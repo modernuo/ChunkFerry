@@ -135,7 +135,7 @@ public sealed record InitResult(
 /// <param name="IncludeVersions">List the built versions of the reported channels.</param>
 /// <param name="FilesOfVersion">List the files of this built version.</param>
 /// <param name="ManifestPath">
-/// Summarize a release manifest: a <c>manifest.json</c> path, a version folder, or an http(s)/file URL of either. Needs
+/// Summarize a release manifest: a <c>manifest.json.zst</c> path, a version folder, or an http(s)/file URL of either. Needs
 /// no workspace.
 /// </param>
 public sealed record StatusRequest(

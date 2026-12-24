@@ -235,7 +235,7 @@ public static class CliBuilder
         var channel = new Option<string?>("--channel", "-c") { Description = "Only this channel (files: default channel)" };
         var versions = new Option<bool>("--versions") { Description = "List built versions" };
         var files = new Option<string?>("--files") { Description = "List the files of a built version" };
-        var manifest = new Option<string?>("--manifest") { Description = "Summarize a manifest.json or version folder (path or URL); needs no workspace" };
+        var manifest = new Option<string?>("--manifest") { Description = "Summarize a manifest.json.zst or version folder (path or URL); needs no workspace" };
 
         var command = new Command("status", "Show the workspace, channels, versions, files or a manifest summary")
         {
@@ -569,7 +569,7 @@ public static class CliBuilder
 
     private static Command BuildSignCommand(Cli cli)
     {
-        var path = new Argument<string>("path") { Description = "manifest.json or channel.json, or a folder holding them" };
+        var path = new Argument<string>("path") { Description = "manifest.json.zst or channel.json, or a folder holding them" };
         var key = new Option<string[]>("--key", "-k")
         {
             Description = "Private key file; repeat for several keys (default: PATCHSYNC_SIGNING_KEY)",
@@ -577,7 +577,7 @@ public static class CliBuilder
         };
         var add = new Option<bool>("--add") { Description = "Keep existing signatures and add these (key rotation)" };
 
-        var command = new Command("sign", "Sign manifest.json and channel.json files") { path, key, add };
+        var command = new Command("sign", "Sign manifest.json.zst and channel.json files") { path, key, add };
 
         cli.SetAction(command, async (p, writer, ct) =>
         {

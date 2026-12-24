@@ -38,9 +38,14 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 #### Hosting format
 
 - A published release is plain static files, so any CDN or bucket that serves HTTP range requests can host it:
-  `channel.json` points at the current version, and `versions/<version>/` holds `manifest.json` (schema 1), its
-  signature `manifest.json.sig`, the chunk table `chunks.bin` and the chunk bundles `bundles/*.psb`. No server-side
-  code, no per-version patch files.
+  `channel.json` points at the current version, and `versions/<version>/` holds `manifest.json.zst` (schema 1), its
+  signature `manifest.json.zst.sig`, the chunk table `chunks.bin.zst` and the chunk bundles `bundles/*.psb`. No server-side
+  code, no per-version patch files. The manifest and the chunk table are zstd-compressed; hashes and signatures cover the
+  compressed files.
+- Programs (ELF, Mach-O and `#!/` scripts) are flagged in the manifest when a version is built, on any OS, and Linux and
+  macOS clients make them executable.
+- Clients can read chunk bundles of earlier versions of the same channel, for a later tool that shares them. This
+  version's `build` always makes self-contained versions.
 - Files are split with content-defined chunking (`fastcdc-v1`: 16 KiB minimum, 64 KiB average, 256 KiB maximum
   chunks). Each chunk is stored once per version as its own zstd frame, deduplicated across files, in bundles of
   about 64 MiB.
@@ -56,13 +61,13 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 
 #### Signing
 
-- `manifest.json` and `channel.json` are signed with ECDSA P-256 / SHA-256. The `.sig` file can hold several
+- `manifest.json.zst` and `channel.json` are signed with ECDSA P-256 / SHA-256. The `.sig` file can hold several
   signatures, so a release can be signed with an old and a new key during key rotation.
 - The client checks the signature against the trusted public keys before it parses the file or touches the
   install. A manifest that fails is rejected before any file is written; a downloaded chunk or file whose SHA-256
   does not match is never installed.
 - `channel.json` names its channel, a `sequence` raised by every publish and rollback, and the SHA-256 of the
-  current `manifest.json`. A client refuses another channel's file (when it sets `ExpectedChannelId`), a manifest
+  current `manifest.json.zst`. A client refuses another channel's file (when it sets `ExpectedChannelId`), a manifest
   other than the one named, and, per install, an older `channel.json` than the one it was last updated from, so a
   replayed signed file cannot downgrade an installed client.
 - Private keys from `patchsync keygen` are DPAPI-protected on Windows by default, and `0600` PEM files on Linux and

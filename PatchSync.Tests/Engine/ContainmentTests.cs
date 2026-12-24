@@ -52,15 +52,15 @@ public sealed class ContainmentTests : IDisposable
         IReadOnlyList<(string, UpdateStrategy)>? overrides = null) =>
         _fx.BuildAsync(version, managed: managed ?? UopPresets.VanillaUo, previous: previous, strategyOverrides: overrides);
 
-    /// <summary>Replaces <c>files[0]</c> of the published manifest (counts stay consistent with chunks.bin).</summary>
+    /// <summary>Replaces <c>files[0]</c> of the published manifest (counts stay consistent with chunks.bin.zst).</summary>
     private void TamperFirstFile(string version, string path, UpdateStrategy strategy)
     {
         var manifestPath = Path.Combine(_fx.VersionDirectory(version), ReleaseLayout.ManifestFileName);
-        var node = JsonNode.Parse(File.ReadAllText(manifestPath))!;
+        var node = JsonNode.Parse(ManifestFile.ReadJson(manifestPath))!;
         var file = node["files"]![0]!;
         file["path"] = path;
         file["strategy"] = strategy.ToString();
-        File.WriteAllText(manifestPath, node.ToJsonString());
+        ManifestFile.WriteJson(manifestPath, node.ToJsonString());
     }
 
     private void Link(string link, string target, bool directory)
@@ -198,7 +198,7 @@ public sealed class ContainmentTests : IDisposable
     public async Task Manifest_DeleteOfUnmanagedSentinel_Rejected(string path, UpdateStrategy strategy)
     {
         // Rules mode: a listed file (a Delete entry too) outside the rules is rejected by the real load path
-        // (ManifestLoader → ReleaseValidator.Validate), before chunks.bin is requested.
+        // (ManifestLoader → ReleaseValidator.Validate), before chunks.bin.zst is requested.
         _fx.Tree.Add("art.uop", TestTrees.Random(2_000, 1));
         _fx.Tree.Add("Data/map.mul", TestTrees.Random(2_000, 2));
         await Build("1.0.0");

@@ -16,7 +16,7 @@ namespace PatchSync.CLI.Tests;
 public sealed class SigningChainEndToEndTests : IDisposable
 {
     private const string Version = "1.0.0";
-    private const string ManifestObject = "prod/versions/" + Version + "/manifest.json";
+    private const string ManifestObject = "prod/versions/" + Version + "/manifest.json.zst";
 
     private static readonly (string Path, byte[] Data)[] Files =
     [
@@ -147,14 +147,14 @@ public sealed class SigningChainEndToEndTests : IDisposable
 
         // One flipped byte in the uploaded manifest: refused before the install is touched.
         var before = Snapshot(install);
-        var manifest = Path.Combine(cdnRoot, "prod", "versions", Version, "manifest.json");
+        var manifest = Path.Combine(cdnRoot, "prod", "versions", Version, "manifest.json.zst");
         var bytes = File.ReadAllBytes(manifest);
         bytes[bytes.Length / 2] ^= 0x01;
         File.WriteAllBytes(manifest, bytes);
 
         Assert.Equal(4, await TestCli.RunAsync("patch", PatchArgs(url, install, publicKeys[0]), _writer, ct));
         var output = TakeOutput();
-        Assert.Contains("Signature check of manifest.json failed (Invalid)", output);
+        Assert.Contains("Signature check of manifest.json.zst failed (Invalid)", output);
         Assert.Contains("the release may have been tampered with", output);
         var after = Snapshot(install);
         Assert.Equal(before.Keys.Order(), after.Keys.Order());
@@ -173,7 +173,7 @@ public sealed class SigningChainEndToEndTests : IDisposable
         var cdnRoot = await BuildAndPublishAsync(workspace);
         TakeOutput();
         Assert.Equal(keyIds, _signers);
-        Assert.Equal(keyIds, SignatureEnvelope.Parse(File.ReadAllBytes(Path.Combine(cdnRoot, "prod", "versions", Version, "manifest.json.sig")))
+        Assert.Equal(keyIds, SignatureEnvelope.Parse(File.ReadAllBytes(Path.Combine(cdnRoot, "prod", "versions", Version, "manifest.json.zst.sig")))
             .Select(e => e.KeyId));
 
         var cdn = new FakeCdn(cdnRoot, CdnRangeMode.MultiRange);

@@ -5,7 +5,7 @@ namespace PatchSync.Common.Release;
 /// <summary>One chunk: where its compressed frame lives and how to verify it.</summary>
 public readonly record struct ChunkRecord(Hash256 Hash, int Bundle, long Offset, int CompressedLength, int Length, byte Transform);
 
-/// <summary>In-memory form of <c>chunks.bin</c>: chunk records plus a chunk-index list per file.</summary>
+/// <summary>In-memory form of <c>chunks.bin.zst</c>: chunk records plus a chunk-index list per file.</summary>
 public sealed class ChunkTable
 {
     private readonly int[] _refs;

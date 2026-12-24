@@ -95,10 +95,10 @@ public class ManagedScopeTests
         };
         var json = JsonSerializer.Serialize(ManifestWith(managed, "a.bin"), ReleaseManifestJsonContext.Default.ReleaseManifest);
 
-        Assert.Contains("\"mode\": \"rules\"", json);
-        Assert.Contains("\"kind\": \"include\"", json);
-        Assert.Contains("\"kind\": \"exclude\"", json);
-        Assert.Contains("\"strategy\": \"CreateOnly\"", json);
+        Assert.Contains("\"mode\":\"rules\"", json);
+        Assert.Contains("\"kind\":\"include\"", json);
+        Assert.Contains("\"kind\":\"exclude\"", json);
+        Assert.Contains("\"strategy\":\"CreateOnly\"", json);
 
         var back = JsonSerializer.Deserialize(json, ReleaseManifestJsonContext.Default.ReleaseManifest)!;
         Assert.Equal(ManagedMode.Rules, back.Managed.Mode);
@@ -118,7 +118,7 @@ public class ManagedScopeTests
         Version = "1.0.0",
         BuildDate = DateTime.UnixEpoch,
         Chunking = new ChunkingParameters("fastcdc-v1", 16 * 1024, 64 * 1024, 256 * 1024, 2),
-        ChunkTable = new ChunkTableRef("chunks.bin", 100, new string('0', 64), 1),
+        ChunkTable = new ChunkTableRef("chunks.bin.zst", 100, new string('0', 64), 1, 200),
         Bundles = [new BundleRef(ReleaseLayout.BundlePath(0), 10_000)],
         Files = paths.Select(p => new ReleaseFile { Path = p, Size = 1, Sha256 = new string('0', 64) }).ToList(),
         Managed = managed,

@@ -121,7 +121,7 @@ public static class BenchmarkReport
             md.AppendLine();
             return;
         }
-        md.AppendLine("| Upgrade | Mode | Shipped | File-level | Wire | From local | Requests | chunks.bin | Chunks | Build | Index + plan |");
+        md.AppendLine("| Upgrade | Mode | Shipped | File-level | Wire | From local | Requests | chunks.bin.zst | Chunks | Build | Index + plan |");
         md.AppendLine("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
         foreach (var r in rows)
             md.AppendLine($"| {Pair(r)} | {r.Mode} | {Mb(r.ShippedBytes)} | {Mb(r.ChangedFileBytes)} ({Pct(r.ChangedFileBytes, r.ShippedBytes)}) | " +

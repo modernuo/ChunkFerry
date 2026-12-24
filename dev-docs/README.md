@@ -7,7 +7,7 @@ instead.
 |---|---|
 | [Design](design.md) | Goals, non-goals, the 1.0 release criteria, and the design decisions as built. |
 | [Architecture](architecture.md) | Projects and dependency rules, the SDK by pipeline stage, the patch pipeline, the CLI. |
-| [Release format](release-format.md) | What is on the CDN: `channel.json`, `manifest.json`, `chunks.bin`, bundles, signatures, client state. |
+| [Release format](release-format.md) | What is on the CDN: `channel.json`, `manifest.json.zst`, `chunks.bin.zst`, bundles, signatures, client state. |
 | [Format plugins](format-plugins.md) | The plugin contract, unit tiling, the `uop-v1` and `uopack-v1` plugins, writing a new one. |
 | [Testing](testing.md) | Test projects and infrastructure, crash tests, real-data tests, benchmarks, CI. |
 | [Benchmarks](benchmarks.md) | Generated delta measurements on real UO data (release criterion 5). |
@@ -39,7 +39,7 @@ dotnet run --project PatchSync.CLI -- --help
 
 Breaking one of these is a bug even if every test passes:
 
-- `fastcdc-v1` boundaries, the `uop-v1` / `uopack-v1` tilings, and the `chunks.bin` layout are wire formats. Never
+- `fastcdc-v1` boundaries, the `uop-v1` / `uopack-v1` tilings, and the `chunks.bin.zst` layout are wire formats. Never
   change them in place; add a new id or version.
 - Every manifest path goes through `ManifestPath` before any file I/O; nothing is written outside the install root
   or the managed set.

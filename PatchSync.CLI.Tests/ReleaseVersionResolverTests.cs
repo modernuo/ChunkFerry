@@ -41,7 +41,7 @@ public sealed class ReleaseVersionResolverTests : IDisposable
     {
         ChannelId = "prod",
         Sequence = 1,
-        Current = new ChannelVersionInfo { Version = version, ManifestUrl = $"versions/{version}/manifest.json", ManifestSha256 = new string('0', 64) },
+        Current = new ChannelVersionInfo { Version = version, ManifestUrl = $"versions/{version}/manifest.json.zst", ManifestSha256 = new string('0', 64) },
     }, WorkspaceJsonContext.Default.ChannelJson));
 
     private async Task<string> Resolve(string? version) => version is not null

@@ -537,11 +537,10 @@ public sealed partial class WorkspaceService : IWorkspaceService
             ReleaseManifest manifest;
             try
             {
-                manifest = JsonSerializer.Deserialize(bytes, ReleaseManifestJson.TypeInfo)
-                    ?? throw new InvalidReleaseException("manifest.json is empty.");
+                manifest = ReleaseMetadata.DecodeManifest(bytes);
                 ReleaseValidator.Validate(manifest);
             }
-            catch (Exception ex) when (ex is JsonException or InvalidReleaseException)
+            catch (InvalidReleaseException ex)
             {
                 return (null, Invalid(ex.Message));
             }
@@ -587,7 +586,7 @@ public sealed partial class WorkspaceService : IWorkspaceService
         if (Uri.TryCreate(source, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
         {
             var path = uri.AbsolutePath;
-            if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            if (path.EndsWith(".json.zst", StringComparison.OrdinalIgnoreCase))
             {
                 var slash = path.LastIndexOf('/');
                 var name = Uri.UnescapeDataString(path[(slash + 1)..]);
@@ -678,7 +677,7 @@ public sealed partial class WorkspaceService : IWorkspaceService
     }
 
     /// <summary>
-    /// A built version's <c>version.json</c> or <c>manifest.json</c> that does not parse (or names a value this build
+    /// A built version's <c>version.json</c> or <c>manifest.json.zst</c> that does not parse (or names a value this build
     /// does not know): <c>workspace.corrupt</c>, exit <see cref="ExitCodes.NotConfigured"/>. The message names the file.
     /// </summary>
     internal static ServiceResult<T> CorruptVersionFile<T>(WorkspaceException ex) =>

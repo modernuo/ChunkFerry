@@ -103,7 +103,7 @@ public class VersionStatusLifecycleTests : IDisposable
 
         metadata.Status = VersionStatus.Live;
         metadata.Publish!.PublishedAt = DateTime.UtcNow;
-        metadata.Publish.ManifestUrl = "https://cdn.example.com/prod/1.0.0/manifest.json";
+        metadata.Publish.ManifestUrl = "https://cdn.example.com/prod/1.0.0/manifest.json.zst";
         await _manager.SaveVersionMetadataAsync("prod", "1.0.0", metadata, TestContext.Current.CancellationToken);
 
         var channelState = new ChannelState

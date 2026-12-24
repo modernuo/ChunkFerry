@@ -85,7 +85,7 @@ public sealed class KeyService : IKeyService
                 : [ArtifactSigner.SignFile(r.Path, distinct, r.Add)];
             if (signed.Count == 0)
                 return Task.FromResult(ServiceResult<SignResult>.Fail(ExitCodes.Failure, "sign.noTargets",
-                    $"No manifest.json or channel.json found under '{r.Path}'."));
+                    $"No manifest.json.zst or channel.json found under '{r.Path}'."));
 
             return Task.FromResult(ServiceResult<SignResult>.Success(
                 new SignResult(signed, [.. distinct.Select(k => k.KeyId)]), [.. KeyWarnings(keyWarnings)]));

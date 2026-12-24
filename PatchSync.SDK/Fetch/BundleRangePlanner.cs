@@ -125,7 +125,7 @@ internal static class BundleRangePlanner
                     i++;
                 }
             }
-            requests.Add(new FetchRequest(bundle, release.VersionPrefix + release.Manifest.Bundles[bundle].Path, group));
+            requests.Add(new FetchRequest(bundle, release.BundlePath(bundle), group));
         }
 
         return new FetchPlan(requests, sorted.Length, compressedBytes, wireBytes) { Options = options };

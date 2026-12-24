@@ -20,7 +20,7 @@ public static class ChannelPublisher
     /// <summary>Warning code: the release is not signed.</summary>
     public const string UnsignedCode = "signing.unsigned";
 
-    /// <summary>Warning code: a <c>manifest.json.sig</c> in the version folder was not produced by this publish and is ignored.</summary>
+    /// <summary>Warning code: a <c>manifest.json.zst.sig</c> in the version folder was not produced by this publish and is ignored.</summary>
     public const string StaleSignatureCode = "signing.staleSignatureIgnored";
 
     /// <summary>
@@ -45,7 +45,7 @@ public static class ChannelPublisher
 
     /// <summary>
     /// What publish reports after signing: the key ids that signed, or an unsigned-release warning (plus a note when a
-    /// stale local manifest.json.sig is ignored). Shared by CLI and TUI so both say the same thing.
+    /// stale local manifest.json.zst.sig is ignored). Shared by CLI and TUI so both say the same thing.
     /// </summary>
     public static IReadOnlyList<SigningNotice> DescribeSigning(SigningKeySet signing, string versionPath)
     {
@@ -57,7 +57,7 @@ public static class ChannelPublisher
             new(true, "Unsigned release:", " no signing key is configured, so no .sig files are uploaded.", UnsignedCode),
         };
         if (File.Exists(Path.Combine(versionPath, ReleaseLayout.ManifestFileName + SignatureEnvelope.SignatureSuffix)))
-            notices.Add(new SigningNotice(true, "Ignoring the local manifest.json.sig", " (it was not produced by this publish).",
+            notices.Add(new SigningNotice(true, "Ignoring the local manifest.json.zst.sig", " (it was not produced by this publish).",
                 StaleSignatureCode));
         return notices;
     }
@@ -67,7 +67,7 @@ public static class ChannelPublisher
     /// entry, with <c>publishedAt</c> and <c>updatedAt</c> = <paramref name="now"/>. Serialized once, so the signed bytes
     /// and the uploaded bytes are the same array.
     /// </summary>
-    /// <param name="manifestSha256">Lowercase hex SHA-256 of the version's exact manifest.json bytes.</param>
+    /// <param name="manifestSha256">Lowercase hex SHA-256 of the version's exact manifest.json.zst bytes.</param>
     /// <param name="sequence">This write's sequence: higher than every earlier channel.json of the channel.</param>
     /// <param name="size">The release's total file size (informational).</param>
     /// <param name="fileCount">The release's file count (informational).</param>
@@ -78,7 +78,7 @@ public static class ChannelPublisher
         var versionInfo = new ChannelVersionInfo
         {
             Version = version,
-            ManifestUrl = $"versions/{version}/manifest.json",
+            ManifestUrl = ReleaseLayout.VersionPrefix(version) + ReleaseLayout.ManifestFileName,
             ManifestSha256 = manifestSha256,
             PublishedAt = now,
             Size = size,

@@ -302,7 +302,8 @@ public sealed class ChunkFetcherTests
         {
             // Test seam: a chunk table whose record slipped past validation with transform 1, so the codec throws
             // NotSupportedException, which is neither corrupt-data nor transport.
-            var table = File.ReadAllBytes(Path.Combine(fx.VersionDirectory("1.0.0"), "chunks.bin"));
+            var table = ReleaseMetadata.Decompress(
+                File.ReadAllBytes(Path.Combine(fx.VersionDirectory("1.0.0"), "chunks.bin.zst")), ReleaseValidator.MaxChunkTableSize, "chunks");
             table[24 + victim * ChunkTableFormat.RecordSize + 52] = 1;
             release = release with
             {

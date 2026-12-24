@@ -64,6 +64,9 @@ public static class ReleaseValidator
         if (manifest.ChunkTable.Size <= 0 || manifest.ChunkTable.Size > MaxChunkTableSize)
             throw new InvalidReleaseException($"chunkTable.size must be in (0, {MaxChunkTableSize}].");
 
+        if (manifest.ChunkTable.RawSize <= 0 || manifest.ChunkTable.RawSize > MaxChunkTableSize)
+            throw new InvalidReleaseException($"chunkTable.rawSize must be in (0, {MaxChunkTableSize}].");
+
         if (manifest.SchemaVersion != ReleaseManifest.CurrentSchemaVersion)
             throw new InvalidReleaseException($"Unsupported schemaVersion {manifest.SchemaVersion} (expected {ReleaseManifest.CurrentSchemaVersion}).");
 
@@ -83,11 +86,27 @@ public static class ReleaseValidator
         if (manifest.ChunkTable.ChunkCount < 0 || manifest.ChunkTable.Size < 0)
             throw new InvalidReleaseException("chunkTable has negative size or count.");
 
+        // The release's own bundles are numbered in order; the others are named bundles of earlier releases, each once.
+        var own = 0;
+        var earlier = new HashSet<(string, string)>();
         for (var i = 0; i < manifest.Bundles.Count; i++)
         {
             var b = manifest.Bundles[i];
-            if (b.Path != ReleaseLayout.BundlePath(i))
-                throw new InvalidReleaseException($"Bundle {i} path '{b.Path}' must be '{ReleaseLayout.BundlePath(i)}'.");
+            if (b.Version is null)
+            {
+                if (b.Path != ReleaseLayout.BundlePath(own))
+                    throw new InvalidReleaseException($"Bundle {i} path '{b.Path}' must be '{ReleaseLayout.BundlePath(own)}'.");
+                own++;
+            }
+            else
+            {
+                if (!IsValidVersion(b.Version) || b.Version == manifest.Version)
+                    throw new InvalidReleaseException($"Bundle {i} has an invalid version '{b.Version}'.");
+                if (!ReleaseLayout.IsBundlePath(b.Path))
+                    throw new InvalidReleaseException($"Bundle {i} has an invalid path '{b.Path}'.");
+                if (!earlier.Add((b.Version, b.Path)))
+                    throw new InvalidReleaseException($"Bundle {i} repeats '{b.Path}' of version '{b.Version}'.");
+            }
             if (b.Size < 0) throw new InvalidReleaseException($"Bundle {i} has a negative size.");
         }
 

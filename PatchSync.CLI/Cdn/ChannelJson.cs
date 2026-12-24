@@ -36,7 +36,7 @@ public sealed class ChannelVersionInfo
     [JsonPropertyName("manifestUrl")]
     public required string ManifestUrl { get; set; }
 
-    /// <summary>Lowercase hex SHA-256 of the exact manifest.json bytes; clients refuse any other manifest.</summary>
+    /// <summary>Lowercase hex SHA-256 of the exact manifest.json.zst bytes; clients refuse any other manifest.</summary>
     [JsonPropertyName("manifestSha256")]
     public required string ManifestSha256 { get; set; }
 

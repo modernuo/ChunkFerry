@@ -211,7 +211,7 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
 
     /// <summary>
     /// Resolves the version (explicit or channel.json) and loads the release. When signatures are required, channel.json
-    /// and manifest.json are both verified; on a signature failure both are fetched once more (a publish uploads each
+    /// and manifest.json.zst are both verified; on a signature failure both are fetched once more (a publish uploads each
     /// file and its .sig separately) before the failure is reported.
     /// </summary>
     private async Task<LoadedRelease> LoadReleaseAsync(string operation, PatchSyncClient client,

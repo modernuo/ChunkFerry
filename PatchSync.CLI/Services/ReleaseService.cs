@@ -190,14 +190,18 @@ public sealed class ReleaseService : IReleaseService
         var manifestPath = manager.GetManifestPath(baseChannel, baseVersion);
         if (!File.Exists(manifestPath))
             return (null, null, ServiceResult<BuildResult>.Fail(ExitCodes.Failure, "build.baseNotBuilt",
-                $"Base version {baseChannel}/{baseVersion} has no manifest.json: {manifestPath}"));
+                $"Base version {baseChannel}/{baseVersion} has no manifest.json.zst: {manifestPath}"));
 
-        ReleaseManifest? manifest;
-        await using (var stream = File.OpenRead(manifestPath))
-            manifest = await JsonSerializer.DeserializeAsync(stream, ReleaseManifestJson.TypeInfo, ct);
-        if (manifest is null)
+        ReleaseManifest manifest;
+        try
+        {
+            manifest = ReleaseMetadata.DecodeManifest(await File.ReadAllBytesAsync(manifestPath, ct));
+        }
+        catch (InvalidReleaseException ex)
+        {
             return (null, null, ServiceResult<BuildResult>.Fail(ExitCodes.VerificationFailed, "build.baseInvalid",
-                $"Base manifest is empty: {manifestPath}"));
+                $"Base manifest cannot be read: {manifestPath}: {ex.Message}"));
+        }
 
         var basedOn = new BasedOnInfo
         {
@@ -603,7 +607,7 @@ public sealed class ReleaseService : IReleaseService
         var targetPath = manager.GetVersionPath(r.ToChannel, newVersion);
         if (!File.Exists(manager.GetManifestPath(r.FromChannel, r.Version)))
             return ServiceResult<PromoteResult>.Fail(ExitCodes.Failure, "promote.notBuilt",
-                $"{r.FromChannel}/{r.Version} has no manifest.json (an incomplete build).");
+                $"{r.FromChannel}/{r.Version} has no manifest.json.zst (an incomplete build).");
         var replaced = manager.VersionExists(r.ToChannel, newVersion);
         try
         {
@@ -710,7 +714,7 @@ public sealed class ReleaseService : IReleaseService
     }
 
     /// <summary>
-    /// Replaces the target folder's contents with the staged copy (bundles, chunks.bin, manifest.json and its .sig), keeping
+    /// Replaces the target folder's contents with the staged copy (bundles, chunks.bin.zst, manifest.json.zst and its .sig), keeping
     /// the target's build lock, as a rename swap: the target's entries move aside to a backup folder beside it, the staged
     /// entries move in, then the backup is deleted. If a move in fails, what moved in is removed and the backup moved back,
     /// so a forced promote never leaves a half-replaced version. Leftovers of an earlier target build go with the backup:
@@ -782,28 +786,24 @@ public sealed class ReleaseService : IReleaseService
     private const string BuildLockFileName = ".build.lock";
 
     /// <summary>
-    /// Rewrites only <c>Version</c> in a copied release's manifest. <c>chunks.bin</c> and the bundles are pinned by
+    /// Rewrites only <c>Version</c> in a copied release's manifest. <c>chunks.bin.zst</c> and the bundles are pinned by
     /// size/SHA-256 and do not mention the version, so they stay valid. A rewrite deletes the now-stale
-    /// <c>manifest.json.sig</c>; publish signs the rewritten manifest again.
+    /// <c>manifest.json.zst.sig</c>; publish signs the rewritten manifest again.
     /// </summary>
     internal static async Task UpdateManifestVersionAsync(string manifestPath, string newVersion, CancellationToken ct = default)
     {
         if (!File.Exists(manifestPath))
             return;
 
-        ReleaseManifest? manifest;
-        await using (var readStream = File.OpenRead(manifestPath))
-            manifest = await JsonSerializer.DeserializeAsync(readStream, ReleaseManifestJson.TypeInfo, ct);
-
-        if (manifest is null || manifest.Version == newVersion)
+        var manifest = ReleaseMetadata.DecodeManifest(await File.ReadAllBytesAsync(manifestPath, ct));
+        if (manifest.Version == newVersion)
             return;
 
         var renamed = manifest with { Version = newVersion };
         ReleaseValidator.Validate(renamed);
 
         var tempPath = manifestPath + ".tmp";
-        await using (var writeStream = File.Create(tempPath))
-            await JsonSerializer.SerializeAsync(writeStream, renamed, ReleaseManifestJson.TypeInfo, ct);
+        await File.WriteAllBytesAsync(tempPath, ReleaseMetadata.EncodeManifest(renamed), ct);
 
         File.Move(tempPath, manifestPath, overwrite: true);
         File.Delete(manifestPath + SignatureEnvelope.SignatureSuffix);
@@ -827,7 +827,7 @@ public sealed class ReleaseService : IReleaseService
     /// (<c>.sig</c> first). Nothing else is uploaded and nothing remote is deleted.
     /// </summary>
     /// <remarks>
-    /// Before anything is written, the target's <c>manifest.json</c> must still be on the remote (<c>rollback.notOnRemote</c>)
+    /// Before anything is written, the target's <c>manifest.json.zst</c> must still be on the remote (<c>rollback.notOnRemote</c>)
     /// and, when the workspace signs, carry a trusted signature (<c>rollback.targetNotTrusted</c>), or clients that require
     /// signatures would refuse it. Clients accept a channel naming an older version than the installed one
     /// (docs/signing-and-keys.md, "Rollback by replay"); the new channel.json's <c>updatedAt</c> is the rollback time.
@@ -982,7 +982,7 @@ public sealed class ReleaseService : IReleaseService
     }
 
     /// <summary>
-    /// The target's manifest.json must be on the remote; when the workspace signs, its manifest.json.sig must verify
+    /// The target's manifest.json.zst must be on the remote; when the workspace signs, its manifest.json.zst.sig must verify
     /// with the trusted keys, or clients that require signatures would refuse the release channel.json points at.
     /// </summary>
     private static async Task<ServiceResult<RollbackResult>?> CheckRollbackTargetAsync(IUploadTarget target, string channel,
@@ -997,7 +997,7 @@ public sealed class ReleaseService : IReleaseService
         var manifest = await target.ReadAsync(manifestPath, ReleaseUploadPlan.MaxManifestSize, ct);
         if (manifest is null) return notOnRemote;
         var signature = await target.ReadAsync(manifestPath + SignatureEnvelope.SignatureSuffix, SignatureEnvelope.MaxBytes, ct);
-        var reason = signature is null ? "has no manifest.json.sig" : null;
+        var reason = signature is null ? "has no manifest.json.zst.sig" : null;
         if (signature is not null)
         {
             try
@@ -1006,7 +1006,7 @@ public sealed class ReleaseService : IReleaseService
             }
             catch (ManifestSignatureException ex)
             {
-                reason = $"has a manifest.json.sig that does not verify with the trusted keys ({ex.Message})";
+                reason = $"has a manifest.json.zst.sig that does not verify with the trusted keys ({ex.Message})";
             }
         }
         return reason is null
@@ -1118,7 +1118,7 @@ public sealed class ReleaseService : IReleaseService
         return (new ReleaseUploadPlan.S3Target(client), null);
     }
 
-    /// <summary>The public URL (or, for a folder target, path) of a version's manifest.json; null without a public URL.</summary>
+    /// <summary>The public URL (or, for a folder target, path) of a version's manifest.json.zst; null without a public URL.</summary>
     private static string? ManifestUrl(PublishProfile? profile, LocalDirectorySink? sink, string remoteVersionPath)
     {
         if (sink is not null) return sink.PathOf(ChannelPublisher.Join(remoteVersionPath, ReleaseLayout.ManifestFileName));
