@@ -13,20 +13,9 @@ types are not covered, and the `chunkferry` CLI's assemblies are an application,
 
 ## [Unreleased]
 
-### Fixed
+## [1.0.0] - 2026-12-23
 
-- A download that stalls mid-body no longer hangs the patch: `HttpStorageProvider.IdleTimeout` (default 30 s) bounds
-  the wait for headers and for each body read, and a stall is retried as a timeout.
-- Redirects follow an explicit policy: at most five hops, same scheme or `http` to `https`; `https` to `http` is refused.
-- A download no longer gives up after five rounds while each round still delivers chunks: `RetryPolicy.MaxAttempts` now
-  bounds the rounds in a row that deliver nothing, so a link that drops long responses can finish a large patch.
-- On Linux and macOS an updated file keeps the permissions of the file it replaces (an executable stays executable).
-- On Linux and macOS the commit journal, the committed renames, the install state and the staging marker are made
-  durable with a directory fsync.
-
-## [1.0.0] - 2026-12-07
-
-The first stable release. ChunkFerry ships game client updates from any static CDN or bucket: players download only
+The first release. ChunkFerry ships game client updates from any static CDN or bucket: players download only
 the parts of files that changed, every release is signed with the shard owner's key, and an interrupted update
 resumes safely. Version 1 targets Ultima Online shards: vanilla UO clients (UOP/MUL files) and ModernUO client
 packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) or the
@@ -108,7 +97,12 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 - Files are replaced by renames listed first in a commit journal (`.chunkferry/journal.json`). If the process dies
   during the commit, the next run finishes it first, so no file is left half old and half new.
 - Before downloading, the client checks that the disk has room for the staged data plus 64 MiB.
-- Failed requests are retried up to 5 times with exponential backoff and jitter (at most 30 seconds between tries).
+- Failed requests are retried with exponential backoff and jitter (at most 30 seconds between tries). The download gives
+  up after 5 rounds in a row that deliver nothing, so a slow or dropping link can still finish a large patch.
+- A stalled response counts as failed after 30 seconds without data (`HttpStorageProvider.IdleTimeout`). Redirects are
+  followed up to five times, never from `https` to `http`.
+- On Linux and macOS an updated file keeps the permissions of the file it replaces, and commits are made durable with a
+  directory fsync.
 - An install lock keeps two patchers out of the same folder. On Windows, files held open by the running game are
   reported before anything is changed.
 
@@ -161,9 +155,11 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 
 - NuGet packages `ChunkFerry.Common`, `ChunkFerry.SDK`, `ChunkFerry.Formats.Uop` and `ChunkFerry.Formats.UoPack`
   (net11.0), with SourceLink, symbol packages (`.snupkg`) and XML documentation.
-- Self-contained NativeAOT `chunkferry` binaries for win-x64, win-arm64, linux-x64, linux-arm64 and osx-arm64, each
+- Self-contained NativeAOT `chunkferry` binaries for win-x64, win-arm64, linux-x64 and linux-arm64, each
   with a separate `-symbols` archive, and `SHA256SUMS.txt` to verify the downloads. The Linux binaries need glibc
   2.35 or later (Ubuntu 22.04, Debian 12); musl (Alpine) is not supported.
+- There is no macOS binary yet: the CLI can be [built from source](docs/shard-owner-quickstart.md#macos) there, but this
+  version has not been fully tested on macOS.
 
 [Unreleased]: https://github.com/modernuo/ChunkFerry/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/modernuo/ChunkFerry/releases/tag/v1.0.0

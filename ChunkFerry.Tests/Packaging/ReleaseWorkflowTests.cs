@@ -8,7 +8,7 @@ namespace ChunkFerry.Tests.Packaging;
 // properties from regressing in an edit.
 public class ReleaseWorkflowTests
 {
-    private static readonly string[] ExpectedRids = ["win-x64", "win-arm64", "linux-x64", "linux-arm64", "osx-arm64"];
+    private static readonly string[] ExpectedRids = ["win-x64", "win-arm64", "linux-x64", "linux-arm64"];
 
     [Fact]
     public void Workflow_TriggersOnVersionTagsOnly()
@@ -30,7 +30,7 @@ public class ReleaseWorkflowTests
     }
 
     [Fact]
-    public void Workflow_CliMatrixCoversExactlyTheFiveRids()
+    public void Workflow_CliMatrixCoversExactlyTheShippedRids()
     {
         var rids = Regex.Matches(Job(Release(), "cli"), @"\brid: ([\w-]+)").Select(m => m.Groups[1].Value).ToArray();
         Assert.Equal(ExpectedRids.Order(), rids.Order());

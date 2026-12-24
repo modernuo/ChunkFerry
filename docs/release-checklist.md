@@ -2,7 +2,7 @@
 
 Every release criterion in [the design doc](../dev-docs/design.md#release-criteria) mapped to the
 evidence that proves it. An **automated** row names the tests that prove it; they run in `dotnet test` and in CI on
-Windows, Linux and macOS. A **manual** row is an owner step that cannot be proven from the repository. Its box stays
+Windows and Linux (macOS runners are unavailable; see row 7). A **manual** row is an owner step that cannot be proven from the repository. Its box stays
 unchecked until the owner records the result in that row.
 
 Status: `[x]` = evidence exists and passes; `[ ]` = open.
@@ -13,16 +13,17 @@ Status: `[x]` = evidence exists and passes; `[ ]` = open.
 |---|---|---|---|---|
 | 1 | Resumable: killing `patch` at any point and re-running completes without re-downloading verified bytes, and no file is left in a mixed state | automated | `CrashMatrixTests` (a crash injected at every fault point, and a real child process killed during the download, each followed by a re-run), `PatchEngineV2Tests`, `JournalReplayerTests`, `StagingAreaTests` | [x] |
 | 2 | Tamper-evident: a manifest whose signature does not verify is rejected before any file is touched; a chunk or file whose hash mismatches is never committed | automated | `ClientSignatureTests.VerificationRunsBeforeDeserialize`, `ClientSignatureTests.Rejection_TouchesNoDisk_Sentinel`, `ManifestSignatureTests`, `TamperTests` | [x] |
-| 3 | Contained: no manifest content causes a read, write or delete outside the install root or the managed set | automated | `ManifestPathTests` (path safety), `ContainmentTests`, `InstallPathGuardTests`, `ManagedScopeTests`, `ReleaseBuilderManagedTests`. The symlink cases skip where links cannot be created (Windows without the privilege) and run on Linux and macOS CI. | [x] |
+| 3 | Contained: no manifest content causes a read, write or delete outside the install root or the managed set | automated | `ManifestPathTests` (path safety), `ContainmentTests`, `InstallPathGuardTests`, `ManagedScopeTests`, `ReleaseBuilderManagedTests`. The symlink cases skip where links cannot be created (Windows without the privilege) and run on Linux CI. | [x] |
 | 4 | Repair: `repair` restores every managed file and leaves unmanaged files byte-identical | automated | `RepairTests`, `RepairCommandTests`, `PlayerToolsServiceTests.Repair_RestoresDeletedFile_LeavesUnmanagedFileByteIdentical` | [x] |
 | 5 | Formats: delta patching for UOP containers and ModernUO packs, on synthetic data | automated | `UopDeltaEndToEndTests`, `UoPackDeltaEndToEndTests`, `FormatDeltaEndToEndTests`, `UnitTilerTests`, `BenchmarkMethodologyTests` | [x] |
 | 5 | Formats on real data (manual): shipped benchmark report | manual | [`dev-docs/benchmarks.md`](../dev-docs/benchmarks.md), run with `CHUNKFERRY_BENCH=1`. Rule: plugin wire bytes ≤ plain wire bytes on every upgrade. Data: uo-packs classic-1.6 → classic-1.7 → classic-1.7.1 (current zstd packs), and three `.uop` files from one real client with synthetic entry edits. **Open:** re-run the benchmark on these packs (the committed report predates them); no real UOP old/new client pair (`CHUNKFERRY_UO_CLIENT_OLD`). | [ ] |
 | 6 | Hosting: end-to-end patch against an in-process HTTP server emulating a single-range and a multi-range host | automated | `FreshInstallEndToEndTests` (single-range, multi-range, coalescing, ignored ranges, and real loopback sockets), `DeltaEndToEndTests` (single-range and multi-range), `HttpRangesTests`, `MultipartByteRangesReaderTests` | [x] |
 | 6 | Hosting on real CDNs (manual): Cloudflare R2 (single-range) and one multi-range host | manual | No run recorded. The three hosting guides mark range behaviour "unverified (owner to measure)". The owner publishes to R2 and patches an empty folder (the "check" step of [the R2 guide](hosting-cloudflare-r2.md)), then repeats with `--multi-range` on a host that answers `multipart/byteranges`, and records here the host, date, command and result. | [ ] |
 | 7 | Cross-platform: guards on the release workflow, package metadata and version | automated | `ReleaseWorkflowTests`, `PackageMetadataTests`, `VersionTests` (text and script checks only: they do not run GitHub Actions) | [x] |
-| 7 | Cross-platform (manual): CI green on Windows, Linux and macOS | manual | Push the branch and record the green `ci.yml` run URL here. Tests that only run on Linux or macOS: POSIX `0600`/`0700` credential modes (`CredentialStoreTests`), case-sensitive renames (`LayoutChangeTests`), file symlinks, and a source file shrinking under a plugin (`ReleaseBuilderTests`). CI must also restore the `Microsoft.CodeAnalysis.CSharp` 5.0.0 test dependency (Roslyn; so far restored only from a local package cache). | [ ] |
-| 7 | Cross-platform (manual): AOT CLI binaries for the five RIDs | manual | `gh workflow run release.yml -f dry_run=true --ref <branch>`, then record the run URL with five green CLI jobs here. Unproven until then: the `windows-11-arm` and `ubuntu-22.04-arm` runner toolchains, the Linux glibc 2.35 check (`tools/release/check-glibc.sh`), and the Linux and macOS native symbol names collected into the `-symbols` archives. | [ ] |
-| 8 | Owner tool: empty folder to a published, signed channel through the CLI (automated half) | automated | `EndToEndCliTests.Quickstart_Then_Patch_Then_Verify_ThroughCliBuilder`, `QuickstartServiceTests`, `LauncherSnippetCompileTests`; CI also runs `tools/walkthrough/quickstart-smoke.sh` and `tools/walkthrough/quickstart-smoke.ps1` on all three OSes | [x] |
+| 7 | Cross-platform (manual): `dotnet test` and `tools/walkthrough/quickstart-smoke.sh` pass on a Mac | manual | Not done. Run by hand, since GitHub's macOS runners are unavailable; record date, macOS version and result here. | [ ] |
+| 7 | Cross-platform (manual): CI green on Windows and Linux | manual | Push the branch and record the green `ci.yml` run URL here. Tests that only run on Linux or macOS: POSIX `0600`/`0700` credential modes (`CredentialStoreTests`), case-sensitive renames (`LayoutChangeTests`), file symlinks, and a source file shrinking under a plugin (`ReleaseBuilderTests`). CI must also restore the `Microsoft.CodeAnalysis.CSharp` 5.0.0 test dependency (Roslyn; so far restored only from a local package cache). | [ ] |
+| 7 | Cross-platform (manual): AOT CLI binaries for the four RIDs | manual | `gh workflow run release.yml -f dry_run=true --ref <branch>`, then record the run URL with four green CLI jobs here. Unproven until then: the `windows-11-arm` and `ubuntu-22.04-arm` runner toolchains, the Linux glibc 2.35 check (`tools/release/check-glibc.sh`), and the Linux native symbol names collected into the `-symbols` archives. | [ ] |
+| 8 | Owner tool: empty folder to a published, signed channel through the CLI (automated half) | automated | `EndToEndCliTests.Quickstart_Then_Patch_Then_Verify_ThroughCliBuilder`, `QuickstartServiceTests`, `LauncherSnippetCompileTests`; CI also runs `tools/walkthrough/quickstart-smoke.sh` and `tools/walkthrough/quickstart-smoke.ps1` on Windows and Linux | [x] |
 | 8 | Owner tool walkthrough (manual): a person new to the repo follows [the quickstart](shard-owner-quickstart.md) with only the CLI/TUI | manual | Not done. Record who, date, host OS, CDN and duration here, and file every place they got stuck. | [ ] |
 
 ## Owner-only release steps
@@ -35,11 +36,11 @@ These need the owner's accounts or credentials and are never run by automation:
       Both shipped scripts are stubs that print instructions and exit 1. The scripts are not enough on their own:
       also edit the `sign-hook` job of `.github/workflows/release.yml` to re-upload the signed archives after its
       Sign step (`actions/upload-artifact`, same `cli-<rid>` name, `overwrite: true`), or the release publishes the
-      unsigned ones. Then set the repository variable `CHUNKFERRY_SIGN_HOOK` to `true`. Without it, the five CLI archives are published unsigned and their README says so.
+      unsigned ones. Then set the repository variable `CHUNKFERRY_SIGN_HOOK` to `true`. Without it, the four CLI archives are published unsigned and their README says so.
 - [ ] Set the 1.0.0 date in [`CHANGELOG.md`](../CHANGELOG.md) to the tag date.
 - [ ] Push the branch, merge, and push the tag `v1.0.0`. `release.yml` builds everything and creates a **draft**
       GitHub release whose notes are the CHANGELOG's 1.0.0 section.
-- [ ] Review the draft (five CLI archives plus `-symbols` archives, four `.nupkg` and `.snupkg`, `SHA256SUMS.txt`)
+- [ ] Review the draft (four CLI archives plus `-symbols` archives, four `.nupkg` and `.snupkg`, `SHA256SUMS.txt`)
       and undraft it.
 - [ ] Push the four packages (`ChunkFerry.Common`, `ChunkFerry.SDK`, `ChunkFerry.Formats.Uop`,
       `ChunkFerry.Formats.UoPack`) to nuget.org from the draft's `.nupkg` files. The workflow never pushes them.
