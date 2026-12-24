@@ -1,5 +1,6 @@
 using ChunkFerry.Common.Hashing;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using ChunkFerry.Common.Chunking;
 using ChunkFerry.Common.Manifest;
 using ChunkFerry.Common.Release;
@@ -472,8 +473,8 @@ internal sealed class PatchEngine
     /// Handles a path that switches between file and directory: managed files in the way of a staged path are added to
     /// the deletes (commit deletes before moving and prunes emptied directories). A blocking parent file, or a directory
     /// whose files all qualify (no link or empty directory inside), is deleted. A file qualifies when the release does
-    /// not list it live, the previous install managed it and, in <c>rules</c> mode, it is still in scope. Anything else
-    /// is the player's and surfaces as <see cref="InstallPathConflictException"/>. Stats and listings only.
+    /// not list it live, the previous install managed it, in <c>rules</c> mode it is still in scope, and its content is
+    /// what this client installed. Anything else is the player's and surfaces as <see cref="InstallPathConflictException"/>. Only the files that would be deleted are read.
     /// </summary>
     private static PatchPlan AddBlockingDeletes(string root, PatchPlan plan, InstallState state, ManagedScope scope)
     {
@@ -488,6 +489,13 @@ internal sealed class PatchEngine
         bool Qualifies(string path) =>
             !live.Contains(path) && managed.Contains(path) && (scope.Mode != ManagedMode.Rules || scope.Contains(path));
 
+        bool AsInstalled(string path)
+        {
+            if (!state.OriginalHashes.TryGetValue(path, out var installed)) return false;
+            using var stream = File.OpenRead(ManifestPath.Resolve(root, path));
+            return Convert.ToHexString(SHA256.HashData(stream)).Equals(installed, StringComparison.OrdinalIgnoreCase);
+        }
+
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var blocking = new List<string>();
         foreach (var file in plan.Staged)
@@ -498,7 +506,8 @@ internal sealed class PatchEngine
                 var parent = path[..i];
                 if (!visited.Add(parent) || !Qualifies(parent)) continue;
                 if (InstallPathGuard.FindLink(root, parent, includeLeaf: true) is not null) continue;
-                if (File.Exists(ManifestPath.Resolve(root, parent)) && InstallPathGuard.ExistsWithExactName(root, parent))
+                if (File.Exists(ManifestPath.Resolve(root, parent)) && InstallPathGuard.ExistsWithExactName(root, parent)
+                    && AsInstalled(parent))
                     blocking.Add(parent);
             }
 
@@ -507,7 +516,7 @@ internal sealed class PatchEngine
             if (InstallPathGuard.FindLink(root, path, includeLeaf: true) is not null) continue;
             if (!InstallPathGuard.ExistsWithExactName(root, path)) continue;
             if (!InstallPathGuard.TryListFiles(root, path, managed.Count, out var below)) continue;
-            if (below.All(Qualifies)) blocking.AddRange(below);
+            if (below.All(Qualifies) && below.All(AsInstalled)) blocking.AddRange(below);
         }
         return PatchPlanner.WithBlockingParentDeletes(plan, blocking);
     }

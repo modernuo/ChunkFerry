@@ -264,8 +264,7 @@ public sealed class RepairTests : IDisposable
     public async Task Repair_PresentTombstone_Deleted()
     {
         const string gone = "gone.bin";
-        var goneBytes = TestTrees.Random(5_000, 30);
-        _fx.Tree.Add(gone, goneBytes);
+        _fx.Tree.Add(gone, TestTrees.Random(5_000, 30));
         _fx.Tree.Add(A, TestTrees.Random(40_000, 1));
         var v1 = await Build("1.0.0");
         File.Delete(Path.Combine(_fx.Tree.Source, gone));
@@ -274,9 +273,7 @@ public sealed class RepairTests : IDisposable
         var r2 = await Load(client, "2.0.0");
         Assert.Equal(UpdateStrategy.Delete, r2.Manifest.Files.Single(f => f.Path == gone).Strategy);
         await client.PatchAsync(Install, await Load(client, "1.0.0"), ct: Ct);
-        await client.PatchAsync(Install, r2, ct: Ct);
-        Assert.False(File.Exists(Full(gone)));
-        File.WriteAllBytes(Full(gone), goneBytes); // e.g. restored from a backup
+        Assert.True(File.Exists(Full(gone)));
         var sentinels = SentinelTree.Create(Install, Outside);
 
         RepairResult result;

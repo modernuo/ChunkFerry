@@ -364,6 +364,7 @@ code):
 | `format-not-registered` | The release uses a format plugin this client has not registered; those files were indexed as plain files (more download, same result). Once per format, with an empty `Path`. |
 | `format-plugin-failed` | A plugin failed on the local file in `Path`; it was indexed as a plain file. |
 | `no-base-hash` | An `UpdateIfNotModified` file differs and there is no base hash to tell whether the player edited it, so it was kept. |
+| `dropped-file-kept` | The release no longer has this file, but the player edited it, so it was kept. |
 | `delete-target-is-directory` | A delete entry names a directory; directories are never deleted. |
 | `link-in-path` | A pending move or delete runs through a symlink or junction, so it was skipped. |
 | `multirange-unsupported` | Multi-range was enabled but the host did not honour it; single ranges were used. |

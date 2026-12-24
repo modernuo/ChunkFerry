@@ -502,9 +502,10 @@ fail with exit 3 `workspace.invalid` naming the rule):
 Deletion: the client never scans the install for unknown files. It deletes only (a) paths that an earlier release of
 this channel listed and the new release no longer ships, while they are still inside the managed patterns (delete
 entries, "tombstones", carried forward across releases so a version jump still removes them), and (b) a previously
-installed managed file that blocks a new managed path. A player file at a path no release ever shipped is never
-deleted, even under `**`. A player file placed later at a path a release once shipped *is* deleted, so keep
-player-owned content (mods, overrides, screenshots, logs) in folders outside anything you ship. See [the managed set](../dev-docs/design.md#managed-set).
+installed managed file that blocks a new managed path. Either way it deletes a file only while its content is exactly
+what the client installed. A file the player edited or added is never deleted: an edited file you drop is kept with
+warning `dropped-file-kept`, and one in the way of a new folder stops the update until the player moves it. Files in a
+folder the client did not install (or whose `.chunkferry/state.json` was lost) are not deleted either. See [the managed set](../dev-docs/design.md#managed-set).
 
 ## Error and warning codes
 
@@ -687,6 +688,7 @@ wrong: the files are still byte-identical to the release.
 
 | Code | Meaning |
 |---|---|
+| `dropped-file-kept` | The release no longer has this file, but it was modified locally, so it was kept. Later updates leave it alone. |
 | `delete-target-is-directory` | A delete entry names a directory; directories are never deleted, so it was skipped. |
 | `format-not-registered` | The release cut files with a format this client does not have; they are indexed as plain files (only delta efficiency is lost). Once per format id, with no `path`: the message names the format. |
 | `format-plugin-failed` | A format plugin failed on the local file in `path` (an exception or a chunk list that does not cover the file); it is indexed as a plain file and not cached, so the plugin is tried again next time. |

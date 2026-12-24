@@ -33,7 +33,7 @@ internal readonly record struct Placement(int FileIndex, int SlotIndex, long Tar
 
 public enum FileDecision
 {
-    /// <summary>Nothing to do: the file already matches, or a Delete target is already absent.</summary>
+    /// <summary>Nothing to do: the file already matches, or a Delete target is absent or is the player's own file.</summary>
     UpToDate,
     Stage,
     Delete,

@@ -120,6 +120,17 @@ public sealed class PatchPlannerTests : IDisposable
         Assert.Equal(0, plan.Summary.BytesFromLocal);
     }
 
+    /// <summary>The state of an install where this client put <paramref name="content"/> at <paramref name="path"/>.</summary>
+    private static InstallState Installed(string path, byte[] content) => new()
+    {
+        Version = "1.0.0",
+        ManagedFiles = [path],
+        OriginalHashes = new Dictionary<string, string>
+        {
+            [path] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content)),
+        },
+    };
+
     [Fact]
     public async Task Plan_RenamedFile_AllLocal_ZeroFetch()
     {
@@ -129,7 +140,7 @@ public sealed class PatchPlannerTests : IDisposable
         _fx.Tree.Add("a.bin", content);
         var release = await Release("2.0.0", [("a.bin", UpdateStrategy.Delete)]);
         Put("a.bin", content); // v1 location
-        var state = new InstallState { Version = "1.0.0", ManagedFiles = ["a.bin"] };
+        var state = Installed("a.bin", content);
 
         var plan = await Plan(release, state);
 
@@ -297,8 +308,9 @@ public sealed class PatchPlannerTests : IDisposable
         _fx.Tree.Add("old.bin", TestTrees.Random(4_000, 10));
         _fx.Tree.Add("gone.bin", TestTrees.Random(4_000, 11));
         var release = await Release("2.0.0", [("old.bin", UpdateStrategy.Delete), ("gone.bin", UpdateStrategy.Delete)]);
-        Put("old.bin", TestTrees.Random(4_000, 12));
-        var state = new InstallState { ManagedFiles = ["old.bin", "gone.bin"] };
+        var old = TestTrees.Random(4_000, 12);
+        Put("old.bin", old);
+        var state = Installed("old.bin", old);
 
         var plan = await Plan(release, state);
 
@@ -317,7 +329,7 @@ public sealed class PatchPlannerTests : IDisposable
         var release = await Release("2.0.0", [("old.bin", UpdateStrategy.Delete)]);
         Put("old.bin", []);
 
-        var plan = await Plan(release, new InstallState { ManagedFiles = ["old.bin"] });
+        var plan = await Plan(release, Installed("old.bin", []));
 
         Assert.Equal(FileDecision.Delete, plan.Decisions["old.bin"]);
         Assert.Empty(plan.Staged);
