@@ -303,6 +303,54 @@ public sealed class PatchEngineV2Tests
         s.AssertTree(s.V2Files);
     }
 
+    private const UnixFileMode Executable = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+        | UnixFileMode.GroupRead | UnixFileMode.GroupExecute;
+
+    [Fact]
+    public async Task Patch_ReplacedFile_KeepsItsPermissions()
+    {
+        if (OperatingSystem.IsWindows()) { Assert.Skip("Unix file modes only."); return; }
+        using var s = await EngineScenario.CreateAsync();
+        await s.InstallV1Async();
+        File.SetUnixFileMode(s.Full("mod.bin"), Executable);
+
+        await s.Engine().PatchAsync(s.Install, s.R2, null, None);
+
+        s.AssertTree(s.V2Files);
+        Assert.Equal(Executable, File.GetUnixFileMode(s.Full("mod.bin")));
+        Assert.Equal((UnixFileMode)0, File.GetUnixFileMode(s.Full("new.bin")) & UnixFileMode.UserExecute);
+    }
+
+    [Fact]
+    public async Task Patch_CrashAfterJournal_ReplacedFileStillKeepsItsPermissions()
+    {
+        if (OperatingSystem.IsWindows()) { Assert.Skip("Unix file modes only."); return; }
+        using var s = await EngineScenario.CreateAsync();
+        await s.InstallV1Async();
+        File.SetUnixFileMode(s.Full("mod.bin"), Executable);
+        await Assert.ThrowsAsync<SimulatedCrash>(() =>
+            s.Engine(HookAt.Crash(FaultPoints.JournalWritten, 1)).PatchAsync(s.Install, s.R2, null, None));
+
+        await s.Engine().PatchAsync(s.Install, s.R2, null, None);
+
+        s.AssertTree(s.V2Files);
+        Assert.Equal(Executable, File.GetUnixFileMode(s.Full("mod.bin")));
+    }
+
+    [Fact]
+    public async Task Patch_ReplacedFile_DropsSetuidAndStaysWritable()
+    {
+        if (OperatingSystem.IsWindows()) { Assert.Skip("Unix file modes only."); return; }
+        using var s = await EngineScenario.CreateAsync();
+        await s.InstallV1Async();
+        File.SetUnixFileMode(s.Full("mod.bin"), UnixFileMode.SetUser | UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+        await s.Engine().PatchAsync(s.Install, s.R2, null, None);
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+            File.GetUnixFileMode(s.Full("mod.bin")));
+    }
+
     /// <summary>Holds a file the way a running game does: open for reading, sharing reads only.</summary>
     private static FileStream HoldLikeGame(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
 

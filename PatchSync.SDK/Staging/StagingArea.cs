@@ -8,8 +8,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Win32.SafeHandles;
 using PatchSync.Common.Hashing;
+using PatchSync.Common.Manifest;
 using PatchSync.Common.Release;
 using PatchSync.SDK.Index;
+using PatchSync.SDK.Engine;
 using PatchSync.SDK.Install;
 using PatchSync.SDK.Internal;
 using PatchSync.SDK.Planning;
@@ -197,6 +199,34 @@ internal sealed class StagingArea : IAsyncDisposable
             File.Delete(path);
         }
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Unix only: gives each <c>.part</c> the permissions of the file it will replace, since the commit renames it over
+    /// that file. Done before the slots are written, so the checkpoints that make the bytes durable cover the mode too.
+    /// </summary>
+    /// <remarks>Setuid, setgid and sticky are dropped (the content changes); the owner always keeps read and write.</remarks>
+    public void CopyTargetModes(PatchPlan plan, string installRoot, IList<PatchWarning> warnings)
+    {
+        ThrowIfDisposed();
+        if (OperatingSystem.IsWindows()) return;
+        const UnixFileMode permissions = (UnixFileMode)0b111_111_111;
+        foreach (var file in plan.Staged)
+        {
+            var target = ManifestPath.Resolve(installRoot, file.File.Path);
+            if (!File.Exists(target) || InstallPathGuard.IsLink(target)) continue;
+            try
+            {
+                var mode = (File.GetUnixFileMode(target) & permissions) | UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                var staged = GetStagedPath(file.FileIndex);
+                if (File.GetUnixFileMode(staged) != mode) File.SetUnixFileMode(staged, mode);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // E.g. a filesystem without Unix permissions: not a reason to refuse the update.
+                warnings.Add(new PatchWarning(file.File.Path, $"Could not keep the file's permissions: {ex.Message}"));
+            }
+        }
     }
 
     /// <summary>

@@ -218,6 +218,7 @@ internal sealed class PatchEngine
         var counters = new Counters(plan);
         progress?.Report(counters.Snapshot(PatchEnginePhase.Staging));
         await staging.PrepareAsync(plan, ct).ConfigureAwait(false);
+        staging.CopyTargetModes(plan, root, warnings);
         var demoted = await staging.CopyLocalSlotsAsync(plan, index, _options.MaxConcurrency, ct).ConfigureAwait(false);
         if (demoted.Count > 0) plan = PatchPlanner.Replan(plan, demoted);
         counters.LocalCopied(plan.Summary.BytesFromLocal);
