@@ -62,7 +62,7 @@ The whole update is three calls: open the channel, load its current release, pat
 
         // Reads channel.json at the channel root (signature checked), then loads and verifies its current release.
         // PatchAsync refuses an older channel.json than the one this install was last updated from (a replay).
-        var release = await client.GetCurrentReleaseAsync(ct);
+        var release = await client.GetUpdateAsync(installDir, ct);
         var result = await client.PatchAsync(installDir, release, new ConsoleProgress(output), ct);
 
         var version = release.Manifest.Version;
@@ -107,11 +107,12 @@ What it does:
    `MaxConcurrency` (parallelism of indexing and local copies, default the processor count) and
    `MaxConcurrentRequests` (HTTP range requests in flight while downloading, default 6, at least 1; the constructor
    throws `ArgumentOutOfRangeException` otherwise).
-3. **`GetCurrentReleaseAsync`** reads `channel.json` at the channel root, checks its signature, and loads and verifies
-   the release it names as current. The manifest's SHA-256 must equal the one `channel.json` names, so a different
+3. **`GetUpdateAsync(installDir)`** reads `channel.json` at the channel root, checks its signature, and loads and verifies
+   the release it names as current. When the channel has an update pack from the installed version, it downloads only the
+   differences, and `PatchAsync` can use small patches; otherwise it loads the whole release, so it is always safe to call. The manifest's SHA-256 must equal the one `channel.json` names, so a different
    (even validly signed) manifest at that version is refused. It is `GetChannelAsync` (returns a `ChannelInfo` with
    `ChannelId`, `Sequence`, `CurrentVersion` and `CurrentManifestSha256`) followed by
-   `GetChannelReleaseAsync(channel)`. Call those two yourself to show the version before updating, or
+   `GetChannelUpdateAsync(channel, installDir)`. Call those two yourself to show the version before updating, or
    `GetReleaseAsync(version)` to install a specific version. The returned `LoadedRelease` has the parsed manifest in
    `release.Manifest`, and `ChannelId` and `ChannelSequence` when it came from `channel.json` (null from
    `GetReleaseAsync`).
@@ -443,6 +444,8 @@ difference: the CLI reports a 403 on `channel.json` as "no channel.json" (exit 1
 | Method | Purpose |
 |---|---|
 | `GetChannelAsync` | Read and verify `channel.json`; returns `ChannelInfo` (`ChannelId`, `Sequence`, `CurrentVersion`, `CurrentManifestSha256`). Checks `ExpectedChannelId`. |
+| `GetUpdateAsync` | `GetChannelAsync`, then `GetChannelUpdateAsync`. Use this one to update an install. |
+| `GetChannelUpdateAsync` | As `GetChannelReleaseAsync`, but from the installed release and an update pack when possible. Reads the install, changes nothing. |
 | `GetCurrentReleaseAsync` | `GetChannelAsync`, then `GetChannelReleaseAsync`. |
 | `GetChannelReleaseAsync` | Load and verify the release a `ChannelInfo` names; its manifest must have the SHA-256 `channel.json` names. |
 | `GetReleaseAsync` | Load and verify a given version from `versions/{version}/` (no channel, so no replay check). |

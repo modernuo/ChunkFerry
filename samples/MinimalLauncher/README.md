@@ -8,7 +8,7 @@ ChunkFerry SDK:
    `LocalStorageProvider` for a local folder or `file://` URI.
 2. Trust your public key (`PatchClientOptions.ParseTrustedKeys`) and register the UO format plugins (`uop-v1`,
    `uopack-v1`). `RequireSignature = true` refuses unsigned or tampered releases, and fails closed when no key is set.
-3. `GetCurrentReleaseAsync` reads `channel.json` (its signature is checked), then loads and verifies the release it
+3. `GetUpdateAsync` reads `channel.json` (its signature is checked), then loads and verifies the release it
    names as current.
 4. `PatchAsync` the install folder, printing progress.
 

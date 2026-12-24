@@ -20,7 +20,7 @@ is immutable once published, so it can be cached forever; only `channel.json` an
 ## `channel.json`
 
 Written by `chunkferry publish` and `rollback` (`ChunkFerry.CLI/Cdn/ChannelJson.cs`; `promote` only stages a version
-locally, and the following `publish` writes channel.json). The SDK reads four fields, all required, and ignores
+locally, and the following `publish` writes channel.json). The SDK reads the fields below and ignores
 everything else (`ChannelParser.Parse`), so the CLI may add fields freely:
 
 | Field | Rule |
@@ -29,6 +29,10 @@ everything else (`ChannelParser.Parse`), so the CLI may add fields freely:
 | `sequence` | int64, at least 1. Each write uses max(the target's current value, the workspace's record) + 1. |
 | `current.version` | One valid path segment, so it can only address `versions/{version}/`. |
 | `current.manifestSha256` | 64 lowercase hex digits: SHA-256 of the exact `manifest.json.zst` bytes of that version. |
+| `current.releaseSha256` | Optional. SHA-256 of the version's [snapshot](#update-packs). |
+| `current.updates` | Optional. The version's [update packs](#update-packs): `[{"from": "<manifest SHA-256>", "size": n, "sha256": "<index file SHA-256>"}]`. |
+
+The first four are required; an invalid optional field makes the file invalid.
 
 ```json
 {"schemaVersion":1,"channelId":"prod","sequence":3,"current":{"version":"1.2.0","manifestUrl":"versions/1.2.0/manifest.json.zst",
@@ -111,6 +115,40 @@ name another version, use a canonical `bundles/NNNN.cfb` path and appear once; t
 Clients support this from 1.0 so that a later tool can stop uploading unchanged chunks again. **The 1.0 tool never writes
 such entries and refuses to publish them**: every version folder it makes is self-contained and can be deleted on its own.
 
+## Update packs
+
+An update pack holds what an install of one earlier release needs to become this one. It is an addition: a client
+without that earlier release, or whose files were changed, uses the manifest, the chunk table and the bundles. The two
+files are named by the first 16 hex digits of the earlier release's `manifest.json.zst` SHA-256:
+
+```
+versions/{version}/updates/{from16}.cfu   index: snapshot difference and patch list, downloaded whole
+versions/{version}/updates/{from16}.cfb   patch frames, downloaded by range like a bundle
+```
+
+**Snapshot** (`ReleaseSnapshot`): a release's manifest JSON and chunk table in one block, little-endian: `"CFRS"`,
+version u16 = 1, zero u16, JSON length u32, the JSON exactly as `manifest.json.zst` decompresses, then chunk, file and
+reference counts (u32 each) and the table as columns: SHA-256s; lengths (u32); compressed lengths (u32); bundle steps
+(varint, 0 = same bundle as the chunk before); gaps (varint, 0 = right after the frame before, or at the start of a new
+bundle); and per file a reference count and its references (varint, 0 = the next chunk not used yet, *n* = the
+chunk *n* places before that one). Unsigned varints are LEB128. Two releases of one game differ in few places of this layout.
+
+**Index** (`UpdatePackFormat`): `"CFUP"`, version u16 = 1, zero u16, u32 stored size and raw size of the snapshot
+difference, the same two for the patch list, u64 size of the `.cfb`; then the two zstd frames. The difference decodes with
+the earlier release's snapshot as its zstd prefix and gives the new snapshot. The patch list is varints: the patch
+count, then per patch the chunk index (as the step from the one before, minus 1), the frame length, the number of base
+chunks (1 to 256), and their indices in the earlier release's table (zigzag step from the last one + 1).
+
+**Patch frame**: a zstd frame of the chunk, decoded with its base chunks, concatenated in the listed order, as
+the prefix. The base may be at most 8 MiB. The result must have the SHA-256 the chunk table names.
+
+**Window**: a frame with a prefix uses the smallest power of two that covers prefix and content, at most 2^27 for the
+snapshot difference; larger releases get no pack.
+
+**Trust**: `channel.json` pins the index file (`sha256`) and the rebuilt snapshot (`releaseSha256`), so its signature stands in
+for the manifest's. The client uses packs only from a `channel.json` it verified with its own `TrustedKeys`; with a
+custom `ManifestVerifier` it always loads the manifest. The `.cfb` needs no pin, since every chunk is checked.
+
 ## Signature envelopes
 
 `SignatureEnvelope` (`ChunkFerry.Common/Signing/`): a JSON array of `{ "alg": "ecdsa-p256-sha256", "keyId": "...",
@@ -121,7 +159,11 @@ signature verifies against a trusted key. Two entries let an old key endorse a n
 ## Client state
 
 Everything the SDK keeps lives in `{installRoot}/.chunkferry/` (`InstallLayout`): `lock`, `state.json`, `chunkcache.bin`,
-`staging/` and `journal.json`.
+`staging/`, `journal.json` and `release.bin`.
+
+`release.bin` is the installed release's snapshot: `"CFIR"`, the 64 hex digits of its `manifest.json.zst` SHA-256, and a zstd
+frame. The next update starts from it. It is used only when the result has the `releaseSha256` that `channel.json`
+names, so a damaged or edited one just means a full manifest download.
 
 `state.json` (`InstallState`, `Format` 2) holds the last committed `Version`, its `ManifestSha256`, `UpdatedUtc`,
 `ManagedFiles`, `OriginalHashes` (the hash each file had when installed), and `ChannelId` + `ChannelSequence`: the
@@ -135,4 +177,4 @@ untrusted input too: an oversized, corrupt or unknown-version state or journal i
 - `fastcdc-v1` boundaries, the `uop-v1` / `uopack-v1` tilings and Detect rules, and the `chunks.bin.zst` v1 layout are
   frozen. A change ships under a new id or version, and readers reject what they don't know.
 - Readers reject unknown `schemaVersion`, chunk-table versions, non-zero flags and reserved bytes, rather than guess.
-- Unknown JSON fields in `channel.json` are ignored; the manifest has a fixed schema per `schemaVersion`.
+- Unknown JSON fields in `channel.json` are ignored, so clients without update packs keep working; the manifest has a fixed schema per `schemaVersion`.

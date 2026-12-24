@@ -135,7 +135,7 @@ public static class Program
 
         // Reads channel.json at the channel root (signature checked), then loads and verifies its current release.
         // PatchAsync refuses an older channel.json than the one this install was last updated from (a replay).
-        var release = await client.GetCurrentReleaseAsync(ct);
+        var release = await client.GetUpdateAsync(installDir, ct);
         var result = await client.PatchAsync(installDir, release, new ConsoleProgress(output), ct);
 
         var version = release.Manifest.Version;

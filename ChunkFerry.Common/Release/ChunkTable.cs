@@ -19,6 +19,16 @@ public sealed class ChunkTable
     }
 
     public IReadOnlyList<ChunkRecord> Chunks { get; }
+
+    /// <summary>The same file lists over other records (one per chunk), for example some fetched as patches.</summary>
+    /// <exception cref="ArgumentException">The number of records differs.</exception>
+    public ChunkTable WithRecords(ChunkRecord[] chunks)
+    {
+        ArgumentNullException.ThrowIfNull(chunks);
+        if (chunks.Length != Chunks.Count) throw new ArgumentException("One record per chunk is required.", nameof(chunks));
+        return new ChunkTable(chunks, _refs, _fileStarts);
+    }
+
     public int FileCount => _fileStarts.Length - 1;
 
     public ReadOnlySpan<int> GetFileChunks(int fileIndex)

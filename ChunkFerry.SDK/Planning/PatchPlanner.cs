@@ -72,6 +72,7 @@ internal static class PatchPlanner
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(options);
 
+        release = UpdatePatches.Apply(release, local);
         var files = release.Manifest.Files;
         CheckPathConflicts(files, local);
 
@@ -150,7 +151,7 @@ internal static class PatchPlanner
             ?? throw new ArgumentException($"File {fileIndex} is not staged by this plan.", nameof(fileIndex));
         var slots = original.Slots.Select(s => s with { Source = SlotSource.Remote, Local = default }).ToArray();
         var refetch = new FilePlan { FileIndex = original.FileIndex, File = original.File, Slots = slots };
-        return Build(plan.Release, [refetch], [], plan.Decisions, plan.Warnings, FetchOptions(plan));
+        return Build(plan.Release.Patched?.Full ?? plan.Release, [refetch], [], plan.Decisions, plan.Warnings, FetchOptions(plan));
     }
 
     /// <summary>

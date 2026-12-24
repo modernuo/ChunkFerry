@@ -291,8 +291,17 @@ once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses th
 | `--skip-channel-json` | Upload the version but leave `channel.json` alone (stage now, publish again later to flip). |
 
 ```json
-{"command":"publish","ok":true,"exitCode":0,"data":{"uploadedObjects":4,"skippedObjects":0,"uploadedBytes":251815,"channelJsonUrl":"https://cdn.example.com/prod/channel.json","channel":"prod","version":"1.0.0","remotePath":"prod/versions/1.0.0","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json.zst","channelJsonUpdated":true,"signed":true,"keyIds":["a0a915ed933501c5"]},"error":null,"warnings":[]}
+{"command":"publish","ok":true,"exitCode":0,"data":{"uploadedObjects":4,"skippedObjects":0,"uploadedBytes":251815,"channelJsonUrl":"https://cdn.example.com/prod/channel.json","channel":"prod","version":"1.0.0","remotePath":"prod/versions/1.0.0","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json.zst","channelJsonUpdated":true,"signed":true,"keyIds":["a0a915ed933501c5"],"updatePacks":[]},"error":null,"warnings":[]}
 ```
+
+### Update packs
+
+`publish` also makes an update pack from each of the last three versions published to the channel whose folders are still
+in the workspace. Players on those versions then download patches for the changed data, and a small difference instead of
+the full file and chunk lists. Making them reads both versions and compresses the patches, so publishing a large game
+takes longer. Set how many with `defaults.updatePacks` in `chunkferry.workspace.json` (`0` turns them off). Players on older
+versions, or with changed files, still update, with a larger download. `rollback` lists the packs the version was
+published with again.
 
 ## `chunkferry promote`
 
@@ -546,6 +555,27 @@ what the client installed. A file the player edited or added is never deleted: a
 warning `dropped-file-kept`, and one in the way of a new folder stops the update until the player moves it. Files in a
 folder the client did not install (or whose `.chunkferry/state.json` was lost) are not deleted either. See [the managed set](../dev-docs/design.md#managed-set).
 
+## Content boundaries
+
+For an uncompressed file made of pieces (sprites, animations, models, map blocks), tell `build` where the pieces start. A
+piece that moved then costs nothing, and a changed one costs only itself. Two ways:
+
+- **A list beside the file.** For `art/sprites.bin`, have your tool write `art/sprites.bin.boundaries`: text, one start
+  offset per line (bytes from the start of the file, ascending); lines starting with `#` are ignored. It is not shipped to
+  players.
+- **A rule for records of one size**, in `chunkferry.workspace.json`. The first matching rule is used, and a `.boundaries`
+  file wins:
+
+```json
+"defaults": {
+  "boundaries": [ { "pattern": "maps/*.bin", "recordSize": 65536, "headerSize": 512 } ]
+}
+```
+
+Leave the pieces uncompressed, or compress each one on its own: a file compressed as a whole changes everywhere after its
+first change. Pieces smaller than 16 KiB are grouped. Offsets that do not fit the file fail the build. Without boundaries
+ChunkFerry finds cut points by content, which already handles most files.
+
 ## Error and warning codes
 
 Every `error.code` and `warnings[].code` the CLI writes. Codes are stable from 1.0: a code is never reused for a
@@ -715,6 +745,7 @@ the field to fix. Both are exit 3.
 | `files.unmanaged` | `files remove`: matching files are no longer managed from the next build on; installed copies stay. |
 | `key.backupBesideKey` | `key export`: the backup is in the same folder as the key, so both can be lost together. |
 | `patch.warning` | A patch warning the SDK reported without a code. |
+| `publish.updatePackSkipped` | No update pack could be made from an earlier version (its folder is damaged or in use); players on it download more. |
 | `quickstart.buildReused` | The version was already built; quickstart reused it. |
 | `quickstart.keyReused` | The signing key already existed; quickstart reused it. |
 | `signature.forbidden` | `status --manifest <url>`: the server refused the signature file (HTTP 403); reported as unsigned. |

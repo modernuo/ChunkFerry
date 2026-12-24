@@ -156,7 +156,7 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
         {
             using var client = CreateClient(storage, options);
             session.Client = client;
-            var release = await LoadReleaseAsync(operation, client, options, r.Version, p, ct).ConfigureAwait(false);
+            var release = await LoadReleaseAsync(operation, client, options, r.Version, installRoot, p, ct).ConfigureAwait(false);
             if (options.RequireSignature) session.TrustedKeyIds = options.TrustedKeys.Select(k => k.KeyId).ToList();
             return await action(session, release).ConfigureAwait(false);
         }
@@ -215,11 +215,11 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
     /// file and its .sig separately) before the failure is reported.
     /// </summary>
     private async Task<LoadedRelease> LoadReleaseAsync(string operation, ChunkFerryClient client,
-        PatchClientOptions options, string? version, IProgress<OwnerEvent>? p, CancellationToken ct)
+        PatchClientOptions options, string? version, string installRoot, IProgress<OwnerEvent>? p, CancellationToken ct)
     {
         try
         {
-            return await LoadOnceAsync(client, version, ct).ConfigureAwait(false);
+            return await LoadOnceAsync(client, version, installRoot, ct).ConfigureAwait(false);
         }
         catch (ManifestSignatureException ex)
         {
@@ -227,17 +227,17 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
             p?.Report(new OwnerNotice(operation,
                 $"Signature check of {file} failed ({ex.Reason}); fetching again in case a publish is in progress...", Warning: true));
             await options.Retry.Delay(options.Retry.GetDelay(1, null), ct).ConfigureAwait(false);
-            return await LoadOnceAsync(client, version, ct).ConfigureAwait(false);
+            return await LoadOnceAsync(client, version, installRoot, ct).ConfigureAwait(false);
         }
     }
 
-    private static async Task<LoadedRelease> LoadOnceAsync(ChunkFerryClient client, string? version, CancellationToken ct)
+    private static async Task<LoadedRelease> LoadOnceAsync(ChunkFerryClient client, string? version, string installRoot, CancellationToken ct)
     {
         if (version is not null)
             return await client.GetReleaseAsync(ReleaseVersionResolver.Validate(version), ct: ct).ConfigureAwait(false);
         // Through channel.json, so the release carries the channel id and sequence the replay guard checks.
         var channel = await ReleaseVersionResolver.ReadChannelAsync(client, ct).ConfigureAwait(false);
-        return await client.GetChannelReleaseAsync(channel, ct).ConfigureAwait(false);
+        return await client.GetChannelUpdateAsync(channel, installRoot, ct).ConfigureAwait(false);
     }
 
     private sealed class Session<T>(string installRoot)

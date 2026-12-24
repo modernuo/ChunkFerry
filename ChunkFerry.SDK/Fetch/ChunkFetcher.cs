@@ -105,13 +105,14 @@ internal sealed class ChunkFetcher
     /// requests (a host that claims multi-range support but does not honour it), it stays single-range for its
     /// lifetime, including later calls; create a new fetcher to probe multi-range again.
     /// </summary>
-    public async Task<FetchResult> FetchAsync(LoadedRelease release, FetchPlan plan, IChunkSink sink, CancellationToken ct)
+    public async Task<FetchResult> FetchAsync(LoadedRelease release, FetchPlan plan, IChunkSink sink, CancellationToken ct,
+        PatchBaseReader? patchBases = null)
     {
         ArgumentNullException.ThrowIfNull(release);
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(sink);
 
-        var session = new Session(release.Chunks, sink);
+        var session = new Session(release.Chunks, sink, patchBases);
         var current = plan;
         for (int attempt = 1; ; attempt++)
         {
@@ -243,7 +244,11 @@ internal sealed class ChunkFetcher
 
                 try
                 {
-                    ChunkCodec.DecodeAndVerify(record, index, frame.AsSpan(0, record.CompressedLength), data.AsSpan(0, record.Length));
+                    var stored = frame.AsSpan(0, record.CompressedLength);
+                    if (record.Transform == ChunkCodec.PatchTransform && session.PatchBases is { } bases)
+                        ChunkCodec.DecodePatchAndVerify(record, index, stored, bases.Read(index), data.AsSpan(0, record.Length));
+                    else
+                        ChunkCodec.DecodeAndVerify(record, index, stored, data.AsSpan(0, record.Length));
                 }
                 catch (Exception ex)
                 {
@@ -273,13 +278,14 @@ internal sealed class ChunkFetcher
     }
 
     /// <summary>Shared, lock-protected results of one <see cref="FetchAsync"/> call. Never calls out while locked.</summary>
-    private sealed class Session(ChunkTable table, IChunkSink sink)
+    private sealed class Session(ChunkTable table, IChunkSink sink, PatchBaseReader? patchBases)
     {
         private readonly object _gate = new();
         private long _bytesReceived;
 
         public ChunkTable Table { get; } = table;
         public IChunkSink Sink { get; } = sink;
+        public PatchBaseReader? PatchBases { get; } = patchBases;
         public HashSet<int> Delivered { get; } = new();
         public Dictionary<int, Exception> Undelivered { get; } = new();
         public List<FetchWarning> Warnings { get; } = new();

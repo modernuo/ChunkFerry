@@ -261,6 +261,7 @@ public sealed class ReleaseBuilder
         long expected = 0;
         long length = 0;
         var plugin = Detect(f);
+        if (SuppliedBoundaries(f, options) is { } supplied) plugin = supplied;
         f.Format = plugin?.FormatId;
         if (plugin is not null)
         {
@@ -307,6 +308,30 @@ public sealed class ReleaseBuilder
             throw new InvalidOperationException(
                 $"Chunk list for '{f.RelativePath}' covers {expected} of {length} bytes (chunks must tile the file).");
         f.Size = length;
+    }
+
+    /// <summary>The owner's boundaries for the file, or null. Wrong ones fail the build: the owner asked for them.</summary>
+    private SuppliedPieces? SuppliedBoundaries(FileWork f, ReleaseBuildOptions options)
+    {
+        if (options.Boundaries is null) return null;
+        var size = new FileInfo(f.FullPath!).Length;
+        try
+        {
+            return options.Boundaries(f.RelativePath, size) is { Count: > 0 } starts
+                ? new SuppliedPieces(ContentBoundaries.ToUnits(starts, size), _chunker)
+                : null;
+        }
+        catch (InvalidDataException e)
+        {
+            throw new InvalidOperationException($"The boundaries of '{f.RelativePath}' are not usable: {e.Message}", e);
+        }
+    }
+
+    private sealed class SuppliedPieces(IReadOnlyList<FormatUnit> units, IChunker chunker) : IFormatPlugin
+    {
+        public string FormatId => ContentBoundaries.FormatId;
+        public bool Detect(string relativePath, ReadOnlySpan<byte> head) => true;
+        public IEnumerable<ChunkBoundary> GetChunks(Stream file, ChunkingOptions options) => UnitTiler.Tile(file, units, options, chunker);
     }
 
     /// <summary>Reads the file's head once, for its <see cref="FileWork.Executable"/> flag and its format plugin.</summary>

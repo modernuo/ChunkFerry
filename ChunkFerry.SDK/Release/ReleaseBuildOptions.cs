@@ -39,6 +39,13 @@ public sealed class ReleaseBuildOptions
     /// <summary>Files smaller than this get <see cref="UpdateStrategy.HashCheck"/> instead of Delta.</summary>
     public long MinDeltaSize { get; init; } = 64 * 1024;
 
+    /// <summary>
+    /// Asks for the <see cref="ContentBoundaries"/> of a file (release path, size in bytes): the ascending offsets where its
+    /// pieces start, or null to cut it as usual. Supplied boundaries win over format plugins. Called in parallel. Offsets
+    /// that do not fit the file fail the build.
+    /// </summary>
+    public Func<string, long, IReadOnlyList<long>?>? Boundaries { get; init; }
+
     /// <summary>Compressed media where delta is useless (strategy AlwaysCompressed).</summary>
     public IReadOnlySet<string> CompressedMediaExtensions { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {

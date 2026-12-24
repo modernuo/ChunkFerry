@@ -193,6 +193,7 @@ internal sealed class PatchEngine
             var upToDate = InstallStateTransition.Next(state, release, plan.Decisions, _options.Time.GetUtcNow().UtcDateTime);
             await upToDate.SaveAsync(root, ct).ConfigureAwait(false);
             SaveCache(root, cache, warnings);
+            SaveRelease(root, release, warnings);
             RestoreExecutableBits(root, release, plan, warnings);
             ReportCompleted(progress, new PatchEngineProgress(PatchEnginePhase.Complete), warnings);
             return new RunOutcome(new PatchResult
@@ -232,7 +233,7 @@ internal sealed class PatchEngine
         if (plan.Fetch.RequestCount > 0)
         {
             progress?.Report(counters.Snapshot(PatchEnginePhase.Downloading));
-            wireBytes += await FetchAsync(fetcher, staging, plan, counters, progress, fetched, warnings, ct).ConfigureAwait(false);
+            wireBytes += await FetchAsync(fetcher, staging, index, plan, counters, progress, fetched, warnings, ct).ConfigureAwait(false);
         }
 
         progress?.Report(counters.Snapshot(PatchEnginePhase.Verifying));
@@ -245,7 +246,7 @@ internal sealed class PatchEngine
                 // Nothing in this .part is trusted any more: refetch the whole file once, then give up.
                 staging.InvalidateFile(file.FileIndex);
                 var refetch = PatchPlanner.RefetchFile(plan, file.FileIndex);
-                wireBytes += await FetchAsync(fetcher, staging, refetch, counters, progress, fetched, warnings, ct).ConfigureAwait(false);
+                wireBytes += await FetchAsync(fetcher, staging, index, refetch, counters, progress, fetched, warnings, ct).ConfigureAwait(false);
                 if (!await staging.VerifyFileAsync(file, ct).ConfigureAwait(false))
                     throw new PatchVerificationException(file.File.Path);
             }
@@ -283,6 +284,7 @@ internal sealed class PatchEngine
         UpdateCacheForCommitted(root, plan, cache);
         foreach (var path in plan.Deletes) cache.Remove(path);
         SaveCache(root, cache, warnings);
+        SaveRelease(root, release, warnings);
         RestoreExecutableBits(root, release, plan, warnings);
 
         ReportCompleted(progress, counters.Snapshot(PatchEnginePhase.Complete) with { FilesComplete = plan.Staged.Count }, warnings);
@@ -429,7 +431,8 @@ internal sealed class PatchEngine
 
         var scope = IndexScope.ComputeSources(release.Manifest, managedScope, state);
         var formats = _options.Formats;
-        foreach (var id in scope.Select(s => s.FormatId).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        var pieces = KnownPieces(root, release, state, scope);
+        foreach (var id in scope.Select(s => s.FormatId).OfType<string>().Where(id => id != ContentBoundaries.FormatId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             if (!formats.TryGet(id, out _))
                 warnings.Add(new PatchWarning("",
@@ -446,9 +449,64 @@ internal sealed class PatchEngine
                 BytesHashed = p.BytesHashed,
             }));
         var index = await LocalChunkIndex.BuildAsync(root, scope, chunking, chunker, formats, cache, _options.MaxConcurrency,
-            indexProgress, ct, _options.Time).ConfigureAwait(false);
+            indexProgress, ct, _options.Time, pieces).ConfigureAwait(false);
         warnings.AddRange(index.Warnings);
         return index;
+    }
+
+    /// <summary>
+    /// How to cut installed files with supplied boundaries: as the installed release cut them, else (same size) as the
+    /// target release does, else null, and the file is cut as plain. Null when no file needs it.
+    /// </summary>
+    private static Func<IndexSource, long, int[]?>? KnownPieces(string root, LoadedRelease release, InstallState state,
+        IReadOnlyList<IndexSource> scope)
+    {
+        static Dictionary<string, int> ByPath(ReleaseManifest manifest)
+        {
+            var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < manifest.Files.Count; i++)
+                if (manifest.Files[i].Strategy != UpdateStrategy.Delete) map.TryAdd(manifest.Files[i].Path, i);
+            return map;
+        }
+
+        static int[]? Lengths(ReleaseManifest manifest, ChunkTable table, int file, long size)
+        {
+            if (manifest.Files[file].Size != size) return null;
+            var refs = table.GetFileChunks(file);
+            var lengths = new int[refs.Length];
+            for (var i = 0; i < lengths.Length; i++) lengths[i] = table.Chunks[refs[i]].Length;
+            return lengths;
+        }
+
+        (ReleaseManifest Manifest, ChunkTable Table)? installed = null;
+        // Most games have no such file, and then the saved release need not be read at all.
+        if (scope.Any(s => s.FormatId == ContentBoundaries.FormatId || s.DetectFormat)
+            && InstalledSnapshot.TryLoad(root, state.ManifestSha256) is { } snapshot)
+        {
+            try
+            {
+                var (manifest, table) = ReleaseSnapshot.Decode(snapshot);
+                ReleaseValidator.Validate(manifest, table);
+                installed = (manifest, table);
+            }
+            catch (InvalidReleaseException)
+            {
+                // Untrusted local state: the target release's boundaries remain.
+            }
+        }
+        if (installed is null && scope.All(s => s.FormatId != ContentBoundaries.FormatId)) return null;
+        var before = installed is { } i ? ByPath(i.Manifest) : null;
+        var target = ByPath(release.Manifest);
+        return (source, size) =>
+        {
+            var listed = source.FormatId == ContentBoundaries.FormatId;
+            if (!listed && !source.DetectFormat) return null;
+            if (before is not null && before.TryGetValue(source.Path, out var old)
+                && (listed || installed!.Value.Manifest.Files[old].Format == ContentBoundaries.FormatId)
+                && Lengths(installed!.Value.Manifest, installed.Value.Table, old, size) is { } known)
+                return known;
+            return listed && target.TryGetValue(source.Path, out var index) ? Lengths(release.Manifest, release.Chunks, index, size) : null;
+        };
     }
 
     /// <summary>
@@ -549,14 +607,30 @@ internal sealed class PatchEngine
     /// Fetches <paramref name="plan"/>'s remote chunks into staging, then checkpoints. Retries live only inside the
     /// fetcher; a sink failure (disk full) propagates unchanged. Returns the wire bytes received.
     /// </summary>
-    private static async Task<long> FetchAsync(ChunkFetcher fetcher, StagingArea staging, PatchPlan plan, Counters counters,
+    private static async Task<long> FetchAsync(ChunkFetcher fetcher, StagingArea staging, LocalChunkIndex index, PatchPlan plan, Counters counters,
         IProgress<PatchEngineProgress>? progress, HashSet<int> fetched, List<PatchWarning> warnings, CancellationToken ct)
     {
         var sink = new ReportingSink(new StagingSink(staging, plan), plan, counters, progress);
         FetchResult result;
         try
         {
-            result = await fetcher.FetchAsync(plan.Release, plan.Fetch, sink, ct).ConfigureAwait(false);
+            if (plan.Release.Patched is not { } patched)
+            {
+                result = await fetcher.FetchAsync(plan.Release, plan.Fetch, sink, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                result = await fetcher.FetchAsync(plan.Release, plan.Fetch, sink, ct, new PatchBaseReader(index, patched)).ConfigureAwait(false);
+                // A patch may fail for reasons of its own (an installed file changed meanwhile, the data file is gone): the
+                // chunk itself is still there to fetch.
+                if (result.Undelivered.Keys.Any(patched.Bases.ContainsKey))
+                {
+                    var whole = BundleRangePlanner.Plan(patched.Full, result.Undelivered.Keys.ToList(), plan.Fetch.Options!);
+                    var second = await fetcher.FetchAsync(patched.Full, whole, sink, ct).ConfigureAwait(false);
+                    result = new FetchResult(result.BytesReceived + second.BytesReceived, [.. result.Delivered, .. second.Delivered],
+                        second.Undelivered, [.. result.Warnings, .. second.Warnings]);
+                }
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -610,6 +684,19 @@ internal sealed class PatchEngine
             // plugin misses next run and re-indexes plain.
             cache.Set(new CachedFile(path, info.Length, info.LastWriteTimeUtc.Ticks,
                 Hash256.FromHexString(file.File.Sha256), chunks, observed, file.File.Format ?? ""));
+        }
+    }
+
+    /// <summary>Keeps the release as the base for the next update pack; failing to never fails a patch.</summary>
+    private static void SaveRelease(string root, LoadedRelease release, List<PatchWarning> warnings)
+    {
+        try
+        {
+            InstalledSnapshot.Save(root, release);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            warnings.Add(new PatchWarning(".chunkferry/release.bin", $"Could not save the installed release's chunk list: {ex.Message}"));
         }
     }
 

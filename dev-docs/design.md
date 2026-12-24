@@ -80,6 +80,25 @@ Each version folder is self-contained, so any old version can be deleted. The fo
 earlier versions; 1.0 clients support it, but the 1.0 tool does not write it, because publishing that way needs rules for
 which old versions may still be deleted.
 
+### Update packs
+
+Chunks alone cost too much when a change is small and spread out: one changed byte per chunk downloads every chunk, and the
+chunk list of a large game is itself megabytes. So `publish` also makes [update packs](release-format.md#update-packs) from the last
+three published versions: the lists as a difference, and each changed chunk as a zstd patch against old chunks.
+
+- The builder finds the old data by content anywhere in the old version (`OldDataFinder`: sampled rolling hashes), so data that
+  moved, was renamed or was split between files still patches. That search is not part of the format.
+- Packs only add. Any problem on the client (a changed local file, a missing or stale pack) falls back to whole chunks, per
+  chunk where possible. A problem while publishing is a warning.
+- Decoding is plain zstd with old data as the prefix: no recompression on the player's machine.
+
+### Supplied boundaries
+
+The owner can say where the pieces of an uncompressed file start (`ReleaseBuildOptions.Boundaries`, `.boundaries` files,
+`defaults.boundaries`), for files whose pieces are moved around. The manifest format id is `pieces-v1`; clients take the cuts from the
+saved release or the new chunk table, so no plugin is needed and the owner's tool can change its layout freely. Pieces under 16 KiB are
+grouped, so moving those relies on update packs.
+
 ### Signing
 
 ECDSA P-256 / SHA-256 (built into .NET on every OS, AOT-safe). Signatures are detached JSON envelopes

@@ -122,6 +122,7 @@ public sealed record PublishRequest(
 /// <param name="SkippedObjects">Objects already on the target with the same size (same build, resumed).</param>
 /// <param name="ChannelJsonUrl">Public URL (or, for a folder target, path) of channel.json.</param>
 /// <param name="ChannelJsonUpdated">False with <see cref="PublishRequest.SkipChannelJson"/>.</param>
+/// <param name="UpdatePacks">Size in bytes of each update pack, from the most recently published earlier version back.</param>
 public sealed record PublishResult(
     int UploadedObjects,
     int SkippedObjects,
@@ -133,7 +134,8 @@ public sealed record PublishResult(
     string? ManifestUrl,
     bool ChannelJsonUpdated,
     bool Signed,
-    IReadOnlyList<string> KeyIds);
+    IReadOnlyList<string> KeyIds,
+    IReadOnlyList<long> UpdatePacks);
 
 /// <summary>
 /// Copies a built <paramref name="Version"/> of <paramref name="FromChannel"/> into <paramref name="ToChannel"/> as a staged

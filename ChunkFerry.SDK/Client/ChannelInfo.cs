@@ -7,8 +7,11 @@ namespace ChunkFerry.SDK.Client;
 /// <summary>The parsed <c>channel.json</c>, as returned by <see cref="ChunkFerryClient.GetChannelAsync"/>.</summary>
 public sealed class ChannelInfo
 {
-    internal ChannelInfo(string channelId, long sequence, string currentVersion, string currentManifestSha256)
+    internal ChannelInfo(string channelId, long sequence, string currentVersion, string currentManifestSha256,
+        string? currentReleaseSha256 = null, IReadOnlyList<UpdatePackRef>? updates = null)
     {
+        CurrentReleaseSha256 = currentReleaseSha256;
+        Updates = updates ?? [];
         ChannelId = channelId;
         Sequence = sequence;
         CurrentVersion = currentVersion;
@@ -29,7 +32,26 @@ public sealed class ChannelInfo
 
     /// <summary>Lowercase hex SHA-256 of the exact <c>manifest.json.zst</c> bytes of <see cref="CurrentVersion"/>.</summary>
     public string CurrentManifestSha256 { get; }
+
+    /// <summary>SHA-256 of the current release's <see cref="ReleaseSnapshot"/>; null when the publisher wrote none.</summary>
+    internal string? CurrentReleaseSha256 { get; }
+
+    /// <summary>The update packs of the current release.</summary>
+    internal IReadOnlyList<UpdatePackRef> Updates { get; }
+
+    /// <summary>
+    /// The verifier that accepted channel.json's signature. Update packs replace the signed manifest, so a client uses them
+    /// only from a channel it verified itself.
+    /// </summary>
+    internal object? VerifiedBy { get; private init; }
+
+    internal ChannelInfo VerifiedWith(object verifier) =>
+        new(ChannelId, Sequence, CurrentVersion, CurrentManifestSha256, CurrentReleaseSha256, Updates) { VerifiedBy = verifier };
 }
+
+/// <summary>An update pack channel.json lists: its index file, pinned by size and hash.</summary>
+/// <param name="From">SHA-256 of the manifest.json.zst of the release it starts from.</param>
+internal sealed record UpdatePackRef(string From, long Size, string Sha256);
 
 // channelId, sequence, current.version and current.manifestSha256 are required; other fields are ignored.
 internal static class ChannelParser
@@ -75,7 +97,18 @@ internal static class ChannelParser
         if (!IsLowerHex64(manifestSha256))
             throw new InvalidReleaseException($"{path} has an invalid current.manifestSha256 (64 lowercase hex digits expected).");
 
-        return new ChannelInfo(channelId, sequence, current, manifestSha256);
+        var releaseSha256 = channel.Current.ReleaseSha256;
+        if (releaseSha256 is not null && !IsLowerHex64(releaseSha256))
+            throw new InvalidReleaseException($"{path} has an invalid current.releaseSha256 (64 lowercase hex digits expected).");
+        var updates = new List<UpdatePackRef>();
+        foreach (var u in channel.Current.Updates ?? [])
+        {
+            if (u is null || !IsLowerHex64(u.From ?? "") || !IsLowerHex64(u.Sha256 ?? "") || u.Size is < 1 or > UpdatePackFormat.MaxFileSize)
+                throw new InvalidReleaseException($"{path} has an invalid entry in current.updates.");
+            updates.Add(new UpdatePackRef(u.From!, u.Size, u.Sha256!));
+        }
+
+        return new ChannelInfo(channelId, sequence, current, manifestSha256, releaseSha256, updates);
     }
 
     /// <summary>Printable ASCII without spaces or path separators, at most 128 characters.</summary>
@@ -115,6 +148,24 @@ internal sealed class ChannelCurrent
 
     [JsonPropertyName("manifestSha256")]
     public string? ManifestSha256 { get; set; }
+
+    [JsonPropertyName("releaseSha256")]
+    public string? ReleaseSha256 { get; set; }
+
+    [JsonPropertyName("updates")]
+    public List<ChannelUpdate?>? Updates { get; set; }
+}
+
+internal sealed class ChannelUpdate
+{
+    [JsonPropertyName("from")]
+    public string? From { get; set; }
+
+    [JsonPropertyName("size")]
+    public long Size { get; set; }
+
+    [JsonPropertyName("sha256")]
+    public string? Sha256 { get; set; }
 }
 
 [JsonSerializable(typeof(ChannelDocument))]

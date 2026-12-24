@@ -40,6 +40,14 @@ public sealed class ChannelVersionInfo
     [JsonPropertyName("manifestSha256")]
     public required string ManifestSha256 { get; set; }
 
+    /// <summary>SHA-256 of the release's snapshot (dev-docs/release-format.md), which update packs rebuild. Only in <c>current</c>.</summary>
+    [JsonPropertyName("releaseSha256")]
+    public string? ReleaseSha256 { get; set; }
+
+    /// <summary>The release's update packs. Only in <c>current</c>.</summary>
+    [JsonPropertyName("updates")]
+    public List<ChannelUpdatePack>? Updates { get; set; }
+
     [JsonPropertyName("publishedAt")]
     public DateTime? PublishedAt { get; set; }
 
@@ -48,4 +56,18 @@ public sealed class ChannelVersionInfo
 
     [JsonPropertyName("fileCount")]
     public int FileCount { get; set; }
+}
+
+/// <summary>An update pack's index file: <c>versions/{version}/updates/{first 16 of from}.cfu</c>.</summary>
+public sealed class ChannelUpdatePack
+{
+    /// <summary>SHA-256 of the manifest.json.zst of the release the pack starts from.</summary>
+    [JsonPropertyName("from")]
+    public required string From { get; set; }
+
+    [JsonPropertyName("size")]
+    public long Size { get; set; }
+
+    [JsonPropertyName("sha256")]
+    public required string Sha256 { get; set; }
 }

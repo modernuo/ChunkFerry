@@ -32,7 +32,18 @@ public static class ReleaseMetadata
     /// <exception cref="InvalidReleaseException">Not one complete zstd frame, over the size limit, or not a manifest.</exception>
     public static ReleaseManifest DecodeManifest(ReadOnlySpan<byte> file)
     {
-        var json = Decompress(file, MaxManifestSize, ReleaseLayout.ManifestFileName);
+        return ParseManifest(DecodeManifestJson(file));
+    }
+
+    /// <summary>The JSON inside <c>manifest.json.zst</c>.</summary>
+    /// <exception cref="InvalidReleaseException">Not one complete zstd frame, or over the size limit.</exception>
+    public static byte[] DecodeManifestJson(ReadOnlySpan<byte> file) =>
+        Decompress(file, MaxManifestSize, ReleaseLayout.ManifestFileName);
+
+    /// <summary>Reads manifest JSON; the result is not validated.</summary>
+    /// <exception cref="InvalidReleaseException">Not a manifest.</exception>
+    public static ReleaseManifest ParseManifest(ReadOnlySpan<byte> json)
+    {
         try
         {
             return JsonSerializer.Deserialize(json, ReleaseManifestJson.TypeInfo)
@@ -71,10 +82,10 @@ public static class ReleaseMetadata
         return ChunkTableFormat.Read(raw, pin.ChunkCount, expectedFileCount);
     }
 
-    internal static byte[] Compress(ReadOnlySpan<byte> raw)
+    internal static byte[] Compress(ReadOnlySpan<byte> raw, int level = CompressionLevel)
     {
         var buffer = new byte[checked((int)ZstandardEncoder.GetMaxCompressedLength(raw.Length))];
-        if (!ZstandardEncoder.TryCompress(raw, buffer, out var written, CompressionLevel, WindowLog2))
+        if (!ZstandardEncoder.TryCompress(raw, buffer, out var written, level, WindowLog2))
             throw new InvalidOperationException("zstd compression failed.");
         return buffer.AsSpan(0, written).ToArray();
     }

@@ -73,7 +73,7 @@ internal sealed class RecordingServices : IOwnerServices, IWorkspaceService, IRe
         "fastcdc-v1", 3, 0, ManagedMode.Exact, 0, null, null, 0.5, []);
 
     public static readonly PublishResult PublishSample = new(3, 0, 100, "https://cdn/prod/channel.json", "prod", "1.0.0",
-        "prod/versions/1.0.0", null, true, false, []);
+        "prod/versions/1.0.0", null, true, false, [], []);
 
     public static readonly PromoteResult PromoteSample = new("1.0.0", "prod", "beta", "1.0.0", false);
     public static readonly RollbackResult RollbackSample = new("prod", "1.0.1", "1.0.0");

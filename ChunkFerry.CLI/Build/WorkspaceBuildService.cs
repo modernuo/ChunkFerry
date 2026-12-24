@@ -244,6 +244,7 @@ public sealed class WorkspaceBuildService
         // A signature of the previous build must never sit beside the new manifest (nor be published with it).
         File.Delete(Path.Combine(versionPath, ReleaseLayout.ManifestFileName + SignatureEnvelope.SignatureSuffix));
 
+        var boundaries = new BoundaryRules(request.InputPath, config.Defaults?.Boundaries);
         List<string> excludePaths = [.. WorkspaceExcludePaths(_workspace, config, request.InputPath), .. request.ExcludePaths];
         var options = new ReleaseBuildOptions
         {
@@ -253,7 +254,8 @@ public sealed class WorkspaceBuildService
             BuildDate = request.BuildDate,
             Managed = managed,
             PreviousManifest = previous?.Manifest,
-            ExcludePaths = excludePaths,
+            ExcludePaths = [.. excludePaths, .. boundaries.Sidecars],
+            Boundaries = boundaries.Lookup,
         };
 
         var stopwatch = Stopwatch.StartNew();

@@ -46,7 +46,7 @@ public sealed class VersionConflictException(string message) : InvalidOperationE
 
 /// <summary>
 /// The ordered, resumable upload of one version directory, shared by CLI and TUI. Order: bundles, chunks.bin.zst,
-/// manifest.json.zst, manifest.json.zst.sig (signed releases); the caller then writes channel.json.sig and channel.json last.
+/// update packs, manifest.json.zst, manifest.json.zst.sig (signed releases); the caller then writes channel.json.sig and channel.json last.
 /// </summary>
 public static class ReleaseUploadPlan
 {
@@ -194,6 +194,27 @@ public static class ReleaseUploadPlan
             throw new InvalidReleaseException($"manifest.json.zst not found: {manifestPath}");
         ArtifactSigner.SignFile(manifestPath, signing, add: false);
         return CreateValidatedAsync(versionDirectory, remoteVersionPrefix, signing.TrustedKeys, ct);
+    }
+
+    /// <summary>
+    /// <paramref name="plan"/> with the files of <paramref name="packs"/> before the manifest. An index is never skipped by
+    /// size, since channel.json pins its content.
+    /// </summary>
+    internal static IReadOnlyList<UploadItem> WithUpdatePacks(IReadOnlyList<UploadItem> plan, string versionDirectory,
+        string remoteVersionPrefix, IReadOnlyList<SDK.Release.UpdatePack> packs)
+    {
+        if (packs.Count == 0) return plan;
+        var prefix = remoteVersionPrefix.Replace('\\', '/').TrimEnd('/');
+        var result = plan.ToList();
+        var at = result.FindIndex(i => i.RemotePath == $"{prefix}/{ReleaseLayout.ManifestFileName}");
+        UploadItem Item(string path, bool skip) => new(Path.Combine(versionDirectory, path.Replace('/', Path.DirectorySeparatorChar)),
+            $"{prefix}/{path}", Binary, ImmutableCacheControl, skip);
+        foreach (var pack in packs)
+        {
+            if (pack.DataPath is not null) result.Insert(at++, Item(pack.DataPath, skip: true));
+            result.Insert(at++, Item(pack.IndexPath, skip: false));
+        }
+        return result;
     }
 
     private static void VerifySignature(string manifestPath, byte[] manifestBytes, IReadOnlyCollection<TrustedKey> trustedKeys)

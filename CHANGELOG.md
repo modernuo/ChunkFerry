@@ -13,6 +13,16 @@ types are not covered, and the `chunkferry` CLI's assemblies are an application,
 
 ## [Unreleased]
 
+### Added
+
+- Update packs: `publish` makes patches from the last three published versions (`defaults.updatePacks`), so a player on
+  one of them downloads only what changed inside each chunk, plus a small difference instead of the full file and chunk
+  lists. Updates work as before when no pack fits. Launchers use packs through the new `GetUpdateAsync(installDir)` and
+  `GetChannelUpdateAsync(channel, installDir)`.
+- Content boundaries: tell `build` where the pieces of a file start (a `.boundaries` file beside it,
+  `defaults.boundaries`, or `ReleaseBuildOptions.Boundaries`), so moved pieces cost nothing.
+- An install that is already up to date only downloads `channel.json`.
+
 ## [1.0.0] - 2026-12-23
 
 The first release. ChunkFerry ships game client updates from any static CDN or bucket: players download only

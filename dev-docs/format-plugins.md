@@ -5,6 +5,9 @@ copied from the player's local file instead of downloaded, even when the contain
 ships two: `uop-v1` (`ChunkFerry.Formats.Uop`, UO `.uop` containers) and `uopack-v1` (`ChunkFerry.Formats.UoPack`,
 ModernUO client packs).
 
+A plugin is needed only when the client must read a container by itself. If your own tool writes the file, let it tell the build
+where the pieces start instead: see [boundaries](../docs/cli-reference.md#content-boundaries).
+
 ## Contract
 
 `IFormatPlugin` (`ChunkFerry.SDK/Formats/IFormatPlugin.cs`) is an `IChunkListProvider` with head detection:

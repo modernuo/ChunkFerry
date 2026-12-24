@@ -61,6 +61,30 @@ public sealed class BuildDefaults
 
     /// <summary>The managed set written into every release. Null: exact (exactly the built files).</summary>
     public ManagedConfig? Managed { get; set; }
+
+    /// <summary>Files made of records of one size, so a changed or moved record costs only itself. The first match wins.</summary>
+    public List<BoundaryRuleConfig>? Boundaries { get; set; }
+
+    /// <summary>
+    /// How many earlier published versions get an update pack at each publish. Null:
+    /// <see cref="DefaultUpdatePacks"/>; 0: none.
+    /// </summary>
+    public int? UpdatePacks { get; set; }
+
+    public const int DefaultUpdatePacks = 3;
+}
+
+/// <summary>The files matching <see cref="Pattern"/> are a header followed by records of one size.</summary>
+public sealed class BoundaryRuleConfig
+{
+    /// <summary>A <see cref="GlobPattern"/>.</summary>
+    public string? Pattern { get; set; }
+
+    /// <summary>Bytes per record.</summary>
+    public int RecordSize { get; set; }
+
+    /// <summary>Bytes before the first record.</summary>
+    public long HeaderSize { get; set; }
 }
 
 /// <summary>
