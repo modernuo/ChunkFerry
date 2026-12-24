@@ -136,10 +136,11 @@ chunk *n* places before that one). Unsigned varints are LEB128. Two releases of 
 **Index** (`UpdatePackFormat`): `"CFUP"`, version u16 = 1, zero u16, u32 stored size and raw size of the snapshot
 difference, the same two for the patch list, u64 size of the `.cfb`; then the two zstd frames. The difference decodes with
 the earlier release's snapshot as its zstd prefix and gives the new snapshot. The patch list is varints: the patch
-count, then per patch the chunk index (as the step from the one before, minus 1), the frame length, the number of base
-chunks (1 to 256), and their indices in the earlier release's table (zigzag step from the last one + 1).
+count, then per patch the chunk index (as the step from the one before, minus 1), the frame length, and the number of base
+parts (1 to 1024). A part is a piece of an earlier release's chunk: its index (zigzag step from the part before), start and
+length, both in KiB (length 0 = up to the end of the chunk).
 
-**Patch frame**: a zstd frame of the chunk, decoded with its base chunks, concatenated in the listed order, as
+**Patch frame**: a zstd frame of the chunk, decoded with its base parts, concatenated in the listed order, as
 the prefix. The base may be at most 8 MiB. The result must have the SHA-256 the chunk table names.
 
 **Window**: a frame with a prefix uses the smallest power of two that covers prefix and content, at most 2^27 for the

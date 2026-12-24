@@ -254,7 +254,9 @@ internal sealed class ChunkFetcher
                 {
                     // Corrupt data (InvalidDataException, ChunkIntegrityException) or anything unexpected: the decode
                     // is synchronous and caller-independent, so every failure is recorded for this chunk alone.
-                    work.Undelivered[index] = ex;
+                    work.Undelivered[index] = record.Transform == ChunkCodec.PatchTransform && session.PatchBases is not null
+                        ? new PatchUnusableException(ex)
+                        : ex;
                     continue;
                 }
 

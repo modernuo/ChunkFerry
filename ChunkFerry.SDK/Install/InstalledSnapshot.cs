@@ -42,8 +42,10 @@ internal static class InstalledSnapshot
         release = release.Patched?.Full ?? release;
         if (release.ManifestJson.IsEmpty || release.ManifestSha256.Length != 64) return;
         var path = InstallLayout.InstalledReleasePath(root);
-        if (File.Exists(path) && IsFor(path, release.ManifestSha256)) return;
+        if (release.IsInstalledSnapshot) return;
         if (ReleaseSnapshot.TryEncode(release.ManifestJson.Span, release.Chunks) is not { } snapshot) return;
+        // The whole content is compared: a damaged file would cost every later update its pack.
+        if (TryLoad(root, release.ManifestSha256) is { } saved && saved.AsSpan().SequenceEqual(snapshot)) return;
 
         var temp = path + ".tmp";
         using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))

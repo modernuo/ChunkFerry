@@ -576,6 +576,10 @@ Leave the pieces uncompressed, or compress each one on its own: a file compresse
 first change. Pieces smaller than 16 KiB are grouped. Offsets that do not fit the file fail the build. Without boundaries
 ChunkFerry finds cut points by content, which already handles most files.
 
+Game engines: ChunkFerry compresses downloads itself, so consider turning off the engine's own archive compression (in
+Unreal Engine, the packaging setting for compressed pak files) if the larger install is acceptable. An asset that changed
+inside a compressed archive usually has to be downloaded whole.
+
 ## Error and warning codes
 
 Every `error.code` and `warnings[].code` the CLI writes. Codes are stable from 1.0: a code is never reused for a

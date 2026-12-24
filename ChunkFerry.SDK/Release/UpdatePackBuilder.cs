@@ -15,6 +15,16 @@ public sealed class UpdatePackOptions
     public int MaxParallelism { get; init; } = Environment.ProcessorCount;
 }
 
+/// <summary>A built release on disk whose bundles are damaged.</summary>
+public sealed class DamagedReleaseException : IOException
+{
+    internal DamagedReleaseException(string releaseDirectory, string message, Exception? inner = null) : base(message, inner) =>
+        ReleaseDirectory = releaseDirectory;
+
+    /// <summary>The folder of the damaged release, as it was given.</summary>
+    public string ReleaseDirectory { get; }
+}
+
 /// <summary>An update pack on disk, inside the new release's folder.</summary>
 /// <param name="From">SHA-256 of the old release's manifest.json.zst, lowercase hex.</param>
 /// <param name="IndexPath">The index file, relative to the release's folder.</param>
@@ -36,6 +46,8 @@ public static class UpdatePackBuilder
 {
     // Old data per patch. More finds a little more, but costs build time and client reads.
     private const int MaxBaseBytes = 4 * 1024 * 1024;
+    // Old data taken on each side of a shared sample, in base units: samples are 512 bytes apart on average.
+    private const int UnitsAround = 2;
     // Old data on each side of where a changed chunk is expected, for changes too dense to share a sample.
     private const int NeighbourBytes = 128 * 1024;
 
@@ -61,7 +73,8 @@ public static class UpdatePackBuilder
     /// (or returns the one already there). Returns null when a release cannot be described by a pack.
     /// </summary>
     /// <param name="progress">The fraction done, 0 to 1; reported from worker threads.</param>
-    /// <exception cref="InvalidReleaseException">A release is invalid or damaged.</exception>
+    /// <exception cref="InvalidReleaseException">A release is invalid.</exception>
+    /// <exception cref="DamagedReleaseException">A bundle of either release is damaged.</exception>
     public static Task<UpdatePack?> BuildAsync(string oldReleaseDirectory, string newReleaseDirectory, UpdatePackOptions? options = null,
         IProgress<double>? progress = null, CancellationToken ct = default) =>
         Task.Run(() =>
@@ -112,7 +125,7 @@ public static class UpdatePackBuilder
         IProgress<double>? progress, CancellationToken ct)
     {
         var patches = new List<ChunkPatch>();
-        var changed = ChangedChunks(old.Table, current.Table);
+        var changed = ChangedChunks(old, current);
         if (changed.Count == 0 || old.Table.Chunks.Count == 0) return patches;
         var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.MaxParallelism), CancellationToken = ct };
 
@@ -134,20 +147,22 @@ public static class UpdatePackBuilder
         long offset = 0;
         for (var start = 0; start < changed.Count; start += batch)
         {
-            var results = new (byte[] Frame, int[] Base)?[Math.Min(batch, changed.Count - start)];
+            var results = new (byte[] Frame, PatchBase[] Base)?[Math.Min(batch, changed.Count - start)];
             Parallel.For(0, results.Length, parallel, i =>
             {
-                var (chunk, neighbours) = changed[start + i];
+                var (chunk, expected) = changed[start + i];
                 var raw = current.ReadChunk(chunk);
-                var bases = ChooseBase(old.Table, finder.Find(raw), neighbours);
+                var bases = ChooseBase(old.Table, finder.Find(raw), expected);
                 if (bases.Length > 0)
                 {
-                    var prefix = new byte[bases.Sum(b => old.Table.Chunks[b].Length)];
-                    var at = 0;
+                    var prefix = new byte[bases.Sum(b => b.Length)];
+                    var (at, read) = (0, -1);
+                    byte[] source = [];
                     foreach (var b in bases)
                     {
-                        old.ReadChunk(b).CopyTo(prefix, at);
-                        at += old.Table.Chunks[b].Length;
+                        if (b.Chunk != read) (read, source) = (b.Chunk, old.ReadChunk(b.Chunk));
+                        source.AsSpan(b.Start, b.Length).CopyTo(prefix.AsSpan(at));
+                        at += b.Length;
                     }
                     var frame = ChunkCodec.CompressPatch(raw, prefix, options.CompressionLevel);
                     // A patch costs the client disk reads and a place in the index, so it must save something.
@@ -166,29 +181,55 @@ public static class UpdatePackBuilder
         return patches;
     }
 
-    /// <summary>The chosen old chunks in index order, which keeps runs together: matches then cross chunk borders.</summary>
-    private static int[] ChooseBase(ChunkTable old, List<int> shared, int[] neighbours)
+    /// <summary>
+    /// The old data for a patch, in the old release's order, so matches can run on from one part into the next: around every
+    /// shared sample, then around the expected place, while there is room.
+    /// </summary>
+    private static PatchBase[] ChooseBase(ChunkTable old, List<long> shared, List<(int Chunk, int Start, int End)> expected)
     {
-        var chosen = new HashSet<int>();
-        var bytes = 0;
-        foreach (var chunk in neighbours.Concat(shared))
+        const int unit = UpdatePackFormat.BaseUnit;
+        const int maxUnits = MaxBaseBytes / unit;
+        var units = new HashSet<long>();
+        bool Add(int chunk, int first, int last)
         {
-            var length = old.Chunks[chunk].Length;
-            if (chosen.Count == UpdatePackFormat.MaxBaseChunks) break;
-            if (bytes + length > MaxBaseBytes || !chosen.Add(chunk)) continue;
-            bytes += length;
+            last = Math.Min(last, (old.Chunks[chunk].Length - 1) / unit);
+            for (var u = Math.Max(0, first); u <= last && units.Count < maxUnits; u++) units.Add(OldDataFinder.Place(chunk, u * unit));
+            return units.Count < maxUnits;
         }
-        var result = chosen.ToArray();
-        Array.Sort(result);
-        return result;
+        foreach (var place in shared)
+        {
+            var (chunk, u) = OldDataFinder.Split(place);
+            if (!Add(chunk, u - UnitsAround, u + UnitsAround)) break;
+        }
+        foreach (var (chunk, start, end) in expected)
+            if (!Add(chunk, start / unit, (end - 1) / unit))
+                break;
+
+        var sorted = units.ToArray();
+        Array.Sort(sorted);
+        var parts = new List<PatchBase>();
+        foreach (var place in sorted)
+        {
+            var (chunk, u) = OldDataFinder.Split(place);
+            var end = Math.Min((u + 1) * unit, old.Chunks[chunk].Length);
+            // A small hole costs less than naming another part.
+            if (parts.Count > 0 && parts[^1] is var last && last.Chunk == chunk && u * unit - (last.Start + last.Length) <= UnitsAround * unit)
+                parts[^1] = last with { Length = end - last.Start };
+            else if (parts.Count == UpdatePackFormat.MaxBaseParts) break;
+            else parts.Add(new PatchBase(chunk, u * unit, end - u * unit));
+        }
+        return [.. parts];
     }
 
     /// <summary>
-    /// Every chunk the old release lacks, in index order, with the old chunks around the place it is expected at: as far
-    /// from the last unchanged chunk before it as in the new file.
+    /// Every chunk the old release lacks, in index order, with the old data around the place it is expected at: as far
+    /// from the last unchanged chunk before it as in the new file, else at the same offset under the same path.
     /// </summary>
-    private static List<(int Chunk, int[] Neighbours)> ChangedChunks(ChunkTable old, ChunkTable current)
+    private static List<(int Chunk, List<(int Chunk, int Start, int End)> Expected)> ChangedChunks(ReleaseFolder oldRelease, ReleaseFolder newRelease)
     {
+        var (old, current) = (oldRelease.Table, newRelease.Table);
+        var paths = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var f = 0; f < old.FileCount; f++) paths.TryAdd(oldRelease.Manifest.Files[f].Path, f);
         var place = new Dictionary<Hash256, (int File, int Ref)>(old.Chunks.Count);
         var offsets = new long[old.FileCount][];
         for (var f = 0; f < old.FileCount; f++)
@@ -202,11 +243,12 @@ public static class UpdatePackBuilder
             }
         }
 
-        var changed = new SortedDictionary<int, int[]>();
+        var changed = new SortedDictionary<int, List<(int, int, int)>>();
         for (var f = 0; f < current.FileCount; f++)
         {
             var refs = current.GetFileChunks(f);
-            var oldFile = -1;
+            // Until an unchanged chunk tells better: the same place in the file of the same name.
+            var oldFile = paths.GetValueOrDefault(newRelease.Manifest.Files[f].Path, -1);
             long shift = 0; // old offset minus new offset
             // A change at the start of the file: take the place from the first unchanged chunk after it.
             long at = 0;
@@ -232,13 +274,14 @@ public static class UpdatePackBuilder
         return [.. changed.Select(c => (c.Key, c.Value))];
     }
 
-    private static int[] Around(ReadOnlySpan<int> refs, long[] offsets, long start, int length)
+    private static List<(int, int, int)> Around(ReadOnlySpan<int> refs, long[] offsets, long start, int length)
     {
-        var found = new List<int>();
-        var first = Array.BinarySearch(offsets, Math.Max(0, start - NeighbourBytes));
-        for (var r = first >= 0 ? first : ~first - 1; r < refs.Length && offsets[r] < start + length + NeighbourBytes; r++)
-            found.Add(refs[r]);
-        return [.. found];
+        var found = new List<(int, int, int)>();
+        var (from, to) = (Math.Max(0, start - NeighbourBytes), start + length + NeighbourBytes);
+        var first = Array.BinarySearch(offsets, from);
+        for (var r = first >= 0 ? first : ~first - 1; r < refs.Length && offsets[r] < to; r++)
+            found.Add((refs[r], (int)Math.Max(0, from - offsets[r]), (int)(Math.Min(to, offsets[r + 1]) - offsets[r])));
+        return found;
     }
 
     private static UpdatePack? TryReuse(ReleaseFolder old, ReleaseFolder current)
@@ -270,16 +313,16 @@ public static class UpdatePackBuilder
     private sealed class ReleaseFolder : IDisposable
     {
         private readonly Lock _gate = new();
-        private readonly ReleaseManifest _manifest;
         private readonly SafeFileHandle?[] _bundles;
 
         private ReleaseFolder(string directory, string manifestSha256, ReleaseManifest manifest, ChunkTable table, byte[]? snapshot)
         {
-            (Directory, ManifestSha256, _manifest, Table, Snapshot) = (directory, manifestSha256, manifest, table, snapshot);
+            (Directory, ManifestSha256, Manifest, Table, Snapshot) = (directory, manifestSha256, manifest, table, snapshot);
             _bundles = new SafeFileHandle?[manifest.Bundles.Count];
         }
 
         public string Directory { get; }
+        public ReleaseManifest Manifest { get; }
         public string ManifestSha256 { get; }
         public ChunkTable Table { get; }
         public byte[]? Snapshot { get; }
@@ -308,7 +351,7 @@ public static class UpdatePackBuilder
             for (var done = 0; done < frame.Length;)
             {
                 var n = RandomAccess.Read(handle, frame.AsSpan(done), record.Offset + done);
-                if (n == 0) throw new InvalidReleaseException($"Bundle {_manifest.Bundles[record.Bundle].Path} in '{Directory}' is too short.");
+                if (n == 0) throw new DamagedReleaseException(Directory, $"Bundle {Manifest.Bundles[record.Bundle].Path} in '{Directory}' is too short.");
                 done += n;
             }
             var data = new byte[record.Length];
@@ -316,9 +359,9 @@ public static class UpdatePackBuilder
             {
                 ChunkCodec.DecodeAndVerify(record, index, frame, data);
             }
-            catch (Exception ex) when (ex is InvalidDataException or ChunkIntegrityException)
+            catch (Exception ex) when (ex is InvalidDataException or ChunkIntegrityException or InvalidReleaseException)
             {
-                throw new InvalidReleaseException($"Bundle {_manifest.Bundles[record.Bundle].Path} in '{Directory}' is damaged. {ex.Message}");
+                throw new DamagedReleaseException(Directory, $"Bundle {Manifest.Bundles[record.Bundle].Path} in '{Directory}' is damaged. {ex.Message}", ex);
             }
             return data;
         }
@@ -326,7 +369,7 @@ public static class UpdatePackBuilder
         private SafeFileHandle Open(int bundle)
         {
             lock (_gate)
-                return _bundles[bundle] ??= File.OpenHandle(Path.Combine(Directory, _manifest.Bundles[bundle].Path));
+                return _bundles[bundle] ??= File.OpenHandle(Path.Combine(Directory, Manifest.Bundles[bundle].Path));
         }
 
         public void Dispose()

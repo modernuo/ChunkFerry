@@ -167,6 +167,57 @@ public sealed class UpdatePackTests : IDisposable
     }
 
     [Fact]
+    public async Task UnusablePatches_AreFetchedOnce_ThenWholeChunksAreUsed()
+    {
+        await PrepareAsync();
+        var size = new FileInfo(DataFile).Length;
+        // The game file changes while the update downloads, after it was indexed.
+        var path = Path.Combine(_install, "edit.bin");
+        var changed = 0;
+        _fx.Cdn.Faults = (request, _) =>
+        {
+            if (request.Path.EndsWith(".cfb") && request.Path.Contains("/updates/") && Interlocked.Exchange(ref changed, 1) == 0)
+                File.WriteAllBytes(path, new byte[200_000]);
+            return null;
+        };
+        _seen = _fx.Cdn.Requests.Count;
+        await PatchAsync();
+        AssertInstalled();
+        var served = _fx.Cdn.Requests.Skip(_seen).Where(r => r.Path.Contains("/updates/") && r.Path.EndsWith(".cfb")).Sum(r => r.BytesServed);
+        Assert.InRange(served, 1, size * 3 / 2);
+    }
+
+    [Fact]
+    public async Task FileWithNoRunOf32BytesLeft_IsStillPatched_FromTheSamePath()
+    {
+        var data = TestTrees.Random(100_000, 1);
+        _fx.Tree.Add("dense.bin", data);
+        await _fx.BuildAsync(V1);
+        var changed = data.ToArray();
+        for (var i = 0; i < changed.Length; i += 24) changed[i]++;
+        _fx.Tree.Add("dense.bin", changed);
+        await _fx.BuildAsync(V2);
+
+        var pack = await UpdatePackBuilder.BuildAsync(Dir(V1), Dir(V2), new UpdatePackOptions { MaxParallelism = 2, CompressionLevel = 19 }, ct: Ct);
+
+        Assert.InRange(pack!.DataSize, 1, 60_000);
+    }
+
+    [Fact]
+    public async Task DamagedSavedRelease_IsWrittenAgain()
+    {
+        await PrepareAsync();
+        await PatchAsync();
+        var saved = Path.Combine(_install, ".chunkferry", "release.bin");
+        var good = File.ReadAllBytes(saved);
+        var bad = good.ToArray();
+        for (var i = 80; i < bad.Length; i += 50) bad[i] ^= 0x55;
+        File.WriteAllBytes(saved, bad);
+        await PatchAsync();
+        Assert.Equal(good, File.ReadAllBytes(saved));
+    }
+
+    [Fact]
     public async Task TamperedSavedRelease_IsNotTrusted()
     {
         await PrepareAsync();

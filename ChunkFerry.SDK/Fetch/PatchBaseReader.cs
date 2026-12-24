@@ -10,20 +10,8 @@ namespace ChunkFerry.SDK.Fetch;
 /// </summary>
 internal sealed class PatchBaseReader(LocalChunkIndex index, PatchedFetch patched)
 {
-    /// <exception cref="InvalidDataException">A file is gone, shorter or cannot be read: not worth a retry, unlike a network error.</exception>
+    /// <exception cref="IOException">A file is gone, shorter or cannot be read.</exception>
     public byte[] Read(int chunkIndex)
-    {
-        try
-        {
-            return ReadCore(chunkIndex);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw new InvalidDataException($"The installed data for a patch cannot be read: {ex.Message}", ex);
-        }
-    }
-
-    private byte[] ReadCore(int chunkIndex)
     {
         var places = patched.Bases[chunkIndex];
         var data = new byte[places.Sum(p => p.Length)];
@@ -57,3 +45,9 @@ internal sealed class PatchBaseReader(LocalChunkIndex index, PatchedFetch patche
         return data;
     }
 }
+
+/// <summary>
+/// A patch did not give its chunk. Not transient: the same patch over the same old data fails again, so the chunk is
+/// fetched whole instead.
+/// </summary>
+internal sealed class PatchUnusableException(Exception inner) : Exception($"The patch cannot be used: {inner.Message}", inner);

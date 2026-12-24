@@ -5,14 +5,20 @@ using System.IO.Compression;
 namespace ChunkFerry.Common.Release;
 
 /// <summary>
-/// One chunk of the new release as a patch: a zstd frame that decodes with the listed chunks of the old release,
+/// One chunk of the new release as a patch: a zstd frame that decodes with the listed parts of the old release,
 /// concatenated in this order, as its prefix.
 /// </summary>
 /// <param name="Chunk">Index in the new release's chunk table.</param>
 /// <param name="Offset">Byte offset of the frame in the pack's data file.</param>
 /// <param name="CompressedLength">Length of the frame.</param>
-/// <param name="Base">Indices in the old release's chunk table.</param>
-public sealed record ChunkPatch(int Chunk, long Offset, int CompressedLength, IReadOnlyList<int> Base);
+/// <param name="Base">The old data.</param>
+public sealed record ChunkPatch(int Chunk, long Offset, int CompressedLength, IReadOnlyList<PatchBase> Base);
+
+/// <summary>A part of an old chunk.</summary>
+/// <param name="Chunk">Index in the old release's chunk table.</param>
+/// <param name="Start">First byte within the chunk, a multiple of <see cref="UpdatePackFormat.BaseUnit"/>.</param>
+/// <param name="Length">Bytes: a multiple of <see cref="UpdatePackFormat.BaseUnit"/>, or up to the end of the chunk.</param>
+public readonly record struct PatchBase(int Chunk, int Start, int Length);
 
 /// <summary>
 /// An update pack's index file, <c>updates/{from}.cfu</c>: how to turn the snapshot of one old release into the new
@@ -22,16 +28,20 @@ public sealed record ChunkPatch(int Chunk, long Offset, int CompressedLength, IR
 /// Little-endian. <c>"CFUP"</c>, version u16, zero u16, then u32 stored and raw sizes of the snapshot difference and of the
 /// patch list, then the data file's size (u64). The snapshot difference is a zstd frame whose prefix is the old snapshot
 /// (<see cref="ReleaseSnapshot"/>); the patch list is a plain zstd frame of varints: the patch count, then per patch the
-/// step from the previous chunk index, the frame length, the number of base chunks (1 to <see cref="MaxBaseChunks"/>) and
-/// their indices (signed step from the one after the previous base chunk). Frames lie back to back in the data file.
+/// step from the previous chunk index, the frame length, the number of base parts (1 to <see cref="MaxBaseParts"/>) and
+/// for each its chunk (signed step from the previous part's), start and length, both in <see cref="BaseUnit"/>s (length 0 = up
+/// to the end of the chunk). Frames lie back to back in the data file.
 /// </remarks>
 public static class UpdatePackFormat
 {
     /// <summary>Largest index file accepted.</summary>
     public const long MaxFileSize = 256L * 1024 * 1024;
 
-    /// <summary>Most old chunks one patch may use.</summary>
-    public const int MaxBaseChunks = 256;
+    /// <summary>Most parts of old chunks one patch may use.</summary>
+    public const int MaxBaseParts = 1024;
+
+    /// <summary>Granularity of a base part, in bytes.</summary>
+    public const int BaseUnit = 1024;
 
     /// <summary>Most old bytes one patch may use, in total: it bounds the client's memory per patch.</summary>
     public const int MaxBaseBytes = 8 * 1024 * 1024;
@@ -56,16 +66,19 @@ public static class UpdatePackFormat
         long offset = 0;
         foreach (var p in patches)
         {
-            if (p.Chunk <= previous || p.Offset != offset || p.CompressedLength < 1 || p.Base.Count is < 1 or > MaxBaseChunks)
+            if (p.Chunk <= previous || p.Offset != offset || p.CompressedLength < 1 || p.Base.Count is < 1 or > MaxBaseParts)
                 throw new ArgumentException("Patches must be ordered, back to back and have a base.", nameof(patches));
             Varint.Write(list, (ulong)(p.Chunk - previous - 1));
             Varint.Write(list, (ulong)p.CompressedLength);
             Varint.Write(list, (ulong)p.Base.Count);
-            long expected = 0;
+            long from = 0;
             foreach (var b in p.Base)
             {
-                Varint.Write(list, Varint.ZigZag(b - expected));
-                expected = b + 1L;
+                if (b.Start % BaseUnit != 0 || b.Length < 1) throw new ArgumentException("A base part is misaligned or empty.", nameof(patches));
+                Varint.Write(list, Varint.ZigZag(b.Chunk - from));
+                Varint.Write(list, (ulong)(b.Start / BaseUnit));
+                Varint.Write(list, b.Length % BaseUnit == 0 ? (ulong)(b.Length / BaseUnit) : 0);
+                from = b.Chunk;
             }
             previous = p.Chunk;
             offset += p.CompressedLength;
@@ -112,8 +125,8 @@ public static class UpdatePackFormat
         ReadOnlySpan<byte> list = ReleaseMetadata.Decompress(file.Slice(HeaderSize + h.SnapshotStored, h.ListStored), h.ListRaw, "The update pack's patch list");
         if (list.Length != h.ListRaw) throw new InvalidReleaseException("The update pack's patch list has the wrong size.");
 
-        // A patch takes at least 4 bytes, and names a chunk of the new table once.
-        var count = (int)Varint.Read(ref list, (ulong)Math.Min(newTable.Chunks.Count, list.Length / 4));
+        // A patch takes at least 6 bytes, and names a chunk of the new table once.
+        var count = (int)Varint.Read(ref list, (ulong)Math.Min(newTable.Chunks.Count, list.Length / 6));
         var patches = new ChunkPatch[count];
         long chunk = -1, offset = 0;
         for (var i = 0; i < count; i++)
@@ -121,17 +134,22 @@ public static class UpdatePackFormat
             chunk += 1 + (long)Varint.Read(ref list, int.MaxValue);
             if (chunk >= newTable.Chunks.Count) throw Malformed("chunk");
             var length = (int)Varint.Read(ref list, (ulong)ChunkCodec.MaxCompressedLength(newTable.Chunks[(int)chunk].Length));
-            var baseCount = (int)Varint.Read(ref list, MaxBaseChunks);
+            var baseCount = (int)Varint.Read(ref list, MaxBaseParts);
             if (length == 0 || baseCount == 0) throw Malformed("empty patch");
-            var bases = new int[baseCount];
-            long expected = 0, bytes = 0;
+            var bases = new PatchBase[baseCount];
+            long from = 0, bytes = 0;
             for (var k = 0; k < baseCount; k++)
             {
-                var b = expected + Varint.UnZigZag(Varint.Read(ref list, uint.MaxValue));
+                var b = from + Varint.UnZigZag(Varint.Read(ref list, uint.MaxValue));
                 if (b < 0 || b >= oldTable.Chunks.Count) throw Malformed("base");
-                bytes += oldTable.Chunks[(int)b].Length;
-                bases[k] = (int)b;
-                expected = b + 1;
+                var size = oldTable.Chunks[(int)b].Length;
+                var start = (long)Varint.Read(ref list, int.MaxValue) * BaseUnit;
+                var part = (long)Varint.Read(ref list, int.MaxValue) * BaseUnit;
+                if (part == 0) part = size - start;
+                if (part < 1 || start + part > size) throw Malformed("base part");
+                bytes += part;
+                bases[k] = new PatchBase((int)b, (int)start, (int)part);
+                from = b;
             }
             if (bytes > MaxBaseBytes) throw Malformed("base size");
             patches[i] = new ChunkPatch((int)chunk, offset, length, bases);

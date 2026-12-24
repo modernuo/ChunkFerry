@@ -222,6 +222,7 @@ public sealed class WorkspaceBuildService
         try { builder = CreateBuilder(algorithm, _formats); }
         catch (ArgumentException ex) { throw new WorkspaceException(ex.Message); }
 
+        var boundaries = new BoundaryRules(request.InputPath, config.Defaults?.Boundaries);
         var managed = request.Managed ?? config.Defaults?.Managed?.ToManagedSet() ?? ManagedSet.Exact;
         var previous = await LoadPreviousManifestAsync(request, ct);
 
@@ -244,7 +245,6 @@ public sealed class WorkspaceBuildService
         // A signature of the previous build must never sit beside the new manifest (nor be published with it).
         File.Delete(Path.Combine(versionPath, ReleaseLayout.ManifestFileName + SignatureEnvelope.SignatureSuffix));
 
-        var boundaries = new BoundaryRules(request.InputPath, config.Defaults?.Boundaries);
         List<string> excludePaths = [.. WorkspaceExcludePaths(_workspace, config, request.InputPath), .. request.ExcludePaths];
         var options = new ReleaseBuildOptions
         {

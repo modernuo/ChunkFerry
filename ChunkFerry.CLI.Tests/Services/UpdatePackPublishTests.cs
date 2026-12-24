@@ -82,6 +82,22 @@ public sealed class UpdatePackPublishTests : IDisposable
     }
 
     [Fact]
+    public async Task Publish_ReportsPackProgress_OncePerPercent()
+    {
+        await InitAsync();
+        await BuildAsync("1.0.0", ("game.bin", Game(1)));
+        await PublishAsync("1.0.0");
+        await BuildAsync("1.0.1", ("game.bin", Game(2)));
+        var seen = new List<long>();
+        var progress = new SyncProgress<OwnerEvent>(e => { if (e is OwnerProgress { Phase: "updates" } p) seen.Add(p.Done); });
+
+        Assert.True((await _service.PublishAsync(new PublishRequest(Workspace, "prod", "1.0.1", Target), progress, Ct)).Ok);
+
+        Assert.Equal(100, seen[^1]);
+        Assert.Equal(seen.Distinct().Order(), seen);
+    }
+
+    [Fact]
     public async Task Publish_KeepsToTheLastThreePublishedVersions_AndSkipsUnpublished()
     {
         await InitAsync();
@@ -110,6 +126,73 @@ public sealed class UpdatePackPublishTests : IDisposable
 
         Assert.Contains(publish.Warnings, w => w.Code == "publish.updatePackSkipped" && w.Message.Contains("1.0.0"));
         Assert.Equal(0, Updates());
+    }
+
+    [Fact]
+    public async Task Publish_WithTheNewVersionDamaged_IsRefused()
+    {
+        var manager = await InitAsync();
+        await BuildAsync("1.0.0", ("game.bin", Game(1)));
+        await PublishAsync("1.0.0");
+        await BuildAsync("1.0.1", ("game.bin", Game(2)));
+        var bundle = Path.Combine(manager.GetVersionPath("prod", "1.0.1"), "bundles", "0000.cfb");
+        File.WriteAllBytes(bundle, new byte[new FileInfo(bundle).Length]);
+
+        var publish = await _service.PublishAsync(new PublishRequest(Workspace, "prod", "1.0.1", Target), null, Ct);
+
+        Assert.Equal("release.invalid", publish.Error?.Code);
+        Assert.Equal("1.0.0", Current().GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public async Task Publish_WithAnEarlierVersionRebuiltSince_Warns()
+    {
+        await InitAsync();
+        await BuildAsync("1.0.0", ("game.bin", Game(1)));
+        await PublishAsync("1.0.0");
+        ReleaseTestHelper.WriteTree(Source, ("game.bin", Game(7)));
+        Assert.True((await _service.BuildAsync(new BuildRequest(Workspace, Source, "1.0.0", "prod", CompressionLevel: 3, Force: true), null, Ct)).Ok);
+        await BuildAsync("1.0.1", ("game.bin", Game(2)));
+
+        var publish = await PublishAsync("1.0.1");
+
+        Assert.Contains(publish.Warnings, w => w.Code == "publish.updatePackSkipped" && w.Message.Contains("rebuilt"));
+        Assert.Equal(0, Updates());
+    }
+
+    [Fact]
+    public async Task Rollback_IgnoresOtherVersionsItCannotRead()
+    {
+        var manager = await InitAsync();
+        for (var i = 0; i < 3; i++)
+        {
+            await BuildAsync($"1.0.{i}", ("game.bin", Game(i)));
+            await PublishAsync($"1.0.{i}");
+        }
+        File.Delete(Path.Combine(manager.GetVersionPath("prod", "1.0.2"), "chunks.bin.zst"));
+        // Open for writing by someone else: reading it is an IOException, not a missing file.
+        using var held = new FileStream(manager.GetManifestPath("prod", "1.0.0"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var rollback = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", "1.0.1", Target), Ct);
+
+        Assert.True(rollback.Ok, rollback.Error?.Message);
+        Assert.True(Current().TryGetProperty("releaseSha256", out _));
+    }
+
+    [Fact]
+    public async Task Build_WithABadBoundaryRule_LeavesNoVersionBehind()
+    {
+        var manager = await InitAsync();
+        var config = await manager.LoadConfigAsync(Ct);
+        config.Defaults ??= new BuildDefaults();
+        config.Defaults.Boundaries = [new BoundaryRuleConfig { Pattern = "*.bin", RecordSize = 0 }];
+        await manager.SaveConfigAsync(config, Ct);
+        ReleaseTestHelper.WriteTree(Source, ("art.bin", ReleaseTestHelper.Random(9_000, 3)));
+
+        var build = await _service.BuildAsync(new BuildRequest(Workspace, Source, "1.0.0", "prod"), null, Ct);
+
+        Assert.Contains("recordSize", build.Error?.Message);
+        Assert.False(manager.VersionExists("prod", "1.0.0"));
     }
 
     [Fact]

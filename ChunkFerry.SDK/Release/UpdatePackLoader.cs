@@ -53,6 +53,7 @@ internal static class UpdatePackLoader
         {
             ManifestJson = ReleaseSnapshot.ManifestJson(snapshot).ToArray(),
             Patches = patches,
+            IsInstalledSnapshot = pack is null,
             ChannelId = channel.ChannelId,
             ChannelSequence = channel.Sequence,
         };

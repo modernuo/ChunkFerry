@@ -570,3 +570,5 @@ static ChunkFerry.SDK.Release.UpdatePack.operator ==(ChunkFerry.SDK.Release.Upda
 static ChunkFerry.SDK.Release.UpdatePackBuilder.BuildAsync(string! oldReleaseDirectory, string! newReleaseDirectory, ChunkFerry.SDK.Release.UpdatePackOptions? options = null, System.IProgress<double>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Release.UpdatePack?>!
 static ChunkFerry.SDK.Release.UpdatePackBuilder.Find(string! releaseDirectory, System.Collections.Generic.IEnumerable<string!>! oldReleaseDirectories) -> System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Release.UpdatePack!>!
 static ChunkFerry.SDK.Release.UpdatePackBuilder.GetReleaseSha256(string! releaseDirectory) -> string?
+ChunkFerry.SDK.Release.DamagedReleaseException
+ChunkFerry.SDK.Release.DamagedReleaseException.ReleaseDirectory.get -> string!

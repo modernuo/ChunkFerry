@@ -26,8 +26,9 @@ internal sealed record UpdatePatches(string DataPath, long DataSize, IReadOnlyLi
             var found = true;
             for (var i = 0; i < places.Length && found; i++)
             {
-                var old = patches.BaseTable.Chunks[patch.Base[i]];
-                found = local.TryFind(old.Hash, out places[i]) && places[i].Length == old.Length;
+                var old = patches.BaseTable.Chunks[patch.Base[i].Chunk];
+                found = local.TryFind(old.Hash, out var place) && place.Length == old.Length;
+                places[i] = new LocalChunkRef(place.FileId, place.Offset + patch.Base[i].Start, patch.Base[i].Length);
             }
             if (!found) continue;
             bases[patch.Chunk] = places;

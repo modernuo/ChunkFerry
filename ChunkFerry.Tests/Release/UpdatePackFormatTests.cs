@@ -10,7 +10,7 @@ public sealed class UpdatePackFormatTests : IDisposable
 
     private async Task<(byte[] Json, ChunkTable Table, byte[] Snapshot)> BuildAsync(string version)
     {
-        await _fx.BuildAsync(version);
+        await _fx.BuildAsync(version, chunking: new() { MinSize = 2048, AverageSize = 4096, MaxSize = 8192 });
         var dir = _fx.VersionDirectory(version);
         var json = ReleaseMetadata.DecodeManifestJson(File.ReadAllBytes(Path.Combine(dir, ReleaseLayout.ManifestFileName)));
         var manifest = ReleaseMetadata.ParseManifest(json);
@@ -29,6 +29,8 @@ public sealed class UpdatePackFormatTests : IDisposable
         _fx.Tree.Add("b.bin", TestTrees.Random(20_000, 3));
         return (old, await BuildAsync("2.0.0"));
     }
+
+    private static PatchBase Whole(ChunkTable table, int chunk) => new(chunk, 0, table.Chunks[chunk].Length);
 
     [Fact]
     public async Task Snapshot_RoundTrips()
@@ -80,7 +82,7 @@ public sealed class UpdatePackFormatTests : IDisposable
     public async Task Pack_RoundTrips()
     {
         var (old, current) = await TwoAsync();
-        ChunkPatch[] patches = [new(1, 0, 30, [2, 3, 1]), new(4, 30, 7, [old.Table.Chunks.Count - 1])];
+        ChunkPatch[] patches = [new(1, 0, 30, [Whole(old.Table, 2), new(3, 1024, 1024), Whole(old.Table, 1)]), new(4, 30, 7, [Whole(old.Table, old.Table.Chunks.Count - 1)])];
         var file = UpdatePackFormat.TryEncode(old.Snapshot, current.Snapshot, patches)!;
 
         Assert.Equal(current.Snapshot, UpdatePackFormat.ApplySnapshot(file, old.Snapshot));
@@ -98,7 +100,7 @@ public sealed class UpdatePackFormatTests : IDisposable
     public async Task DamagedPack_IsRejectedOrDecodes_NeverAnotherException()
     {
         var (old, current) = await TwoAsync();
-        var file = UpdatePackFormat.TryEncode(old.Snapshot, current.Snapshot, [new(1, 0, 30, [2, 3, 1]), new(4, 30, 7, [0])])!;
+        var file = UpdatePackFormat.TryEncode(old.Snapshot, current.Snapshot, [new(1, 0, 30, [Whole(old.Table, 2), Whole(old.Table, 3), Whole(old.Table, 1)]), new(4, 30, 7, [Whole(old.Table, 0)])])!;
         var random = new Random(6);
         for (var i = 0; i < 1500; i++)
         {
@@ -116,9 +118,11 @@ public sealed class UpdatePackFormatTests : IDisposable
         var (old, current) = await TwoAsync();
         void Rejected(ChunkPatch patch) => Assert.Throws<InvalidReleaseException>(() => UpdatePackFormat.ReadPatches(
             UpdatePackFormat.TryEncode(old.Snapshot, current.Snapshot, [patch])!, old.Table, current.Table));
-        Rejected(new(current.Table.Chunks.Count, 0, 5, [0]));
-        Rejected(new(0, 0, 5, [old.Table.Chunks.Count]));
-        Rejected(new(0, 0, 1 << 22, [0]));
+        Rejected(new(current.Table.Chunks.Count, 0, 5, [Whole(old.Table, 0)]));
+        Rejected(new(0, 0, 5, [new(old.Table.Chunks.Count, 0, 1024)]));
+        Rejected(new(0, 0, 5, [new(0, 8192, 1024)]));
+        Rejected(new(0, 0, 5, [new(0, 0, 9216)]));
+        Rejected(new(0, 0, 1 << 22, [Whole(old.Table, 0)]));
     }
 
     [Fact]

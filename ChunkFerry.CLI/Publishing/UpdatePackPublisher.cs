@@ -19,6 +19,7 @@ internal static class UpdatePackPublisher
     public const string SkippedCode = "publish.updatePackSkipped";
 
     /// <summary>Builds the packs from the last <paramref name="count"/> versions published before <paramref name="version"/>.</summary>
+    /// <exception cref="InvalidReleaseException">The version itself is damaged: it must not be published.</exception>
     /// <param name="progress">Version a pack is built from, and the fraction done (0 to 1).</param>
     public static async Task<ReleaseUpdates> BuildAsync(WorkspaceManager manager, string channel, string version, int count,
         List<ServiceWarning> warnings, Action<string, double>? progress, CancellationToken ct)
@@ -32,15 +33,27 @@ internal static class UpdatePackPublisher
             try
             {
                 using var fromLock = BuildLock.TryAcquire(fromPath);
-                if (fromLock is not null)
+                // A rebuild drops the publish record: players then have files this folder no longer describes.
+                if (fromLock is not null && (await manager.LoadVersionMetadataAsync(channel, from, ct))?.Publish?.PublishedAt is null)
                 {
-                    var report = progress is null ? null : new InlineProgress(f => progress(from, f));
+                    problem = "it was rebuilt since it was published.";
+                }
+                else if (fromLock is not null)
+                {
+                    var report = progress is null ? null : new PercentProgress(f => progress(from, f));
                     if (await UpdatePackBuilder.BuildAsync(fromPath, versionPath, progress: report, ct: ct) is { } pack) packs.Add(pack);
                     continue;
                 }
-                problem = "the version is in use by another process";
+                else
+                {
+                    problem = "it is in use by another process.";
+                }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+            catch (DamagedReleaseException ex) when (ex.ReleaseDirectory == versionPath)
+            {
+                throw new InvalidReleaseException(ex.Message);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Text.Json.JsonException)
             {
                 problem = ex.Message;
             }
@@ -58,35 +71,39 @@ internal static class UpdatePackPublisher
         string remoteManifestSha256, IUploadTarget target, string remotePath, CancellationToken ct)
     {
         var versionPath = manager.GetVersionPath(channel, version);
+        string? releaseSha256;
         try
         {
-            if (ChannelPublisher.ManifestSha256(await File.ReadAllBytesAsync(Path.Combine(versionPath, ReleaseLayout.ManifestFileName), ct))
-                != remoteManifestSha256)
-                return ReleaseUpdates.None;
-            var folders = new List<string>();
-            foreach (var other in manager.GetVersions(channel))
-                if (other != version && File.Exists(manager.GetManifestPath(channel, other)))
-                    folders.Add(manager.GetVersionPath(channel, other));
-            var packs = new List<UpdatePack>();
-            foreach (var folder in folders)
-            {
-                try
-                {
-                    foreach (var pack in UpdatePackBuilder.Find(versionPath, [folder]))
-                        if (await IsOnTargetAsync(target, remotePath, pack, ct)) packs.Add(pack);
-                }
-                catch (FormatException)
-                {
-                    // That other version is damaged: no pack from it.
-                }
-            }
-            return new ReleaseUpdates(UpdatePackBuilder.GetReleaseSha256(versionPath), packs);
+            var manifest = await File.ReadAllBytesAsync(Path.Combine(versionPath, ReleaseLayout.ManifestFileName), ct);
+            if (ChannelPublisher.ManifestSha256(manifest) != remoteManifestSha256) return ReleaseUpdates.None;
+            releaseSha256 = UpdatePackBuilder.GetReleaseSha256(versionPath);
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or FormatException)
+        catch (Exception ex) when (IsLocalProblem(ex))
         {
             return ReleaseUpdates.None;
         }
+
+        // Storage errors of the target are the caller's; local ones only cost the pack.
+        var packs = new List<UpdatePack>();
+        foreach (var other in manager.GetVersions(channel))
+        {
+            if (other == version || !File.Exists(manager.GetManifestPath(channel, other))) continue;
+            IReadOnlyList<UpdatePack> found;
+            try
+            {
+                found = UpdatePackBuilder.Find(versionPath, [manager.GetVersionPath(channel, other)]);
+            }
+            catch (Exception ex) when (IsLocalProblem(ex))
+            {
+                continue;
+            }
+            foreach (var pack in found)
+                if (await IsOnTargetAsync(target, remotePath, pack, ct)) packs.Add(pack);
+        }
+        return new ReleaseUpdates(releaseSha256, packs);
     }
+
+    private static bool IsLocalProblem(Exception ex) => ex is IOException or UnauthorizedAccessException or FormatException;
 
     private static async Task<bool> IsOnTargetAsync(IUploadTarget target, string remotePath, UpdatePack pack, CancellationToken ct) =>
         await target.StatAsync($"{remotePath}/{pack.IndexPath}", ct) is { } index && index.Size == pack.IndexSize
@@ -107,8 +124,21 @@ internal static class UpdatePackPublisher
             .ToList();
     }
 
-    private sealed class InlineProgress(Action<double> report) : IProgress<double>
+    /// <summary>Workers report often and out of order; one report per percent is enough.</summary>
+    private sealed class PercentProgress(Action<double> report) : IProgress<double>
     {
-        public void Report(double value) => report(value);
+        private readonly Lock _gate = new();
+        private int _percent = -1;
+
+        public void Report(double value)
+        {
+            var percent = (int)(value * 100);
+            lock (_gate)
+            {
+                if (percent <= _percent) return;
+                _percent = percent;
+                report(percent / 100.0);
+            }
+        }
     }
 }
