@@ -8,7 +8,7 @@ game's files, and has extra support for Ultima Online (vanilla UOP/MUL clients a
 - **Game and shard owners:** start with the [quickstart](docs/shard-owner-quickstart.md), then the hosting guide for your CDN.
 - **Launcher developers:** read the [SDK integration guide](docs/sdk-integration.md) and the
   [MinimalLauncher sample](samples/MinimalLauncher/README.md).
-- **All documentation:** [docs/](docs/README.md), including [signing and keys](docs/signing-and-keys.md),
+- **All documentation:** [chunkferry.dev](https://chunkferry.dev) or [docs/](docs/README.md), including [signing and keys](docs/signing-and-keys.md),
   [troubleshooting](docs/troubleshooting.md) and the [CLI reference](docs/cli-reference.md).
 - **Security issues:** report them privately, as described in [SECURITY.md](SECURITY.md).
 
