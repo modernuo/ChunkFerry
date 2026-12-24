@@ -44,6 +44,7 @@ These need the owner's accounts or credentials and are never run by automation:
       and undraft it.
 - [ ] Push the four packages (`ChunkFerry.Common`, `ChunkFerry.SDK`, `ChunkFerry.Formats.Uop`,
       `ChunkFerry.Formats.UoPack`) to nuget.org from the draft's `.nupkg` files. The workflow never pushes them.
+- [ ] In `site/.vitepress/theme/Landing.vue`, replace the "in final testing" notice with a download link.
 - [ ] After the tag, freeze the 1.0 API on `main`: in each of the four projects move every line of
       `PublicAPI.Unshipped.txt` (except `#nullable enable`) to `PublicAPI.Shipped.txt`, and set
       `<PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>` next to `EnablePackageValidation`

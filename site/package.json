@@ -1,0 +1,16 @@
+{
+  "name": "chunkferry-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare-content": "node scripts/prepare-content.mjs",
+    "dev": "npm run prepare-content && vitepress dev",
+    "build": "npm run prepare-content && vitepress build && node scripts/check-links.mjs",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "@fontsource-variable/overpass": "5.3.1",
+    "@fontsource-variable/overpass-mono": "5.3.1",
+    "vitepress": "1.6.4"
+  }
+}

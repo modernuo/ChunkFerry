@@ -1,0 +1,22 @@
+:root {
+  --vp-font-family-base: 'Overpass Variable', system-ui, sans-serif;
+  --vp-font-family-mono: 'Overpass Mono Variable', ui-monospace, monospace;
+  --vp-c-brand-1: #0b6573;
+  --vp-c-brand-2: #0a5562;
+  --vp-c-brand-3: #0b6573;
+  --vp-c-brand-soft: #0b657320;
+  --ferry: #ff6b35;
+}
+.dark {
+  --vp-c-bg: #0c1f24;
+  --vp-c-bg-alt: #091a1e;
+  --vp-c-bg-elv: #11292f;
+  --vp-c-bg-soft: #11292f;
+  --vp-c-brand-1: #7fd0d3;
+  --vp-c-brand-2: #a3dfe0;
+  --vp-c-brand-3: #0f7684;
+  --vp-c-brand-soft: #7fd0d324;
+}
+/* Long option names and paths must not widen a phone screen. */
+.vp-doc :not(pre) > code { overflow-wrap: anywhere; }
+.vp-doc td :not(pre) > code { overflow-wrap: break-word; }

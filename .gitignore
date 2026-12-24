@@ -493,3 +493,9 @@ internal-docs/
 
 # tools/release holds tracked release scripts, not build output
 !tools/release/
+
+# Site (site/)
+site/node_modules/
+site/content/
+site/.vitepress/cache/
+site/.vitepress/dist/

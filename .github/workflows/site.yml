@@ -1,0 +1,86 @@
+name: Site
+
+# chunkferry.dev: builds site/ from the guides in docs/, on pull requests as a check. On main the result is committed to
+# the gh-pages branch, which GitHub Pages serves (Settings > Pages > Deploy from a branch > gh-pages, / (root)).
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/**', 'CHANGELOG.md', '.github/workflows/site.yml']
+  pull_request:
+    paths: ['site/**', 'docs/**', 'CHANGELOG.md', '.github/workflows/site.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install
+        working-directory: site
+        run: npm ci --ignore-scripts
+
+      - name: Build and check links
+        working-directory: site
+        run: npm run build
+
+      - name: Upload site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: site/.vitepress/dist
+          include-hidden-files: true
+          if-no-files-found: error
+
+  publish:
+    name: Update gh-pages
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - name: Check out gh-pages
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: gh-pages
+          path: pages
+
+      - name: Download site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: dist
+
+      - name: Commit and push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rsync -a --delete --exclude=/.git dist/ pages/
+          cd pages
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Site from ${GITHUB_SHA}"
+          git push origin HEAD:gh-pages
+          # A push made with the workflow token may not start a Pages build by itself.
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" || echo "::notice::GitHub Pages is not enabled yet."
