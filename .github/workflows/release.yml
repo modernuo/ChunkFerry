@@ -1,6 +1,6 @@
 name: Release
 
-# Tag vX.Y.Z or vX.Y.Z-<suffix> -> CI on all OSes, NuGet packages, five NativeAOT CLI archives, and a DRAFT
+# Tag vX.Y.Z or vX.Y.Z-<suffix> -> CI, NuGet packages, four NativeAOT CLI archives, and a DRAFT
 # GitHub release. Nothing is published: the owner reviews the draft and publishes it (and pushes packages to
 # nuget.org) by hand. workflow_dispatch with dry_run=true builds everything and skips the draft release.
 on:
@@ -126,8 +126,7 @@ jobs:
             os: ubuntu-22.04
           - rid: linux-arm64
             os: ubuntu-22.04-arm
-          - rid: osx-arm64
-            os: macos-latest
+          # osx-arm64 (macos-latest) is out while GitHub's macOS runners are unavailable: a queued job blocks the draft.
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -202,9 +201,8 @@ jobs:
           {
             echo "ChunkFerry CLI ${VERSION} (${RID})"
             echo ""
-            echo "This is an unsigned build. Windows SmartScreen and macOS Gatekeeper may warn on first run"
-            echo "(macOS: xattr -d com.apple.quarantine ./chunkferry). Verify the download against SHA256SUMS.txt"
-            echo "from the GitHub release. Docs: https://github.com/${GITHUB_REPOSITORY}"
+            echo "This is an unsigned build. Windows SmartScreen may warn on first run. Verify the download"
+            echo "against SHA256SUMS.txt from the GitHub release. Docs: https://github.com/${GITHUB_REPOSITORY}"
           } > "stage/$name/README.txt"
 
           if [ "$RUNNER_OS" = Windows ]; then
@@ -224,7 +222,8 @@ jobs:
           if-no-files-found: error
 
   # Opt-in signing hook (repository variable CHUNKFERRY_SIGN_HOOK = 'true'; verify-version posts a notice when it
-  # is off). The shipped scripts are stubs that print the owner's steps and exit 1, so enabling the variable
+  # is off). Its macOS leg needs a macOS runner; drop or move it before enabling the hook while those are unavailable.
+  # The shipped scripts are stubs that print the owner's steps and exit 1, so enabling the variable
   # without implementing them fails the release before the draft is created. No secret is referenced here.
   sign-hook:
     name: Sign hook (${{ matrix.os }})

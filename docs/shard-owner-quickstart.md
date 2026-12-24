@@ -19,7 +19,7 @@ shortened to `C:\work`, progress lines trimmed).
 
 You need:
 
-- A 64-bit Windows (x64 or Arm64), Linux (x64 or Arm64) or macOS (Apple silicon) machine. `chunkferry` is a single
+- A 64-bit Windows or Linux machine (x64 or Arm64). On macOS, [build it yourself](#macos). `chunkferry` is a single
   self-contained executable; nothing else has to be installed. On Linux it needs glibc 2.35 or later (Ubuntu 22.04,
   Debian 12, RHEL 10 or newer; check with `ldd --version`). musl distributions such as Alpine are not supported.
 - A folder with your game files exactly as players should have them (for example a ModernUO client folder, or the
@@ -36,7 +36,6 @@ Each release on GitHub has one archive per platform and a `SHA256SUMS.txt`:
 |---|---|
 | Windows x64 / Arm64 | `chunkferry-<version>-win-x64.zip`, `chunkferry-<version>-win-arm64.zip` |
 | Linux x64 / Arm64 | `chunkferry-<version>-linux-x64.tar.gz`, `chunkferry-<version>-linux-arm64.tar.gz` |
-| macOS Apple silicon | `chunkferry-<version>-osx-arm64.tar.gz` |
 
 (The `-symbols` archives hold debug symbols; you do not need them.) Check the download against `SHA256SUMS.txt` before
 you run it:
@@ -44,8 +43,6 @@ you run it:
 ```bash
 # Linux
 sha256sum --ignore-missing -c SHA256SUMS.txt
-# macOS: compare the printed hash with the line for your archive in SHA256SUMS.txt
-shasum -a 256 chunkferry-1.0.0-osx-arm64.tar.gz
 ```
 
 ```powershell
@@ -56,10 +53,19 @@ shasum -a 256 chunkferry-1.0.0-osx-arm64.tar.gz
 Unpack it and put `chunkferry` (`chunkferry.exe` on Windows) somewhere on your `PATH`. `chunkferry --version` prints the
 version and the commit it was built from, for example `1.0.0+<commit>`.
 
-**Code signing.** The archives are not code-signed unless the release notes say so, so Windows SmartScreen and macOS
-Gatekeeper may warn the first time you run the binary. The checksum is what proves the file is the one the release
-built. On macOS you can clear the quarantine flag with `xattr -d com.apple.quarantine ./chunkferry`. (This is about
+**Code signing.** The archives are not code-signed unless the release notes say so, so Windows SmartScreen may
+warn the first time you run the binary. The checksum is what proves the file is the one the release built. (This is about
 the `chunkferry` program itself; the releases you publish are always signed with your own key, see below.)
+
+### macOS
+
+There is no macOS download yet, and this version has not been fully tested there. With the
+.NET SDK named in `global.json` and the Xcode command line tools installed, build it from a clone of the repository; the
+program is `out/chunkferry`:
+
+```bash
+dotnet publish ChunkFerry.CLI -c Release --use-current-runtime -o out
+```
 
 ## Try it on your machine
 

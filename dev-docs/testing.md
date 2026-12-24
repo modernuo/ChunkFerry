@@ -60,5 +60,5 @@ Optional: `CHUNKFERRY_BENCH_LEVEL` (zstd level, default 19), `CHUNKFERRY_BENCH_P
 ## CI
 
 `.github/workflows/ci.yml` builds and tests on Windows and Linux (macOS is off for now), publishes the CLI with NativeAOT and runs the
-quickstart walkthrough (`tools/walkthrough/`) against the binary. `release.yml` builds the five release RIDs into a
+quickstart walkthrough (`tools/walkthrough/`) against the binary. `release.yml` builds the four release RIDs into a
 draft GitHub release; see the [release checklist](../docs/release-checklist.md).

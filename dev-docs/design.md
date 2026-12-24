@@ -44,8 +44,8 @@ Every criterion must hold for 1.0, each proven by an automated test unless marke
    [benchmark report](benchmarks.md)).
 6. **Hosting:** end-to-end patch succeeds against Cloudflare R2 (single-range) and one multi-range host
    (manual for real CDNs; automated against an in-process HTTP server emulating both).
-7. **Cross-platform:** CI green on Windows, Linux and macOS; CLI AOT binaries for win-x64, win-arm64, linux-x64,
-   linux-arm64 and osx-arm64.
+7. **Cross-platform:** CI green on Windows and Linux; CLI AOT binaries for win-x64, win-arm64, linux-x64 and linux-arm64.
+   macOS is supported in code but tested by hand and has no binary, while GitHub's macOS runners are unavailable.
 8. **Owner tool:** a shard owner can go from an empty folder to a published, signed channel using only the
    CLI/TUI and the quickstart (manual walkthrough).
 
