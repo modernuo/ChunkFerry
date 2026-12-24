@@ -1,6 +1,6 @@
 # SDK integration guide
 
-This guide is for launcher developers: how to add PatchSync to a launcher so that it brings a player's game folder
+This guide is for launcher developers: how to add ChunkFerry to a launcher so that it brings a player's game folder
 to the release a shard publishes. The shard owner's side (building, signing and publishing releases) is in the
 [shard owner quickstart](shard-owner-quickstart.md).
 
@@ -10,18 +10,18 @@ step is copied below unchanged (a test keeps the two identical).
 ## Install
 
 ```bash
-dotnet add package PatchSync.SDK
-dotnet add package PatchSync.Formats.Uop       # vanilla UO .uop containers
-dotnet add package PatchSync.Formats.UoPack    # ModernUO client packs
+dotnet add package ChunkFerry.SDK
+dotnet add package ChunkFerry.Formats.Uop       # vanilla UO .uop containers
+dotnet add package ChunkFerry.Formats.UoPack    # ModernUO client packs
 ```
 
-- **`PatchSync.SDK`**: the client (`PatchSyncClient`), the storage providers (`HttpStorageProvider`,
-  `LocalStorageProvider`) and the plugin registry (`FormatRegistry`). It brings in `PatchSync.Common` (release
+- **`ChunkFerry.SDK`**: the client (`ChunkFerryClient`), the storage providers (`HttpStorageProvider`,
+  `LocalStorageProvider`) and the plugin registry (`FormatRegistry`). It brings in `ChunkFerry.Common` (release
   manifest, hashing, signing primitives such as `TrustedKey`). This is all a launcher needs to patch correctly.
-- **`PatchSync.Formats.Uop`**: the `uop-v1` format plugin (`UopFormat`) for vanilla UO `.uop` containers. Each
+- **`ChunkFerry.Formats.Uop`**: the `uop-v1` format plugin (`UopFormat`) for vanilla UO `.uop` containers. Each
   entry's stored data is one unit, so an entry whose data did not change is copied from the player's own file even when the
   entries around it moved.
-- **`PatchSync.Formats.UoPack`**: the `uopack-v1` format plugin (`UoPackFormat`) for ModernUO client packs. Each
+- **`ChunkFerry.Formats.UoPack`**: the `uopack-v1` format plugin (`UoPackFormat`) for ModernUO client packs. Each
   compressed frame (atlas pages, map regions) and each compressed record payload (gumps, fonts, cliloc, ...) is one
   unit, reused the same way.
 
@@ -58,7 +58,7 @@ The whole update is three calls: open the channel, load its current release, pat
             ExpectedChannelId = channelId,
             Formats = FormatRegistry.Empty.Add(new UopFormat()).Add(new UoPackFormat()),
         };
-        using var client = new PatchSyncClient(storage, options); // the client disposes the storage
+        using var client = new ChunkFerryClient(storage, options); // the client disposes the storage
 
         // Reads channel.json at the channel root (signature checked), then loads and verifies its current release.
         // PatchAsync refuses an older channel.json than the one this install was last updated from (a replay).
@@ -98,7 +98,7 @@ What it does:
 
 1. **Storage.** The channel URL is the channel root: `channel.json` and `versions/` sit directly under it (for example
    `https://patch.example.com/prod/`, not the bucket root). `HttpStorageProvider` serves http(s); `LocalStorageProvider`
-   serves a local folder, which is handy for testing against `patchsync init --quickstart` output.
+   serves a local folder, which is handy for testing against `chunkferry init --quickstart` output.
 2. **Options.** `TrustedKeys` with `RequireSignature = true` (the default) make a valid signature mandatory
    ([below](#trusted-keys-and-signatures)); `ExpectedChannelId` (recommended) names the channel this launcher is for,
    so a validly signed `channel.json` of another channel served at this URL is refused with
@@ -133,10 +133,10 @@ anything not signed by it, so a compromised CDN or bucket cannot push files to p
 
 - Ship the public key in the launcher (a constant, an embedded resource, a config file you install). Never download
   it from the CDN: whoever controls the CDN would then choose the key.
-- `PatchClientOptions.ParseTrustedKeys` takes one string per key: the base64 key `patchsync init --quickstart` and
-  `patchsync keygen` print, or a `PUBLIC KEY` PEM block. It throws `ArgumentException` for anything else.
+- `PatchClientOptions.ParseTrustedKeys` takes one string per key: the base64 key `chunkferry init --quickstart` and
+  `chunkferry keygen` print, or a `PUBLIC KEY` PEM block. It throws `ArgumentException` for anything else.
 - **`RequireSignature` defaults to `true`**; the sample also sets it explicitly. With `true`, an empty `TrustedKeys`
-  (including default or `null` options) makes the `PatchSyncClient` constructor throw `ArgumentException`
+  (including default or `null` options) makes the `ChunkFerryClient` constructor throw `ArgumentException`
   (`ParamName` is `TrustedKeys`), so a launcher whose key configuration went missing fails closed instead of patching
   unverified.
 - **`RequireSignature = false` skips verification entirely and is for development only**, for example patching from
@@ -206,26 +206,26 @@ The patch itself checks disk space before downloading anything and throws `Insuf
 Pass a `CancellationToken` and cancel it when the player clicks Cancel or closes the launcher.
 
 - **Before the commit**, cancelling throws `OperationCanceledException`. The install folder is unchanged. Downloaded
-  and verified data stays in `.patchsync/staging/` inside the install.
+  and verified data stays in `.chunkferry/staging/` inside the install.
 - **Resume** is a re-run: call `PatchAsync` again with the same release and it keeps what was already downloaded and
   verified, downloading only the rest (`BytesResumed` says how much was kept). Staging progress is checkpointed
   every 16 MiB or 2 seconds of staged data and again when a cooperative cancel arrives, so a cancel keeps everything
   downloaded so far and a killed process or a power cut loses at most the last window. Staged data belongs to one
   release: if the channel moved to a newer release in the meantime, the next patch to it starts staging afresh (it
   still reuses the player's existing files).
-- **Once the commit has started** (the journal `.patchsync/journal.json` is written), cancellation is ignored and the
+- **Once the commit has started** (the journal `.chunkferry/journal.json` is written), cancellation is ignored and the
   commit runs to completion in this run. If the process dies during the commit, the next `PatchAsync`, `RepairAsync`
   or `ScanAsync` finishes it first, so no file is left half old, half new. `VerifyAsync` refuses an install with a
   pending commit (`PendingCommitException`) until one of those has run.
 - Download failures that survive the retries throw `PatchDownloadException`; staging is kept, so "Retry" in your UI is
   simply another `PatchAsync`.
-- Do not delete `.patchsync/` while an update is pending.
+- Do not delete `.chunkferry/` while an update is pending.
 
 ## Repair, verify and the managed set
 
 A release owns only its **managed set**: the files it lists, plus the rules the owner configured (see
 [managed rules](cli-reference.md#managed-rules)). `PatchAsync` and `RepairAsync` never read, write or delete files
-outside it, apart from the client's own `.patchsync/` folder. With the `vanilla-uo` preset, for example, `*.cfg`,
+outside it, apart from the client's own `.chunkferry/` folder. With the `vanilla-uo` preset, for example, `*.cfg`,
 `Desktop/**`, `Data/Profiles/**`, logs and screenshots are outside it; a ModernUO pack release manages exactly the
 pack files and never touches overrides kept elsewhere. Player configuration and override files therefore survive
 every patch and repair byte for byte.
@@ -299,7 +299,7 @@ sealed class BearerTokenHandler(string token) : DelegatingHandler(new SocketsHtt
 }
 
 var http = new HttpClient(new BearerTokenHandler(token)) { BaseAddress = new Uri("https://patch.example.com/prod/") };
-using var client = new PatchSyncClient(new HttpStorageProvider(http), options);
+using var client = new ChunkFerryClient(new HttpStorageProvider(http), options);
 ```
 
 For signed URLs, do the same but rewrite `request.RequestUri` in the handler to append the signature query string,
@@ -312,39 +312,39 @@ of `SocketsHttpHandler`.
 - **Redirects follow your handler's rules** (see [Timeouts and redirects](#timeouts-and-redirects)); a response that
   arrived over `http` for an `https` channel is still refused. A token-protected host that redirects to another host
   may fail if your handler does not resend the credential. The final response must still be `206 Partial Content` with a matching `Content-Range`.
-- **You own the client.** Disposing the PatchSync client disposes the storage provider, but not an `HttpClient` you
+- **You own the client.** Disposing the ChunkFerry client disposes the storage provider, but not an `HttpClient` you
   passed in. Set its `Timeout` (the default constructor uses 30 minutes) and a `User-Agent` yourself.
 - **Keep tokens short-lived and per player.** Anything shipped inside a launcher can be extracted. Signature checks
   protect the files players install whoever serves them; auth only limits who can download.
 
 ## Where to install
 
-The install folder must be writable by the player's account without elevation: PatchSync stages downloads in
-`.patchsync/staging/` inside it and replaces files by renaming them into place (same volume, so the switch is atomic),
-and keeps its lock, journal, state and hash cache in `.patchsync/`. Use a per-user location such as
+The install folder must be writable by the player's account without elevation: ChunkFerry stages downloads in
+`.chunkferry/staging/` inside it and replaces files by renaming them into place (same volume, so the switch is atomic),
+and keeps its lock, journal, state and hash cache in `.chunkferry/`. Use a per-user location such as
 `%LOCALAPPDATA%\YourShard` on Windows or `~/.local/share/yourshard` on Linux, not `Program Files`. The disk-space
 check applies to that volume.
 
 ## Updating the launcher itself
 
-PatchSync updates game files, not the launcher: it has no self-update. Use a dedicated installer/updater for the
+ChunkFerry updates game files, not the launcher: it has no self-update. Use a dedicated installer/updater for the
 launcher, such as [Velopack](https://velopack.io), and let each tool own its own folder:
 
 - **Launcher:** Velopack installs and updates the launcher executable in its own app folder (for example
   `%LOCALAPPDATA%\YourShardLauncher`), from its own release feed.
-- **Game files:** PatchSync patches a separate install folder (for example `%LOCALAPPDATA%\YourShard`) from the
+- **Game files:** ChunkFerry patches a separate install folder (for example `%LOCALAPPDATA%\YourShard`) from the
   shard's channel.
 
-Never point PatchSync's install folder at the launcher's app folder, or the other way round: each tool replaces files
+Never point ChunkFerry's install folder at the launcher's app folder, or the other way round: each tool replaces files
 in its folder and would undo the other's changes. On start, let Velopack check for and apply a launcher update first
-(it restarts the launcher), then run the PatchSync patch.
+(it restarts the launcher), then run the ChunkFerry patch.
 
 ## Threading and the install lock
 
 - The client operations are asynchronous: await them, and do not block the UI thread on them.
 - Every operation on an install (`PatchAsync`, `ScanAsync`, `RepairAsync`, `VerifyAsync`) takes an exclusive lock,
-  `.patchsync/lock`. A second operation on the same install, from this launcher, another launcher instance or the
-  `patchsync` CLI, fails at once with `InstallLockedException` and touches nothing; it does not wait. Run one operation
+  `.chunkferry/lock`. A second operation on the same install, from this launcher, another launcher instance or the
+  `chunkferry` CLI, fails at once with `InstallLockedException` and touches nothing; it does not wait. Run one operation
   per install at a time, and show "another launcher is updating this folder" when it happens.
 - The OS releases the lock if the holder dies. On Linux and macOS the lock is advisory, it is disabled by
   `DOTNET_SYSTEM_IO_DISABLEFILELOCKING=1`, and it is unreliable on network filesystems.
@@ -368,16 +368,16 @@ code):
 | `link-in-path` | A pending move or delete runs through a symlink or junction, so it was skipped. |
 | `multirange-unsupported` | Multi-range was enabled but the host did not honour it; single ranges were used. |
 
-Warnings without a code carry a message and usually a `Path`: for example `.patchsync/chunkcache.bin` or
-`.patchsync/state.json` when the hash cache or install state could not be read or saved and was rebuilt. Log them.
+Warnings without a code carry a message and usually a `Path`: for example `.chunkferry/chunkcache.bin` or
+`.chunkferry/state.json` when the hash cache or install state could not be read or saved and was rebuilt. Log them.
 
 ## Errors
 
 Every failure throws. The table maps each exception to what a launcher should tell the player, and to the exit code
-the `patchsync` CLI (and the sample) uses for it, so scripts can treat a launcher and the CLI alike. The CLI's codes
+the `chunkferry` CLI (and the sample) uses for it, so scripts can treat a launcher and the CLI alike. The CLI's codes
 are listed in the [CLI reference](cli-reference.md#exit-codes).
 
-The exceptions have no common PatchSync base class: each derives from the closest .NET type (`IOException`,
+The exceptions have no common ChunkFerry base class: each derives from the closest .NET type (`IOException`,
 `InvalidOperationException`, `FormatException` and so on), so catch the specific types below and treat anything
 else as a generic failure.
 
@@ -399,10 +399,10 @@ else as a generic failure.
 | `InsufficientDiskSpaceException` (`Required`, `Available`) | Not enough disk space; nothing was downloaded. | 1 |
 | `PendingCommitException` | An interrupted update could not be finished (a file is in use); close the game and run again. | 1 |
 | `InstallPathConflictException` | A file or folder in the install blocks a path of the release; remove or rename it. | 1 |
-| `UnsafeInstallPathException` | A symlink or junction sits where PatchSync writes (for example `.patchsync`); show the message. Nothing was changed. | 1 |
+| `UnsafeInstallPathException` | A symlink or junction sits where ChunkFerry writes (for example `.chunkferry`); show the message. Nothing was changed. | 1 |
 | `UnsafeCommitJournalException` | A pending journal deletes a path outside the managed files, so it is not applied; show the message. Nothing was changed. | 1 |
 | `DirectoryNotFoundException` | `ScanAsync`, `RepairAsync` or `VerifyAsync` on a folder that does not exist: offer an install instead. | 1 |
-| `ArgumentException` from `ParseTrustedKeys` (bad key), or from the `PatchSyncClient` constructor with `ParamName` `TrustedKeys` (`RequireSignature`, the default, with no key) | A launcher configuration bug: no valid trusted key. Do not patch. | 3, as the CLI's `trust.keyInvalid` (the sample maps both cases to 3) |
+| `ArgumentException` from `ParseTrustedKeys` (bad key), or from the `ChunkFerryClient` constructor with `ParamName` `TrustedKeys` (`RequireSignature`, the default, with no key) | A launcher configuration bug: no valid trusted key. Do not patch. | 3, as the CLI's `trust.keyInvalid` (the sample maps both cases to 3) |
 
 Anything else (I/O errors, access denied) is exit 1: show the message. The sample's `DescribeFailure` in
 [Program.cs](../samples/MinimalLauncher/Program.cs) is a working mapping; a test checks it against the CLI's. One

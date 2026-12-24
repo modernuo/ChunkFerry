@@ -1,15 +1,15 @@
 # Changelog
 
-All notable changes to PatchSync are recorded here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and PatchSync uses
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html). The NuGet packages and the `patchsync` CLI share one
+All notable changes to ChunkFerry are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ChunkFerry uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). The NuGet packages and the `chunkferry` CLI share one
 version number.
 
-SemVer covers the public API of the four NuGet packages: the public types and members in the `PatchSync.Common.*`,
-`PatchSync.SDK.*`, `PatchSync.Formats.Uop` and `PatchSync.Formats.UoPack` namespaces, as recorded in each package's
-`PublicAPI.Shipped.txt`. Some `PatchSync.Common` types (the chunk codec, the bundle and chunk-table formats) are
+SemVer covers the public API of the four NuGet packages: the public types and members in the `ChunkFerry.Common.*`,
+`ChunkFerry.SDK.*`, `ChunkFerry.Formats.Uop` and `ChunkFerry.Formats.UoPack` namespaces, as recorded in each package's
+`PublicAPI.Shipped.txt`. Some `ChunkFerry.Common` types (the chunk codec, the bundle and chunk-table formats) are
 public only because the SDK package builds on them; they are covered too, but a launcher does not need them. Internal
-types are not covered, and the `patchsync` CLI's assemblies are an application, not a library API.
+types are not covered, and the `chunkferry` CLI's assemblies are an application, not a library API.
 
 ## [Unreleased]
 
@@ -26,7 +26,7 @@ types are not covered, and the `patchsync` CLI's assemblies are an application, 
 
 ## [1.0.0] - 2026-12-07
 
-The first stable release. PatchSync ships game client updates from any static CDN or bucket: players download only
+The first stable release. ChunkFerry ships game client updates from any static CDN or bucket: players download only
 the parts of files that changed, every release is signed with the shard owner's key, and an interrupted update
 resumes safely. Version 1 targets Ultima Online shards: vanilla UO clients (UOP/MUL files) and ModernUO client
 packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) or the
@@ -39,7 +39,7 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 
 - A published release is plain static files, so any CDN or bucket that serves HTTP range requests can host it:
   `channel.json` points at the current version, and `versions/<version>/` holds `manifest.json.zst` (schema 1), its
-  signature `manifest.json.zst.sig`, the chunk table `chunks.bin.zst` and the chunk bundles `bundles/*.psb`. No server-side
+  signature `manifest.json.zst.sig`, the chunk table `chunks.bin.zst` and the chunk bundles `bundles/*.cfb`. No server-side
   code, no per-version patch files. The manifest and the chunk table are zstd-compressed; hashes and signatures cover the
   compressed files.
 - Programs (ELF, Mach-O and `#!/` scripts) are flagged in the manifest when a version is built, on any OS, and Linux and
@@ -50,7 +50,7 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
   chunks). Each chunk is stored once per version as its own zstd frame, deduplicated across files, in bundles of
   about 64 MiB.
 - The client reuses matching chunks from every managed file already on the player's disk, not only from the file
-  at the same path, and keeps a hash cache in `.patchsync/` so later updates do not re-read unchanged files.
+  at the same path, and keeps a hash cache in `.chunkferry/` so later updates do not re-read unchanged files.
 - Downloads use HTTP range requests and merge neighbouring ranges. By default each request asks for one range,
   which works on every CDN with range support. Hosts that answer several ranges in one request
   (`multipart/byteranges`) can be enabled per host; if such a host answers wrongly, the client falls back to one
@@ -70,13 +70,13 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
   current `manifest.json.zst`. A client refuses another channel's file (when it sets `ExpectedChannelId`), a manifest
   other than the one named, and, per install, an older `channel.json` than the one it was last updated from, so a
   replayed signed file cannot downgrade an installed client.
-- Private keys from `patchsync keygen` are DPAPI-protected on Windows by default, and `0600` PEM files on Linux and
-  macOS. `--plaintext` writes a portable PEM, and CI can pass the key in `PATCHSYNC_SIGNING_KEY`. See
+- Private keys from `chunkferry keygen` are DPAPI-protected on Windows by default, and `0600` PEM files on Linux and
+  macOS. `--plaintext` writes a portable PEM, and CI can pass the key in `CHUNKFERRY_SIGNING_KEY`. See
   [signing and keys](docs/signing-and-keys.md).
 
-#### SDK (`PatchSync.SDK`)
+#### SDK (`ChunkFerry.SDK`)
 
-- `PatchSyncClient`, the client a launcher uses:
+- `ChunkFerryClient`, the client a launcher uses:
   - `GetChannelAsync` reads the signed `channel.json` and returns a `ChannelInfo` (channel id, sequence, current
     version and its manifest SHA-256).
   - `GetCurrentReleaseAsync` loads and verifies the channel's current release in one call (`GetChannelReleaseAsync`
@@ -102,10 +102,10 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 
 #### Resumable, crash-safe patching
 
-- Downloads are verified and staged in `.patchsync/staging/` inside the install folder. Staging progress is saved
+- Downloads are verified and staged in `.chunkferry/staging/` inside the install folder. Staging progress is saved
   every 16 MiB or 2 seconds and when the update is cancelled, so running the patch again downloads only what is
   missing. A killed process or a power cut loses at most the last 16 MiB or 2 seconds of downloads.
-- Files are replaced by renames listed first in a commit journal (`.patchsync/journal.json`). If the process dies
+- Files are replaced by renames listed first in a commit journal (`.chunkferry/journal.json`). If the process dies
   during the commit, the next run finishes it first, so no file is left half old and half new.
 - Before downloading, the client checks that the disk has room for the staged data plus 64 MiB.
 - Failed requests are retried up to 5 times with exponential backoff and jitter (at most 30 seconds between tries).
@@ -116,7 +116,7 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 
 - A release changes only the files it lists, plus the files matched by the owner's include and exclude rules
   (presets `uo-pack` and `vanilla-uo`). Nothing outside that managed set is read for repair, written or deleted,
-  apart from the client's own `.patchsync/` folder, so player settings and override files survive every update.
+  apart from the client's own `.chunkferry/` folder, so player settings and override files survive every update.
 - Manifest paths are validated before use: no `..`, absolute or drive paths, alternate data streams or reserved
   device names, and nothing that resolves outside the install folder. One bad path rejects the whole manifest.
 - Per-file update strategies: `Delta`, `AlwaysCompressed` and `HashCheck`, plus `CreateOnly` and
@@ -129,10 +129,10 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 
 #### Format plugins
 
-- `PatchSync.Formats.Uop` (`uop-v1`, `UopFormat`): the stored data of each entry of a vanilla UO `.uop`
+- `ChunkFerry.Formats.Uop` (`uop-v1`, `UopFormat`): the stored data of each entry of a vanilla UO `.uop`
   container is a unit (per-entry headers, which a repack rewrites, are kept apart), so unchanged entries are copied
   from the player's own file even when the entries around them moved.
-- `PatchSync.Formats.UoPack` (`uopack-v1`, `UoPackFormat`): ModernUO client packs; each Kind 3 zstd frame and each
+- `ChunkFerry.Formats.UoPack` (`uopack-v1`, `UoPackFormat`): ModernUO client packs; each Kind 3 zstd frame and each
   compressed record-store record is a unit.
 - Installed files are always byte-identical to the published ones. A launcher without a plugin still installs
   correct files and only downloads more (warning `format-not-registered`).
@@ -140,18 +140,18 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 - `IFormatPlugin` and `FormatRegistry` in the SDK for registering plugins.
 - Measurements on real client packs are in [`dev-docs/benchmarks.md`](dev-docs/benchmarks.md).
 
-#### Owner tool (`patchsync` CLI and TUI)
+#### Owner tool (`chunkferry` CLI and TUI)
 
 - Commands: `init` (with `--quickstart`: empty folder to a signed, published channel in one step, and
   `--clear-credentials`), `status`, `files` (`set-strategy`, `add`, `remove`), `versions cleanup`, `build`,
   `publish`, `promote`, `rollback`, `keygen`, `sign`, and the player-side tools `patch`, `repair`, `scan` and
   `verify`, which run the SDK exactly as a launcher would. They fail closed: `--trusted-key` is required unless
   `--allow-unsigned` is given, and `--channel-id` pins the expected channel.
-- `tui` (or `patchsync` with no arguments in a terminal) opens a terminal UI that calls the same services as the
+- `tui` (or `chunkferry` with no arguments in a terminal) opens a terminal UI that calls the same services as the
   commands.
 - Publishes to S3-compatible storage (Cloudflare R2, AWS S3 and others) or to a local folder (`dir:<folder>`).
   `channel.json` is uploaded last, so players never see a version whose files are not all uploaded.
-- Publish credentials come from the `PATCHSYNC_S3_*` environment variables or a stored credentials file
+- Publish credentials come from the `CHUNKFERRY_S3_*` environment variables or a stored credentials file
   (DPAPI-encrypted on Windows, `0600` on Linux and macOS). S3 uploads use a built-in request signer, with no AWS SDK
   dependency.
 - Global `--json` output with stable error and warning codes, and documented exit codes. See the
@@ -159,11 +159,11 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 
 #### Release artifacts
 
-- NuGet packages `PatchSync.Common`, `PatchSync.SDK`, `PatchSync.Formats.Uop` and `PatchSync.Formats.UoPack`
+- NuGet packages `ChunkFerry.Common`, `ChunkFerry.SDK`, `ChunkFerry.Formats.Uop` and `ChunkFerry.Formats.UoPack`
   (net11.0), with SourceLink, symbol packages (`.snupkg`) and XML documentation.
-- Self-contained NativeAOT `patchsync` binaries for win-x64, win-arm64, linux-x64, linux-arm64 and osx-arm64, each
+- Self-contained NativeAOT `chunkferry` binaries for win-x64, win-arm64, linux-x64, linux-arm64 and osx-arm64, each
   with a separate `-symbols` archive, and `SHA256SUMS.txt` to verify the downloads. The Linux binaries need glibc
   2.35 or later (Ubuntu 22.04, Debian 12); musl (Alpine) is not supported.
 
-[Unreleased]: https://github.com/modernuo/PatchSync/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/modernuo/PatchSync/releases/tag/v1.0.0
+[Unreleased]: https://github.com/modernuo/ChunkFerry/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/modernuo/ChunkFerry/releases/tag/v1.0.0

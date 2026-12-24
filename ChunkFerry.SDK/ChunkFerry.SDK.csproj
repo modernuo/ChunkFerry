@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <Description>ChunkFerry SDK: client engine for CDN-only delta patching of game client files (release verification, range planning, download, staging, crash-safe commit, install state) and storage providers.</Description>
+        <IsAotCompatible>true</IsAotCompatible>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="ChunkFerry.Tests"/>
+        <InternalsVisibleTo Include="ChunkFerry.Tests.CrashChild"/>
+        <InternalsVisibleTo Include="ChunkFerry.CLI.Tests"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\ChunkFerry.Common\ChunkFerry.Common.csproj"/>
+    </ItemGroup>
+
+</Project>

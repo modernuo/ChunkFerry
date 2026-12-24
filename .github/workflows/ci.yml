@@ -56,13 +56,13 @@ jobs:
       # NativeAOT for the runner's RID only; release.yml builds all five RIDs.
       - name: Publish CLI (NativeAOT)
         shell: bash
-        run: dotnet publish PatchSync.CLI -c Release --use-current-runtime -o out-cli -v q -clp:ErrorsOnly
+        run: dotnet publish ChunkFerry.CLI -c Release --use-current-runtime -o out-cli -v q -clp:ErrorsOnly
 
       # Quickstart walkthrough against the AOT binary: pwsh script on Windows, bash script elsewhere.
       - name: Smoke test (quickstart walkthrough)
         shell: bash
         env:
-          PATCHSYNC_CLI: ${{ github.workspace }}/${{ runner.os == 'Windows' && 'out-cli/patchsync.exe' || 'out-cli/patchsync' }}
+          CHUNKFERRY_CLI: ${{ github.workspace }}/${{ runner.os == 'Windows' && 'out-cli/chunkferry.exe' || 'out-cli/chunkferry' }}
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
             pwsh -NoProfile -File tools/walkthrough/quickstart-smoke.ps1

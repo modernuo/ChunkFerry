@@ -1,17 +1,17 @@
 #requires -Version 7
 <#
 Quickstart smoke test: init --quickstart to a dir: target, patch an empty install with --trusted-key, verify.
-Usage: quickstart-smoke.ps1 [-Cli <path-to-patchsync>]   (or $env:PATCHSYNC_CLI; default: dotnet run --project PatchSync.CLI --)
-The published binary is patchsync(.exe): dotnet publish PatchSync.CLI -c Release -> PatchSync.CLI/bin/Release/net11.0/<rid>/publish/.
+Usage: quickstart-smoke.ps1 [-Cli <path-to-chunkferry>]   (or $env:CHUNKFERRY_CLI; default: dotnet run --project ChunkFerry.CLI --)
+The published binary is chunkferry(.exe): dotnet publish ChunkFerry.CLI -c Release -> ChunkFerry.CLI/bin/Release/net11.0/<rid>/publish/.
 Requires PowerShell 7+ (pwsh) on Windows, Linux or macOS. Exits non-zero on any failure. Generated keys live only in a temp dir that is removed on exit.
 #>
-param([string]$Cli = $env:PATCHSYNC_CLI)
+param([string]$Cli = $env:CHUNKFERRY_CLI)
 $ErrorActionPreference = 'Stop'
 
 $repo = Resolve-Path (Join-Path (Join-Path $PSScriptRoot '..') '..')
-if ($Cli) { $cmd = @($Cli) } else { $cmd = @('dotnet', 'run', '--project', (Join-Path $repo 'PatchSync.CLI'), '--') }
+if ($Cli) { $cmd = @($Cli) } else { $cmd = @('dotnet', 'run', '--project', (Join-Path $repo 'ChunkFerry.CLI'), '--') }
 
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ('patchsync-smoke-' + [guid]::NewGuid().ToString('N'))
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('chunkferry-smoke-' + [guid]::NewGuid().ToString('N'))
 try {
     $srcDir = Join-Path $tmp 'source'
     New-Item -ItemType Directory -Path (Join-Path $srcDir 'data') | Out-Null
@@ -44,7 +44,7 @@ try {
     Step 'patch' (@('patch') + $player) | Out-Null
     Step 'verify' (@('verify') + $player) | Out-Null
 
-    $n = (Get-ChildItem $install -Recurse -File | Where-Object { ([IO.Path]::GetRelativePath($install, $_.FullName) -split '[\\/]')[0] -ne '.patchsync' }).Count
+    $n = (Get-ChildItem $install -Recurse -File | Where-Object { ([IO.Path]::GetRelativePath($install, $_.FullName) -split '[\\/]')[0] -ne '.chunkferry' }).Count
     if ($n -ne 3) { throw "FAIL: install holds $n files, expected 3" }
     Write-Host 'quickstart smoke passed'
 }

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Child process for CrashMatrixTests.ProcessKill_DuringDownload_ThenRerun_Converges (Environment.FailFast). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ChunkFerry.Common\ChunkFerry.Common.csproj" />
+    <ProjectReference Include="..\..\..\ChunkFerry.SDK\ChunkFerry.SDK.csproj" />
+  </ItemGroup>
+
+</Project>

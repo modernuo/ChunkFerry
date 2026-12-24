@@ -34,12 +34,12 @@ for pkg in "${pkgs[@]}"; do
   grep -Eq '<repository [^>]*commit="[0-9a-f]{7,}"' <<<"$nuspec" || err "$name: <repository> has no commit"
   grep -Eq '^lib/net11\.0/.+\.dll$' <<<"$files" || err "$name: no lib/net11.0/*.dll"
   if grep -Eq '^lib/.*\.pdb$' <<<"$files"; then err "$name: pdb found under lib/"; fi
-  if grep -Eq 'id="PatchSync\.(CLI|Tests|CLI\.Tests)"' <<<"$nuspec"; then err "$name: depends on CLI/Tests"; fi
+  if grep -Eq 'id="ChunkFerry\.(CLI|Tests|CLI\.Tests)"' <<<"$nuspec"; then err "$name: depends on CLI/Tests"; fi
 
   version=$(sed -n 's|.*<version>\([^<]*\)</version>.*|\1|p' <<<"$nuspec" | head -1)
   case "$name" in
-    PatchSync.Formats.*) need=PatchSync.SDK ;;
-    PatchSync.SDK.*) need=PatchSync.Common ;;
+    ChunkFerry.Formats.*) need=ChunkFerry.SDK ;;
+    ChunkFerry.SDK.*) need=ChunkFerry.Common ;;
     *) need= ;;
   esac
   if [ -n "$need" ]; then

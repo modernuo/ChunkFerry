@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository.
 
 ## Project
 
-PatchSync is a .NET SDK + CLI for CDN-only delta patching of game client files. v1 targets Ultima Online
+ChunkFerry is a .NET SDK + CLI for CDN-only delta patching of game client files. v1 targets Ultima Online
 shards (ModernUO): vanilla UO client files (UOP/MUL) and the ModernUO client pack format. Generic games come
 later, so Common/SDK must never depend on UO or ClassicUO code.
 
@@ -33,24 +33,24 @@ later, so Common/SDK must never depend on UO or ClassicUO code.
 dotnet build -v q -clp:ErrorsOnly
 dotnet test --output minimal
 dotnet test --project <csproj> --output minimal   # single project
-dotnet run --project PatchSync.CLI -- --help
+dotnet run --project ChunkFerry.CLI -- --help
 ```
 
 - All projects are `net11.0` (see `global.json`, `Directory.Build.props`, `Directory.Packages.props`).
-- Tests that need proprietary UO data read `PATCHSYNC_UO_CLIENT`, `PATCHSYNC_UO_CLIENT_OLD`, `PATCHSYNC_UO_PACKS` and skip when unset.
+- Tests that need proprietary UO data read `CHUNKFERRY_UO_CLIENT`, `CHUNKFERRY_UO_CLIENT_OLD`, `CHUNKFERRY_UO_PACKS` and skip when unset.
 
 ## Layout
 
 ```
-PatchSync.CLI      → owner tool: commands + TUI (thin shell over the same services); Formats/ registers the format
-                     plugins (DefaultFormats) and maps managed-set preset names
-PatchSync.SDK      → client engine: Release (build, manifest load/verify), Fetch (range planning + download), Index (local
-                     chunk index + cache), Planning, Staging, Commit (journal + replay), Install (lock + state), Formats
-                     (IFormatPlugin contract, FormatRegistry, UnitTiler); also storage providers. No game-specific code.
-PatchSync.Common   → chunking (FastCDC), release manifest + chunk-table/bundle formats, hashing, storage abstractions
-PatchSync.Formats.* → format plugins (separate packages, reference only the SDK): Uop (`uop-v1`, UO .uop containers,
-                     plus the vanilla-uo managed preset); UoPack (`uopack-v1`, ModernUO client packs: Kind 3 zstd
-                     frames and compressed record-store records, plus the uo-pack managed preset)
+ChunkFerry.CLI      → owner tool: commands + TUI (thin shell over the same services); Formats/ registers the format
+                      plugins (DefaultFormats) and maps managed-set preset names
+ChunkFerry.SDK      → client engine: Release (build, manifest load/verify), Fetch (range planning + download), Index (local
+                      chunk index + cache), Planning, Staging, Commit (journal + replay), Install (lock + state), Formats
+                      (IFormatPlugin contract, FormatRegistry, UnitTiler); also storage providers. No game-specific code.
+ChunkFerry.Common   → chunking (FastCDC), release manifest + chunk-table/bundle formats, hashing, storage abstractions
+ChunkFerry.Formats.* → format plugins (separate packages, reference only the SDK): Uop (`uop-v1`, UO .uop containers,
+                      plus the vanilla-uo managed preset); UoPack (`uopack-v1`, ModernUO client packs: Kind 3 zstd
+                      frames and compressed record-store records, plus the uo-pack managed preset)
 ```
 
 ## Invariants

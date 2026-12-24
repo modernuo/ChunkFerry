@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Quickstart smoke test: init --quickstart to a dir: target, patch an empty install with --trusted-key, verify.
-# Usage: quickstart-smoke.sh [path-to-patchsync]   (or PATCHSYNC_CLI; default: dotnet run --project PatchSync.CLI --)
-# The published binary is patchsync(.exe): dotnet publish PatchSync.CLI -c Release -> PatchSync.CLI/bin/Release/net11.0/<rid>/publish/.
+# Usage: quickstart-smoke.sh [path-to-chunkferry]   (or CHUNKFERRY_CLI; default: dotnet run --project ChunkFerry.CLI --)
+# The published binary is chunkferry(.exe): dotnet publish ChunkFerry.CLI -c Release -> ChunkFerry.CLI/bin/Release/net11.0/<rid>/publish/.
 # Exits non-zero on any failure. Generated keys live only in a temp dir that is removed on exit.
 #
 # JSON parsing prefers jq, then python3, then a sed/grep fallback. The fallback assumes the compact single-line
@@ -11,8 +11,8 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1   # Git Bash: do not rewrite dir:/file:// arguments as paths
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-cli_arg="${1:-${PATCHSYNC_CLI:-}}"
-if [ -n "$cli_arg" ]; then cli=("$cli_arg"); else cli=(dotnet run --project "$repo/PatchSync.CLI" --); fi
+cli_arg="${1:-${CHUNKFERRY_CLI:-}}"
+if [ -n "$cli_arg" ]; then cli=("$cli_arg"); else cli=(dotnet run --project "$repo/ChunkFerry.CLI" --); fi
 
 tmp="$(mktemp -d)"
 command -v cygpath >/dev/null 2>&1 && tmp="$(cygpath -m "$tmp")"   # Git Bash: native exe needs a Windows path
@@ -62,5 +62,5 @@ player=(--url "$channel_url" --install "$tmp/install" --trusted-key "$key_path.p
 step patch patch "${player[@]}"
 step verify verify "${player[@]}"
 
-[ "$(find "$tmp/install" -type f -not -path '*/.patchsync*' | wc -l)" -eq 3 ] || { echo "FAIL: install does not hold 3 files" >&2; exit 1; }
+[ "$(find "$tmp/install" -type f -not -path '*/.chunkferry*' | wc -l)" -eq 3 ] || { echo "FAIL: install does not hold 3 files" >&2; exit 1; }
 echo "quickstart smoke passed"

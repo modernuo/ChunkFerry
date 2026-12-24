@@ -14,7 +14,7 @@ if grep -E '(warning|error) (IL|ILC)[0-9]+' "$log"; then
 fi
 
 shopt -s nullglob
-dirs=("$root/PatchSync.CLI" "$root/PatchSync.SDK" "$root/PatchSync.Common" "$root"/PatchSync.Formats.*)
+dirs=("$root/ChunkFerry.CLI" "$root/ChunkFerry.SDK" "$root/ChunkFerry.Common" "$root"/ChunkFerry.Formats.*)
 if grep -rnE --include='*.cs' 'UnconditionalSuppressMessage|#pragma warning disable[[:space:]]+(.*[[:space:],])?IL[0-9]' \
      --exclude-dir=obj --exclude-dir=bin "${dirs[@]}"; then
   echo "FAIL: AOT/trim suppressions in sources" >&2

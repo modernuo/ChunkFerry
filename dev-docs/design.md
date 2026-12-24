@@ -1,11 +1,11 @@
 # Design: goals, release criteria and decisions
 
-What PatchSync 1.0 is for, what it promises, and the design decisions behind it, as built. When this page and the
+What ChunkFerry 1.0 is for, what it promises, and the design decisions behind it, as built. When this page and the
 code disagree, the code (and its tests) is the authority and this page is the bug.
 
 ## Goals
 
-PatchSync lets a game shard owner ship client files to players from **any static CDN or bucket** (no self-hosted
+ChunkFerry lets a game shard owner ship client files to players from **any static CDN or bucket** (no self-hosted
 web server), with players downloading only what changed, safely.
 
 Primary users in 1.0:
@@ -14,8 +14,8 @@ Primary users in 1.0:
 2. ModernUO shard owners distributing the **ModernUO client pack** (ClassicUO pack format 1.x).
 3. Launcher authors integrating the SDK from NuGet.
 
-Generic (non-UO) games are a later goal. Nothing in `PatchSync.Common` or `PatchSync.SDK` depends on UO or ClassicUO;
-UO knowledge lives only in the `PatchSync.Formats.*` plugins and the CLI's presets.
+Generic (non-UO) games are a later goal. Nothing in `ChunkFerry.Common` or `ChunkFerry.SDK` depends on UO or ClassicUO;
+UO knowledge lives only in the `ChunkFerry.Formats.*` plugins and the CLI's presets.
 
 ## Non-goals (1.0)
 
@@ -66,7 +66,7 @@ SHA-256 for chunk and file identity (hardware-accelerated, built into .NET).
 ### Whole-install matching
 
 The client matches the release's chunks against **every local managed file**, not only the file at the same path,
-and caches local chunk lists in `.patchsync/chunkcache.bin`, keyed by relative path, size, last-write time and the
+and caches local chunk lists in `.chunkferry/chunkcache.bin`, keyed by relative path, size, last-write time and the
 format id the list was cut with. On real packs this cut a reshuffling upgrade from 648 MB (same-path) to 85 MB.
 
 ### Hosting: per-version chunk bundles
@@ -97,7 +97,7 @@ rollback writes a higher sequence and is followed.
 
 The managed set is what a release owns: either exactly the listed files (packs), or glob `include`/`exclude` rules
 (vanilla UO, where player files sit next to client files). The client never reads for repair, writes or deletes
-outside it, except its own `.patchsync/` directory. It deletes only tombstoned files inside the managed scope
+outside it, except its own `.chunkferry/` directory. It deletes only tombstoned files inside the managed scope
 (tombstones carry forward, so version jumps still remove dropped files) and files that block a new managed path
 that this install previously managed. Every path goes through `ManifestPath` validation; one bad path rejects the
 whole manifest.
@@ -121,7 +121,7 @@ Plugins only pay off if the pack converter (in ClassicUO, not this repository) k
 
 ### Crash safety
 
-Downloads stage under `.patchsync/staging/` on the install volume. Before the first rename, a commit journal lists
+Downloads stage under `.chunkferry/staging/` on the install volume. Before the first rename, a commit journal lists
 every pending `(staged → final)` move; on start a present journal is replayed to completion before anything else
 reads the install. A disk-space preflight runs before downloading. Network requests retry with exponential backoff
 and jitter, and verified staged chunks survive a crash or cancellation, so a re-run resumes.

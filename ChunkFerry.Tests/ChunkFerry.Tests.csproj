@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- The CrashChild project lives under this directory but is a separate project. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Infrastructure\CrashChild\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ChunkFerry.Common\ChunkFerry.Common.csproj" />
+    <ProjectReference Include="..\ChunkFerry.SDK\ChunkFerry.SDK.csproj" />
+    <ProjectReference Include="Infrastructure\CrashChild\ChunkFerry.Tests.CrashChild.csproj" />
+    <ProjectReference Include="..\ChunkFerry.Formats.Uop\ChunkFerry.Formats.Uop.csproj" />
+    <ProjectReference Include="..\ChunkFerry.Formats.UoPack\ChunkFerry.Formats.UoPack.csproj" />
+    <ProjectReference Include="..\samples\MinimalLauncher\MinimalLauncher.csproj" />
+  </ItemGroup>
+
+</Project>

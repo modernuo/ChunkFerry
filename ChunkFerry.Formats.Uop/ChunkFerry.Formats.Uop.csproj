@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <IsAotCompatible>true</IsAotCompatible>
+        <Description>ChunkFerry format plugin for Ultima Online .uop (MYP) containers: each entry is one delta unit.</Description>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="ChunkFerry.Tests"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\ChunkFerry.SDK\ChunkFerry.SDK.csproj"/>
+    </ItemGroup>
+
+</Project>

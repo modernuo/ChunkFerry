@@ -1,6 +1,6 @@
 # Release format
 
-What `patchsync publish` writes to the CDN and what the SDK reads. Everything is a static file; any host that serves
+What `chunkferry publish` writes to the CDN and what the SDK reads. Everything is a static file; any host that serves
 HTTP byte ranges works. All binary integers are little-endian.
 
 ## Layout
@@ -11,15 +11,15 @@ HTTP byte ranges works. All binary integers are little-endian.
 {channel}/versions/{ver}/manifest.json.zst        files, managed rules, chunking parameters, bundle list
 {channel}/versions/{ver}/manifest.json.zst.sig    signature envelope over manifest.json.zst
 {channel}/versions/{ver}/chunks.bin.zst           chunk records and per-file chunk lists
-{channel}/versions/{ver}/bundles/0000.psb         concatenated independent zstd frames
+{channel}/versions/{ver}/bundles/0000.cfb         concatenated independent zstd frames
 ```
 
-Names come from `ReleaseLayout` (`PatchSync.Common/Release/ReleaseLayout.cs`). Everything under `versions/{ver}/`
+Names come from `ReleaseLayout` (`ChunkFerry.Common/Release/ReleaseLayout.cs`). Everything under `versions/{ver}/`
 is immutable once published, so it can be cached forever; only `channel.json` and its signature change.
 
 ## `channel.json`
 
-Written by `patchsync publish` and `rollback` (`PatchSync.CLI/Cdn/ChannelJson.cs`; `promote` only stages a version
+Written by `chunkferry publish` and `rollback` (`ChunkFerry.CLI/Cdn/ChannelJson.cs`; `promote` only stages a version
 locally, and the following `publish` writes channel.json). The SDK reads four fields, all required, and ignores
 everything else (`ChannelParser.Parse`), so the CLI may add fields freely:
 
@@ -38,7 +38,7 @@ everything else (`ChannelParser.Parse`), so the CLI may add fields freely:
 ## Compressed metadata
 
 `manifest.json.zst` and `chunks.bin.zst` are each exactly one zstd frame (`ReleaseMetadata`,
-`PatchSync.Common/Release/ReleaseMetadata.cs`) with a window of at most 8 MiB. Sizes, SHA-256 pins and signatures cover
+`ChunkFerry.Common/Release/ReleaseMetadata.cs`) with a window of at most 8 MiB. Sizes, SHA-256 pins and signatures cover
 the compressed bytes as served, so a client checks them before it decompresses anything. Decompression is bounded: 64 MiB
 for the manifest, `chunkTable.rawSize` for the chunk table. Truncated, trailing or concatenated data is rejected.
 
@@ -46,7 +46,7 @@ To read a manifest by hand: `zstd -dc manifest.json.zst`.
 
 ## `manifest.json.zst`
 
-Compact, source-generated JSON (`ReleaseManifest`, `PatchSync.Common/Release/ReleaseManifest.cs`):
+Compact, source-generated JSON (`ReleaseManifest`, `ChunkFerry.Common/Release/ReleaseManifest.cs`):
 
 | Field | Meaning |
 |---|---|
@@ -68,12 +68,12 @@ Windows clients ignore the flag.
 
 ## `chunks.bin.zst`
 
-The layout below is the decompressed content. `ChunkTableFormat` (`PatchSync.Common/Release/ChunkTableFormat.cs`). Every count is checked against the manifest and
+The layout below is the decompressed content. `ChunkTableFormat` (`ChunkFerry.Common/Release/ChunkTableFormat.cs`). Every count is checked against the manifest and
 bounded by the bytes present before anything is allocated.
 
 ```
 header (24 bytes)
-  0  magic        "PSCT"
+  0  magic        "CFCT"
   4  version      u16 = 1
   6  flags        u16 = 0
   8  chunkCount   u32  (= manifest chunkTable.chunkCount)
@@ -94,7 +94,7 @@ file list × fileCount
 
 No trailing bytes are allowed.
 
-## Bundles (`.psb`)
+## Bundles (`.cfb`)
 
 A bundle is nothing but independent zstd frames back to back (`BundleWriter`); the index lives in `chunks.bin.zst`. Each
 unique chunk is stored once per release, in order of first use, so a fresh install reads bundles sequentially and a
@@ -105,7 +105,7 @@ client decompresses each frame, checks its length and SHA-256, and only then sta
 
 A `bundles` entry may carry `version`: the bundle is then `versions/{version}/{path}` of the same channel, and chunks are
 read from it as usual. A release's own bundles (no `version`) are still numbered from `0000` without gaps. An entry must
-name another version, use a canonical `bundles/NNNN.psb` path and appear once; the release must be loaded from its own
+name another version, use a canonical `bundles/NNNN.cfb` path and appear once; the release must be loaded from its own
 `versions/{ver}/` folder.
 
 Clients support this from 1.0 so that a later tool can stop uploading unchanged chunks again. **The 1.0 tool never writes
@@ -113,14 +113,14 @@ such entries and refuses to publish them**: every version folder it makes is sel
 
 ## Signature envelopes
 
-`SignatureEnvelope` (`PatchSync.Common/Signing/`): a JSON array of `{ "alg": "ecdsa-p256-sha256", "keyId": "...",
+`SignatureEnvelope` (`ChunkFerry.Common/Signing/`): a JSON array of `{ "alg": "ecdsa-p256-sha256", "keyId": "...",
 "sig": "<base64>" }`, where `keyId` is the first 16 hex characters of the SHA-256 of the public key's SPKI DER. A file is accepted when any
 signature verifies against a trusted key. Two entries let an old key endorse a new one during rotation. See
 [signing and keys](../docs/signing-and-keys.md).
 
 ## Client state
 
-Everything the SDK keeps lives in `{installRoot}/.patchsync/` (`InstallLayout`): `lock`, `state.json`, `chunkcache.bin`,
+Everything the SDK keeps lives in `{installRoot}/.chunkferry/` (`InstallLayout`): `lock`, `state.json`, `chunkcache.bin`,
 `staging/` and `journal.json`.
 
 `state.json` (`InstallState`, `Format` 2) holds the last committed `Version`, its `ManifestSha256`, `UpdatedUtc`,
