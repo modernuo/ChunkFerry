@@ -78,6 +78,7 @@ internal sealed class RecordingServices : IOwnerServices, IWorkspaceService, IRe
     public static readonly PromoteResult PromoteSample = new("1.0.0", "prod", "beta", "1.0.0", false);
     public static readonly RollbackResult RollbackSample = new("prod", "1.0.1", "1.0.0");
     public static readonly KeygenResult KeygenSample = new("k1", "/k.key", "/k.key.pub.pem", "AAAA", false);
+    public static readonly KeyBackupResult KeyBackupSample = new("k1", "/k.key", "/usb/k.keybackup");
     public static readonly SignResult SignSample = new(["/m.json.sig"], ["k1"]);
     public static readonly PatchOutcome PatchSample = new("1.0.0", [], "Updated.", 1, 0, 10, 0, 0, 1, 0.1);
     public static readonly RepairOutcome RepairSample = new(PatchSample, 2, ["a.bin"], [], [], false);
@@ -121,6 +122,11 @@ internal sealed class RecordingServices : IOwnerServices, IWorkspaceService, IRe
         Handle(r, RollbackSample, null, ct);
 
     public ServiceResult<KeygenResult> Keygen(KeygenRequest r) => Handle(r, KeygenSample, null, CancellationToken.None).Result;
+
+    public Task<ServiceResult<KeyBackupResult>> ExportAsync(KeyExportRequest r, CancellationToken ct) =>
+        Handle(r, KeyBackupSample, null, ct);
+
+    public Task<ServiceResult<KeygenResult>> ImportAsync(KeyImportRequest r, CancellationToken ct) => Handle(r, KeygenSample, null, ct);
 
     public Task<ServiceResult<SignResult>> SignAsync(SignRequest r, CancellationToken ct) => Handle(r, SignSample, null, ct);
 

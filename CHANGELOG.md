@@ -60,7 +60,8 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
   other than the one named, and, per install, an older `channel.json` than the one it was last updated from, so a
   replayed signed file cannot downgrade an installed client.
 - Private keys from `chunkferry keygen` are DPAPI-protected on Windows by default, and `0600` PEM files on Linux and
-  macOS. `--plaintext` writes a portable PEM, and CI can pass the key in `CHUNKFERRY_SIGNING_KEY`. See
+  macOS. `--plaintext` writes a portable PEM, and CI can pass the key in `CHUNKFERRY_SIGNING_KEY`.
+  `chunkferry key export` writes a password-protected backup that `key import` restores on any PC. See
   [signing and keys](docs/signing-and-keys.md).
 
 #### SDK (`ChunkFerry.SDK`)
@@ -71,7 +72,8 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
   - `GetCurrentReleaseAsync` loads and verifies the channel's current release in one call (`GetChannelReleaseAsync`
     does the second half for a `ChannelInfo` already read). `GetReleaseAsync` loads a given version, and
     `GetVerifiedChannelBytesAsync` returns the verified bytes of `channel.json`.
-  - `GetInstalledAsync` reads what an install was last updated to (version, channel, sequence, time).
+  - `GetInstalledAsync` reads what an install was last updated to (version, channel, sequence, time) and whether a
+    crash left an update half-applied.
   - `PatchAsync` brings an install folder to a release. `ScanAsync` reports what a patch would download, reuse and
     change, and whether there is enough free disk space, without changing anything. `VerifyAsync` hashes every
     file read-only. `RepairAsync` restores missing or damaged files.
@@ -87,7 +89,8 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
   `ChannelMismatchException` and `StaleChannelException`),
   `PatchDownloadException`, `InsufficientDiskSpaceException`, `InstallLockedException`,
   `InstallFilesInUseException` and `PendingCommitException`.
-- A minimal launcher sample in [`samples/MinimalLauncher`](samples/MinimalLauncher/README.md).
+- A minimal launcher sample in [`samples/MinimalLauncher`](samples/MinimalLauncher/README.md). It keeps the
+  installed game playable when an update fails, and shows a launcher that updates itself from its own channel.
 
 #### Resumable, crash-safe patching
 
@@ -139,7 +142,7 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 
 - Commands: `init` (with `--quickstart`: empty folder to a signed, published channel in one step, and
   `--clear-credentials`), `status`, `files` (`set-strategy`, `add`, `remove`), `versions cleanup`, `build`,
-  `publish`, `promote`, `rollback`, `keygen`, `sign`, and the player-side tools `patch`, `repair`, `scan` and
+  `publish`, `promote`, `rollback`, `keygen`, `key export`, `key import`, `sign`, and the player-side tools `patch`, `repair`, `scan` and
   `verify`, which run the SDK exactly as a launcher would. They fail closed: `--trusted-key` is required unless
   `--allow-unsigned` is given, and `--channel-id` pins the expected channel.
 - `tui` (or `chunkferry` with no arguments in a terminal) opens a terminal UI that calls the same services as the

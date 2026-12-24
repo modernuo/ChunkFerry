@@ -11,7 +11,7 @@ chunkferry <command> [options]
 |---|---|
 | Workspace | [`init`](#chunkferry-init), [`status`](#chunkferry-status), [`files`](#chunkferry-files), [`versions`](#chunkferry-versions-cleanup) |
 | Release | [`build`](#chunkferry-build), [`publish`](#chunkferry-publish), [`promote`](#chunkferry-promote), [`rollback`](#chunkferry-rollback) |
-| Keys | [`keygen`](#chunkferry-keygen), [`sign`](#chunkferry-sign) |
+| Keys | [`keygen`](#chunkferry-keygen), [`key export`](#chunkferry-key-export), [`key import`](#chunkferry-key-import), [`sign`](#chunkferry-sign) |
 | Player-side tools | [`patch`](#chunkferry-patch), [`repair`](#chunkferry-repair), [`scan`](#chunkferry-scan), [`verify`](#chunkferry-verify) |
 | UI | [`tui`](#chunkferry-tui) |
 
@@ -353,6 +353,45 @@ Generates an ECDSA P-256 signing key pair: the private key at `--out`, the publi
 {"command":"keygen","ok":true,"exitCode":0,"data":{"keyId":"a0a915ed933501c5","privatePath":"C:\\shard\\ws\\keys\\release.key","publicPemPath":"C:\\shard\\ws\\keys\\release.key.pub.pem","publicKeyBase64":"MFkwEwYH...","dpapiProtected":false},"error":null,"warnings":[]}
 ```
 
+## `chunkferry key export`
+
+```
+chunkferry key export --out <file> [--key <file>] [--force]
+```
+
+Writes a password-protected backup of the signing key, which `key import` restores on any PC. The file is a standard
+`ENCRYPTED PRIVATE KEY` PEM (AES-256), so OpenSSL can read it too. The command reads the file back before it reports
+success.
+
+The password needs at least 12 characters. A terminal asks for it twice; otherwise it comes from
+`CHUNKFERRY_KEY_PASSWORD`. It is never an option, because options end up in shell history. Nobody can recover a lost password.
+
+| Option | Meaning |
+|---|---|
+| `--out`, `-o` | Backup file to write (required). Choose another device; a backup beside the key gets warning `key.backupBesideKey`. |
+| `--key`, `-k` | Private key file. Default: the workspace's `signing.keyPath`, else `chunkferry-signing.key`. |
+| `--force` | Replace an existing backup file. |
+
+```json
+{"command":"key export","ok":true,"exitCode":0,"data":{"keyId":"a0a915ed933501c5","keyPath":"C:\\shard\\ws\\keys\\release.key","backupPath":"E:\\release.keybackup"},"error":null,"warnings":[]}
+```
+
+## `chunkferry key import`
+
+```
+chunkferry key import <backup> [--out <file>] [--plaintext] [--force]
+```
+
+Restores the private key from a backup, and writes its public key to `<out>.pub.pem`. The password is read as for
+`key export`. The result is the same as [`keygen`](#chunkferry-keygen)'s.
+
+| Option | Meaning |
+|---|---|
+| `backup` | The file `key export` wrote. |
+| `--out`, `-o` | Private key file to write. Default: the workspace's `signing.keyPath`, else `chunkferry-signing.key`. |
+| `--plaintext` | Write a portable PEM, for example for CI. Otherwise the key is DPAPI-protected on Windows (a `0600` PEM elsewhere). |
+| `--force` | Replace an existing private key file, such as one copied from the old PC. A file whose `.pub.pem` is a different key is never replaced (`key.mismatch`). |
+
 ## `chunkferry sign`
 
 ```
@@ -562,6 +601,12 @@ the field to fix. Both are exit 3.
 | `install.unsafeJournal` | 1 | The install's pending commit journal names paths outside the managed set (it was not written for this install); nothing was changed and the journal is kept. |
 | `install.unsafePath` | 1 | A managed path runs through a symbolic link or junction inside the install; refused before anything was staged. |
 | `internal.unexpected` | 1 | An unexpected internal error; `CHUNKFERRY_DEBUG=1` prints the stack trace on stderr. |
+| `key.backupUnreadable` | 4 | `key import`: the password is wrong, or the file is missing, damaged or not a key backup. |
+| `key.exists` | 1 | `key export`, `key import`: the file already exists; pass `--force` to replace it. |
+| `key.io` | 1 | `key export`, `key import`: the file could not be written or read back. |
+| `key.mismatch` | 1 | `key import`: the public key at `--out` belongs to a different key; nothing was changed, even with `--force`. |
+| `key.passwordTooShort` | 2 | `key export`: the password has fewer than 12 characters. |
+| `key.pathInvalid` | 2 | `key export`: `--out` is the key file or its public key. |
 | `keygen.exists` | 1 | The key file already exists (`keygen` never overwrites; pass `--force`). |
 | `keygen.io` | 1 | The key pair could not be written. |
 | `keygen.pathInvalid` | 2 | The key path is invalid. |
@@ -667,13 +712,14 @@ the field to fix. Both are exit 3.
 | `files.republish` | `files set-strategy` changed a built manifest and dropped its signature: publish the version to sign and upload it. |
 | `files.rulesMode` | `files add`/`remove` switched the workspace from the exact file list to rules mode (`**` keeps every file). |
 | `files.unmanaged` | `files remove`: matching files are no longer managed from the next build on; installed copies stay. |
+| `key.backupBesideKey` | `key export`: the backup is in the same folder as the key, so both can be lost together. |
 | `patch.warning` | A patch warning the SDK reported without a code. |
 | `quickstart.buildReused` | The version was already built; quickstart reused it. |
 | `quickstart.keyReused` | The signing key already existed; quickstart reused it. |
 | `signature.forbidden` | `status --manifest <url>`: the server refused the signature file (HTTP 403); reported as unsigned. |
 | `signature.malformed` | `status --manifest`: the signature file is malformed. |
-| `signing.ciKey` | The private key is protected for this Windows user only; for CI create a portable key (`keygen --plaintext`). |
-| `signing.keyBackup` | Back up the private key; never upload it. |
+| `signing.ciKey` | The private key is protected for this Windows user only; for CI restore a backup as a portable key (`key import --plaintext`). |
+| `signing.keyBackup` | Back up the private key with `key export`; never upload it. |
 | `signing.keyPermissions` | The private key file is readable by other users. |
 | `signing.publicKeyMissing` | `init --key`: the public key does not exist yet; builds fail until it does. |
 | `signing.staleSignatureIgnored` | A `manifest.json.zst.sig` in the version folder was not made by this publish and was ignored. |

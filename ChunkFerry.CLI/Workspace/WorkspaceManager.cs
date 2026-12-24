@@ -329,6 +329,7 @@ public sealed class WorkspaceManager
 
             # Private signing keys (public *.pub.pem files are safe to commit)
             *.key
+            *.keybackup
 
             # Large build artifacts (optional - remove if you want to version them)
             channels/*/versions/*/bundles/

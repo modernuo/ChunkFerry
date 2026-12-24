@@ -196,6 +196,13 @@ internal static class HumanOutput
         output.WriteLine("Never commit or upload the private key. Give clients the public key.");
     }
 
+    public static void KeyExport(TextWriter output, KeyBackupResult backup)
+    {
+        output.WriteLine($"Backed up key {backup.KeyId} to {backup.BackupPath}");
+        output.WriteLine("Keep the file and its password in different places; without the password the backup is useless.");
+        output.WriteLine("Restore it on any PC with: chunkferry key import <file>");
+    }
+
     public static void Sign(TextWriter output, SignResult result)
     {
         var ids = string.Join(", ", result.KeyIds);

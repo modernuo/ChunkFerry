@@ -87,8 +87,8 @@ Published prod/1.0.0 from the workspace at C:\work\shard.
 Launcher configuration:
 // ChunkFerry launcher setup: trust this key, read this channel.
 // ... (the full snippet is shown under "What you get")
-warning: C:\work\shard\chunkferry-signing.key: Back up the private key C:\work\shard\chunkferry-signing.key; never upload it. Without it you cannot publish updates players' launchers accept.
-warning: C:\work\shard\chunkferry-signing.key: The private key is protected for this Windows user only. For CI, create a portable key with 'chunkferry keygen --plaintext' and pass its PEM text in CHUNKFERRY_SIGNING_KEY.
+warning: C:\work\shard\chunkferry-signing.key: Back up the private key C:\work\shard\chunkferry-signing.key; never upload it. Without it you cannot publish updates players' launchers accept. Before you ship a launcher, run: chunkferry key export --out <file on another device>
+warning: C:\work\shard\chunkferry-signing.key: The private key is protected for this Windows user only. For CI, restore a backup of it as a portable key with 'chunkferry key import <backup> --out ci.key --plaintext' and pass its PEM text in CHUNKFERRY_SIGNING_KEY.
 ```
 
 | Option | Meaning |
@@ -116,6 +116,19 @@ Reused locally:  0 B
 Resumed:         0 B
 Elapsed:         00:00:00
 ```
+
+## Back up the signing key
+
+Do this before you give anyone a launcher. Launchers accept only releases signed with this key, and on Windows the
+key file works only for your user on this PC. In the workspace, with a USB stick as `E:`:
+
+```
+C:\work\shard> chunkferry key export --out E:\shard.keybackup
+```
+
+It asks for a password. Keep the file and the password in different places. On a new PC,
+`chunkferry key import E:\shard.keybackup` restores the key. [Signing and keys](signing-and-keys.md#back-up-the-private-key)
+also covers a spare key and [protecting the launcher](signing-and-keys.md#6-protect-the-launcher).
 
 ## Publish to your CDN
 
@@ -317,7 +330,7 @@ codes and their meanings are in the [exit-code table](cli-reference.md#exit-code
 prompts off; a missing input is then exit 2 or 3 instead of a question.
 
 In CI, pass the bucket credentials and the signing key as secrets through the environment. The signing key variable
-holds the PEM **text** of a portable key (`chunkferry keygen --plaintext`), and it is used only when the workspace has
+holds the PEM **text** of a portable key (`chunkferry key import <backup> --out ci.key --plaintext`), and it is used only when the workspace has
 no `signing.keyPath`, so remove `keyPath` from the CI copy of `chunkferry.workspace.json` (or pass `--key <file>`):
 
 ```bash

@@ -21,6 +21,9 @@ public static class Program
 {
     public const int Success = 0, Failure = 1, Usage = 2, NotConfigured = 3, VerificationFailed = 4, Network = 5, Cancelled = 130;
 
+    /// <summary>Your own website, never an address read from the CDN.</summary>
+    public const string OfficialDownloadPage = "https://www.example.com/download";
+
     public static async Task<int> Main(string[] args)
     {
         using var cts = new CancellationTokenSource();
@@ -83,8 +86,25 @@ public static class Program
         {
             var (code, message) = DescribeFailure(ex, ct);
             output.WriteLine(message);
+            // An update that fails or is refused must not stop people playing. If it did, whoever controls the CDN could
+            // break updates to make players reinstall, and a first download is the one step no built-in key protects.
+            if (ex is not InstallLockedException && await GetPlayableVersionAsync(installDir, trustedKeys) is { } version)
+                output.WriteLine($"You can still play: version {version} is installed.");
+            if (code == VerificationFailed)
+                output.WriteLine($"If this keeps happening, get help or a new launcher only from {OfficialDownloadPage}");
             return code;
         }
+    }
+
+    /// <summary>
+    /// The installed version when the game can be started without an update; null when nothing is installed or a crash
+    /// left an update half-applied (the files may then be a mix of two versions).
+    /// </summary>
+    public static async Task<string?> GetPlayableVersionAsync(string installDir, IReadOnlyList<TrustedKey> trustedKeys)
+    {
+        // Reads only the install folder, so it works offline. A launcher that keeps its client can use that one.
+        using var client = new ChunkFerryClient(new LocalStorageProvider(installDir), new PatchClientOptions { TrustedKeys = trustedKeys });
+        return await client.GetInstalledAsync(installDir) is { HasPendingCommit: false } installed ? installed.Version : null;
     }
 
     // docs:begin patch-flow

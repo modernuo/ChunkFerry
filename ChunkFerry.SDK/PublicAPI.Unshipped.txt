@@ -497,6 +497,7 @@ ChunkFerry.SDK.Client.ChannelMismatchException.ExpectedChannelId.get -> string!
 ChunkFerry.SDK.Client.InstalledRelease
 ChunkFerry.SDK.Client.InstalledRelease.ChannelId.get -> string?
 ChunkFerry.SDK.Client.InstalledRelease.ChannelSequence.get -> long?
+ChunkFerry.SDK.Client.InstalledRelease.HasPendingCommit.get -> bool
 ChunkFerry.SDK.Client.InstalledRelease.InstalledAtUtc.get -> System.DateTime
 ChunkFerry.SDK.Client.InstalledRelease.Version.get -> string!
 ChunkFerry.SDK.Client.PatchClientOptions.ExpectedChannelId.get -> string?

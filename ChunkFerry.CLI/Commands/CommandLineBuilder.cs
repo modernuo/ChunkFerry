@@ -3,6 +3,7 @@ using System.CommandLine.Help;
 using System.CommandLine.Invocation;
 using ChunkFerry.CLI.Build;
 using ChunkFerry.CLI.Services;
+using ChunkFerry.CLI.Signing;
 using ChunkFerry.CLI.Services.Credentials;
 using ChunkFerry.CLI.Services.Output;
 using ChunkFerry.CLI.Formats;
@@ -27,7 +28,7 @@ public static class CliBuilder
 
     /// <summary>The command table, in help order.</summary>
     public static IReadOnlyList<string> CommandNames { get; } =
-        ["init", "status", "files", "versions", "build", "publish", "promote", "rollback", "keygen", "sign", "patch", "repair", "scan",
+        ["init", "status", "files", "versions", "build", "publish", "promote", "rollback", "keygen", "key", "sign", "patch", "repair", "scan",
          "verify", "tui"];
 
     /// <summary>The command line with console streams and an explicit environment; see <see cref="Create(IOwnerServices, Func{bool, ResultWriter}, Func{string, string?}, CliHost?)"/>.</summary>
@@ -58,6 +59,7 @@ public static class CliBuilder
             BuildPromoteCommand(cli),
             BuildRollbackCommand(cli),
             BuildKeygenCommand(cli),
+            BuildKeyCommand(cli),
             BuildSignCommand(cli),
             BuildPatchCommand(cli),
             BuildRepairCommand(cli),
@@ -549,7 +551,7 @@ public static class CliBuilder
 
     #endregion
 
-    #region Keys: keygen, sign
+    #region Keys: keygen, key export, key import, sign
 
     private static Command BuildKeygenCommand(Cli cli)
     {
@@ -565,6 +567,41 @@ public static class CliBuilder
             return Task.FromResult(writer.Write("keygen", cli.Services.Keys.Keygen(request), HumanOutput.Keygen));
         });
         return command;
+    }
+
+    private static Command BuildKeyCommand(Cli cli)
+    {
+        var backupOut = new Option<string>("--out", "-o")
+        {
+            Description = "Backup file to write, for example on a USB stick (required)",
+            Required = true,
+        };
+        var key = new Option<string?>("--key", "-k") { Description = "Private key file (default: the workspace's signing key)" };
+        var replaceBackup = new Option<bool>("--force") { Description = "Replace an existing backup file" };
+        var export = new Command("export", "Write a password-protected backup of the signing key that any PC can restore")
+        {
+            backupOut, key, replaceBackup,
+        };
+        cli.SetAction(export, async (p, writer, ct) =>
+        {
+            var request = new KeyExportRequest(cli.WorkspacePath(p), cli.FullPath(p.GetValue(backupOut)!), cli.KeyPassword(p, confirm: true, ct),
+                p.GetValue(key) is { } path ? cli.FullPath(path) : null, p.GetValue(replaceBackup));
+            return writer.Write("key export", await cli.Services.Keys.ExportAsync(request, ct), HumanOutput.KeyExport);
+        });
+
+        var backup = new Argument<string>("backup") { Description = "The file 'key export' wrote" };
+        var keyOut = new Option<string?>("--out", "-o") { Description = "Private key file to write (default: the workspace's signing key)" };
+        var plaintext = new Option<bool>("--plaintext") { Description = "Write a portable PEM instead of a DPAPI-protected file (Windows)" };
+        var force = new Option<bool>("--force") { Description = "Replace an existing private key file (never another key's)" };
+        var import = new Command("import", "Restore the signing key from a backup") { backup, keyOut, plaintext, force };
+        cli.SetAction(import, async (p, writer, ct) =>
+        {
+            var request = new KeyImportRequest(cli.WorkspacePath(p), cli.FullPath(p.GetValue(backup)!), cli.KeyPassword(p, confirm: false, ct),
+                p.GetValue(keyOut) is { } path ? cli.FullPath(path) : null, p.GetValue(force), p.GetValue(plaintext));
+            return writer.Write("key import", await cli.Services.Keys.ImportAsync(request, ct), HumanOutput.Keygen);
+        });
+
+        return new Command("key", "Back up or restore the signing key") { export, import };
     }
 
     private static Command BuildSignCommand(Cli cli)
@@ -744,6 +781,21 @@ public static class CliBuilder
         public bool Interactive(ParseResult p) =>
             host.IsTerminal && !p.GetValue(Json) && !p.GetValue(NonInteractive)
             && !string.Equals(getenv("CI"), "true", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The backup password: <see cref="SigningKeyStore.PasswordEnvVar"/>, else asked for in a terminal. Never an
+        /// option, which would end up in shell history.
+        /// </summary>
+        public string KeyPassword(ParseResult p, bool confirm, CancellationToken ct)
+        {
+            if (getenv(SigningKeyStore.PasswordEnvVar) is { Length: > 0 } fromEnvironment) return fromEnvironment;
+            if (!Interactive(p))
+                throw new UsageException($"No backup password: set {SigningKeyStore.PasswordEnvVar}, or run this in a terminal to be asked.");
+            var password = host.PromptSecret("Backup password (not shown):", ct);
+            if (confirm && host.PromptSecret("Repeat the password:", ct) != password)
+                throw new UsageException("The passwords do not match.");
+            return password;
+        }
 
         /// <summary><c>--workspace</c>, else the current folder; the services walk up from it to the workspace.</summary>
         public string WorkspacePath(ParseResult p) => FullPath(p.GetValue(Workspace) ?? host.CurrentDirectory);

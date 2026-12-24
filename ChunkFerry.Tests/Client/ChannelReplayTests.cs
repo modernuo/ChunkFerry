@@ -118,6 +118,19 @@ public sealed class ChannelReplayTests
     }
 
     [Fact]
+    public async Task GetInstalled_ReportsAHalfAppliedUpdate()
+    {
+        using var s = await EngineScenario.CreateAsync();
+        var client = Client(s);
+        await client.PatchAsync(s.Install, await ViaChannelAsync(s, client, EngineScenario.V1, 1), null, Ct);
+        Assert.False((await client.GetInstalledAsync(s.Install, Ct))!.HasPendingCommit);
+
+        File.WriteAllText(InstallLayout.JournalPath(s.Install), "{}");
+
+        Assert.True((await client.GetInstalledAsync(s.Install, Ct))!.HasPendingCommit);
+    }
+
+    [Fact]
     public async Task GetInstalled_NothingInstalled_OrUnreadableState_ReturnsNull()
     {
         using var s = await EngineScenario.CreateAsync();

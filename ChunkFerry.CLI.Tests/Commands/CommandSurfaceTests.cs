@@ -10,7 +10,7 @@ namespace ChunkFerry.CLI.Tests.Commands;
 public sealed class CommandSurfaceTests
 {
     private static readonly string[] Surface =
-        ["init", "status", "files", "versions", "build", "publish", "promote", "rollback", "keygen", "sign", "patch", "repair", "scan",
+        ["init", "status", "files", "versions", "build", "publish", "promote", "rollback", "keygen", "key", "sign", "patch", "repair", "scan",
          "verify", "tui"];
 
     private static RootCommand Root() =>
@@ -25,6 +25,7 @@ public sealed class CommandSurfaceTests
         Assert.Equal(Surface.Order(), names.Order());
         Assert.Equal(Surface, CliBuilder.CommandNames);
         Assert.Equal(["add", "remove", "set-strategy"], root.Subcommands.Single(c => c.Name == "files").Subcommands.Select(c => c.Name).Order());
+        Assert.Equal(["export", "import"], root.Subcommands.Single(c => c.Name == "key").Subcommands.Select(c => c.Name).Order());
         Assert.Equal(["cleanup"], root.Subcommands.Single(c => c.Name == "versions").Subcommands.Select(c => c.Name));
     }
 

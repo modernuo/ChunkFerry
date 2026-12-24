@@ -233,6 +233,71 @@ public sealed partial class SampleLauncherTests : IDisposable
         Assert.Contains("not found:", output);
     }
 
+    [Fact]
+    public async Task SampleLauncher_UpdateRefused_InstalledGameStaysPlayable()
+    {
+        await PublishAsync();
+        Assert.Equal(0, (await RunAsync(ct: Ct)).ExitCode);
+        File.WriteAllText(Path.Combine(_fx.CdnRoot, "channel.json"), Client.ChannelTests.Channel("6.6.6")); // not signed
+
+        var (code, output) = await RunAsync(ct: Ct);
+
+        Assert.True(code == 4, output);
+        Assert.Contains($"You can still play: version {Version} is installed.", output);
+        // Players are sent only to the address built into the launcher.
+        Assert.Contains(MinimalLauncher.Program.OfficialDownloadPage, output);
+        AssertTreeMatchesSource();
+    }
+
+    [Fact]
+    public async Task SampleLauncher_ChannelUnavailable_InstalledGameStaysPlayable()
+    {
+        await PublishAsync();
+        Assert.Equal(0, (await RunAsync(ct: Ct)).ExitCode);
+        File.Delete(Path.Combine(_fx.CdnRoot, "channel.json"));
+
+        var (code, output) = await RunAsync(ct: Ct);
+
+        Assert.True(code == 1, output);
+        Assert.Contains("You can still play", output);
+        Assert.DoesNotContain(MinimalLauncher.Program.OfficialDownloadPage, output);
+    }
+
+    [Fact]
+    public async Task SampleLauncher_NothingInstalled_DoesNotOfferPlay()
+    {
+        var (_, output) = await RunAsync(ct: Ct);
+
+        Assert.DoesNotContain("You can still play", output);
+        Assert.False(Directory.Exists(_install));
+    }
+
+    [Fact]
+    public async Task SampleLauncher_HalfAppliedUpdate_DoesNotOfferPlay()
+    {
+        await PublishAsync();
+        Assert.Equal(0, (await RunAsync(ct: Ct)).ExitCode);
+        File.WriteAllText(InstallLayout.JournalPath(_install), "{}");
+        File.Delete(Path.Combine(_fx.CdnRoot, "channel.json"));
+
+        var (_, output) = await RunAsync(ct: Ct);
+
+        Assert.DoesNotContain("You can still play", output);
+    }
+
+    [Fact]
+    public async Task SampleLauncher_AnotherUpdateRunning_DoesNotOfferPlay()
+    {
+        await PublishAsync();
+        Assert.Equal(0, (await RunAsync(ct: Ct)).ExitCode);
+        using var held = InstallLock.Acquire(_install);
+
+        var (code, output) = await RunAsync(ct: Ct);
+
+        Assert.True(code == 1, output);
+        Assert.DoesNotContain("You can still play", output);
+    }
+
     public static TheoryData<Exception, int> Failures() => new()
     {
         { new HttpRequestException("404", null, HttpStatusCode.NotFound), 1 },

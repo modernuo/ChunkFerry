@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ChunkFerry.CLI.Services;
+using ChunkFerry.CLI.Signing;
 
 namespace ChunkFerry.CLI.Tests.Commands;
 
@@ -22,6 +23,8 @@ public sealed class JsonOutputTests
         "promote --version 1.0.0 --from beta --to prod",
         "rollback --to 1.0.0",
         "keygen",
+        "key export --out k.keybackup",
+        "key import k.keybackup",
         "sign release",
         "patch --url https://cdn/ --install game",
         "repair --url https://cdn/ --install game",
@@ -44,11 +47,12 @@ public sealed class JsonOutputTests
     {
         var cli = new CliHarness();
         var args = commandLine.Split(' ');
+        cli.Environment[SigningKeyStore.PasswordEnvVar] = "correct horse battery";
 
         Assert.Equal(0, await cli.RunAsync([.. args, "--json"]));
 
         var envelope = SingleObject(cli.Stdout.ToString());
-        Assert.Equal(args[0] is "files" or "versions" ? $"{args[0]} {args[1]}" : args[0], envelope.GetProperty("command").GetString());
+        Assert.Equal(args[0] is "files" or "versions" or "key" ? $"{args[0]} {args[1]}" : args[0], envelope.GetProperty("command").GetString());
         Assert.True(envelope.GetProperty("ok").GetBoolean());
         Assert.Equal(0, envelope.GetProperty("exitCode").GetInt32());
         Assert.Equal(JsonValueKind.Object, envelope.GetProperty("data").ValueKind);

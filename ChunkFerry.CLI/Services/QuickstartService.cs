@@ -95,13 +95,14 @@ public sealed class QuickstartService(IWorkspaceService workspace, IKeyService k
             warnings.AddRange(keygen.Warnings);
             (keyId, publicKeyBase64) = (keygen.Data!.KeyId, keygen.Data.PublicKeyBase64);
             warnings.Add(new ServiceWarning("signing.keyBackup",
-                $"Back up the private key {keyPath}; never upload it. Without it you cannot publish updates players' launchers accept.",
+                $"Back up the private key {keyPath}; never upload it. Without it you cannot publish updates players' launchers accept. " +
+                "Before you ship a launcher, run: chunkferry key export --out <file on another device>",
                 keyPath));
         }
         if (IsDpapiProtected(keyPath))
             warnings.Add(new ServiceWarning("signing.ciKey",
-                $"The private key is protected for this Windows user only. For CI, create a portable key with 'chunkferry keygen --plaintext' " +
-                $"and pass its PEM text in {SigningKeyStore.EnvVar}.", keyPath));
+                $"The private key is protected for this Windows user only. For CI, restore a backup of it as a portable key with " +
+                $"'chunkferry key import <backup> --out ci.key --plaintext' and pass its PEM text in {SigningKeyStore.EnvVar}.", keyPath));
 
         if (ct.IsCancellationRequested) return Cancelled(warnings);
 

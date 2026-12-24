@@ -182,7 +182,7 @@ public sealed class ChunkFerryClient : IDisposable
         }
         if (state.Version is null || state.UpdatedUtc is null) return null;
         return new InstalledRelease(state.Version, state.ChannelId, state.ChannelSequence,
-            DateTime.SpecifyKind(state.UpdatedUtc.Value, DateTimeKind.Utc));
+            DateTime.SpecifyKind(state.UpdatedUtc.Value, DateTimeKind.Utc), File.Exists(InstallLayout.JournalPath(root)));
     }
 
     /// <summary>Brings <paramref name="installRoot"/> to <paramref name="release"/>, downloading only chunks no local file provides.</summary>
@@ -510,12 +510,14 @@ public enum PatchPhase
 /// <summary>What <see cref="ChunkFerryClient.GetInstalledAsync"/> reads from an install's state.</summary>
 public sealed class InstalledRelease
 {
-    internal InstalledRelease(string version, string? channelId, long? channelSequence, DateTime installedAtUtc)
+    internal InstalledRelease(string version, string? channelId, long? channelSequence, DateTime installedAtUtc,
+        bool hasPendingCommit)
     {
         Version = version;
         ChannelId = channelId;
         ChannelSequence = channelSequence;
         InstalledAtUtc = installedAtUtc;
+        HasPendingCommit = hasPendingCommit;
     }
 
     /// <summary>The installed release version.</summary>
@@ -526,6 +528,12 @@ public sealed class InstalledRelease
 
     /// <summary>The highest <c>channel.json</c> sequence installed from <see cref="ChannelId"/>; null if never.</summary>
     public long? ChannelSequence { get; }
+
+    /// <summary>
+    /// A crash left an update half-applied: files may be a mix of two versions until the next patch or repair finishes
+    /// it, so do not start the game.
+    /// </summary>
+    public bool HasPendingCommit { get; }
 
     /// <summary>When the last successful patch or repair finished (UTC).</summary>
     public DateTime InstalledAtUtc { get; }

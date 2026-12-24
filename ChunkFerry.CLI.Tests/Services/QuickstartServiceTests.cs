@@ -106,7 +106,8 @@ public sealed class QuickstartServiceTests : IDisposable
             progress.OfType<OwnerNotice>().Where(n => n.Operation == "quickstart").Select(n => n.Message["quickstart: ".Length..]));
 
         // The owner is told to back the key up, and (DPAPI on Windows) how to sign in CI; the key itself is never in the result.
-        Assert.Contains(result.Warnings, w => w.Code == "signing.keyBackup" && w.Path == qs.KeyPath);
+        Assert.Contains(result.Warnings, w => w.Code == "signing.keyBackup" && w.Path == qs.KeyPath
+                                                 && w.Message.Contains("chunkferry key export --out"));
         Assert.Equal(OperatingSystem.IsWindows(), result.Warnings.Any(w => w.Code == "signing.ciKey"));
         Assert.DoesNotContain(result.Warnings, w => w.Code is "signing.unsigned" or "signing.publicKeyMissing");
         // The source is outside the workspace and holds no configured key: nothing is left out.

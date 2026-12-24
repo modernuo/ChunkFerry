@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ChunkFerry.CLI.Commands;
 using ChunkFerry.CLI.Services;
+using ChunkFerry.CLI.Signing;
 using ChunkFerry.CLI.Services.Credentials;
 using ChunkFerry.Common.Manifest;
 using ChunkFerry.Formats.Uop;
@@ -564,6 +565,75 @@ public sealed class CommandParsingTests
         var sign = (SignRequest)cli.Services.Requests[2];
         Assert.Equal(("release", true), (sign.Path, sign.Add));
         Assert.Equal(["a.key", "b.key"], sign.KeyPaths);
+    }
+
+    private const string BackupPassword = "correct horse battery";
+
+    [Fact]
+    public async Task Parse_KeyExport_And_Import_PasswordFromEnvironment()
+    {
+        var cli = new CliHarness();
+        cli.Environment[SigningKeyStore.PasswordEnvVar] = BackupPassword;
+
+        Assert.Equal(0, await cli.RunAsync("key", "export", "--out", "b.keybackup", "--key", "a.key", "--force"));
+        Assert.Equal(0, await cli.RunAsync("key", "import", "b.keybackup", "--out", "c.key", "--plaintext", "--force"));
+
+        string Full(string name) => Path.GetFullPath(name, cli.CurrentDirectory);
+        Assert.Equal(new KeyExportRequest(cli.CurrentDirectory, Full("b.keybackup"), BackupPassword, Full("a.key"), true), cli.Services.Requests[0]);
+        Assert.Equal(new KeyImportRequest(cli.CurrentDirectory, Full("b.keybackup"), BackupPassword, Full("c.key"), true, true),
+            cli.Services.Requests[1]);
+        Assert.DoesNotContain(BackupPassword, cli.Stdout.ToString() + cli.Stderr);
+    }
+
+    [Fact]
+    public async Task KeyExport_NoBackupPath_Exit2()
+    {
+        var cli = new CliHarness();
+        cli.Environment[SigningKeyStore.PasswordEnvVar] = BackupPassword;
+
+        Assert.Equal(ExitCodes.Usage, await cli.RunAsync("key", "export"));
+        Assert.Empty(cli.Services.Requests);
+    }
+
+    [Theory]
+    [InlineData("export", "--out")]
+    [InlineData("import", null)]
+    public async Task Key_NoPassword_NonInteractive_Exit2_NamesTheVariable(string command, string? option)
+    {
+        var cli = new CliHarness();
+
+        string[] args = option is null ? ["key", command, "b.keybackup"] : ["key", command, option, "b.keybackup"];
+        Assert.Equal(ExitCodes.Usage, await cli.RunAsync(args));
+
+        Assert.Empty(cli.Services.Requests);
+        Assert.Contains(SigningKeyStore.PasswordEnvVar, cli.Stderr.ToString());
+    }
+
+    [Fact]
+    public async Task KeyExport_Terminal_AsksTwice_ImportAsksOnce()
+    {
+        var cli = new CliHarness();
+        var asked = 0;
+        cli.Host = cli.Terminal() with { PromptSecret = (_, _) => { asked++; return BackupPassword; } };
+
+        Assert.Equal(0, await cli.RunAsync("key", "export", "--out", "b.keybackup"));
+        Assert.Equal(2, asked);
+        Assert.Equal(0, await cli.RunAsync("key", "import", "b.keybackup"));
+        Assert.Equal(3, asked);
+        Assert.Equal(BackupPassword, ((KeyExportRequest)cli.Services.Requests[0]).Password);
+    }
+
+    [Fact]
+    public async Task KeyExport_Terminal_PasswordsDiffer_Exit2_NothingWritten()
+    {
+        var cli = new CliHarness();
+        var answers = new Queue<string>([BackupPassword, "correct horse batterz"]);
+        cli.Host = cli.Terminal() with { PromptSecret = (_, _) => answers.Dequeue() };
+
+        Assert.Equal(ExitCodes.Usage, await cli.RunAsync("key", "export", "--out", "b.keybackup"));
+
+        Assert.Empty(cli.Services.Requests);
+        Assert.Contains("do not match", cli.Stderr.ToString());
     }
 
     #endregion

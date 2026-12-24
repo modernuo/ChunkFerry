@@ -71,6 +71,7 @@ public sealed class WorkspaceServiceTests : IDisposable
 
         var gitignore = File.ReadAllLines(Path.Combine(folder, ".gitignore")).Select(l => l.Trim());
         Assert.Contains("*.key", gitignore);
+        Assert.Contains("*.keybackup", gitignore);
         Assert.Contains(".chunkferry/", gitignore);
     }
 

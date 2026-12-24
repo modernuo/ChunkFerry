@@ -16,6 +16,15 @@ Ctrl+C cancels the update; a second Ctrl+C ends the process at once. A cancel be
 install as it was, and the next run reuses the data already downloaded (up to the last checkpoint, which the engine
 also takes when it is cancelled). Once the commit has started it is completed, by this run or the next.
 
+When an update fails or is refused, the sample still says which installed version can be played (unless a crash left an
+update half-applied, or another update is running), and names only the download page compiled into it
+(`OfficialDownloadPage`; set it to your own). [Protect the launcher](../../docs/signing-and-keys.md#6-protect-the-launcher)
+explains why.
+
+[LauncherUpdate.cs](LauncherUpdate.cs) updates the launcher itself from its own channel, signed with a separate key. The
+sample program does not call it; copy it into yours if you do not use an installer tool. See
+[Updating the launcher itself](../../docs/sdk-integration.md#updating-the-launcher-itself).
+
 The region between `// docs:begin patch-flow` and `// docs:end patch-flow` is the part a launcher copies; the SDK
 guide includes it from here. It is one method (`UpdateAsync`, whose parameters are its inputs) plus its progress
 printer, and compiles on its own; a test checks that.
