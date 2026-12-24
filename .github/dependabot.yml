@@ -9,6 +9,14 @@ updates:
       nuget:
         patterns: ['*']
 
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    groups:
+      site:
+        patterns: ['*']
+
   # Updates the pinned SHAs and their version comments.
   - package-ecosystem: github-actions
     directory: /
