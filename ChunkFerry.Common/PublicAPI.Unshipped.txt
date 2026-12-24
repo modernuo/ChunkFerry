@@ -1,0 +1,420 @@
+#nullable enable
+const ChunkFerry.Common.Release.ChunkCodec.MaxWindowLog2 = 22 -> int
+const ChunkFerry.Common.Release.ChunkTableFormat.RecordSize = 56 -> int
+const ChunkFerry.Common.Release.GlobPattern.MaxLength = 260 -> int
+const ChunkFerry.Common.Release.GlobPattern.MaxSegments = 32 -> int
+const ChunkFerry.Common.Release.ManagedScope.MaxRules = 256 -> int
+const ChunkFerry.Common.Release.ReleaseLayout.BundlesDirectory = "bundles" -> string!
+const ChunkFerry.Common.Release.ReleaseLayout.ChunkTableFileName = "chunks.bin.zst" -> string!
+const ChunkFerry.Common.Release.ReleaseLayout.ManifestFileName = "manifest.json.zst" -> string!
+const ChunkFerry.Common.Release.ReleaseManifest.CurrentSchemaVersion = 1 -> int
+const ChunkFerry.Common.Release.ReleaseMetadata.MaxManifestSize = 67108864 -> long
+const ChunkFerry.Common.Release.ReleaseValidator.ChunkingAlgorithm = "fastcdc-v1" -> string!
+const ChunkFerry.Common.Release.ReleaseValidator.MaxChunkSize = 4194304 -> int
+const ChunkFerry.Common.Release.ReleaseValidator.MaxChunkTableSize = 536870912 -> long
+const ChunkFerry.Common.Signing.KeyId.Length = 16 -> int
+const ChunkFerry.Common.Signing.SignatureEnvelope.MaxBytes = 65536 -> int
+const ChunkFerry.Common.Signing.SignatureEnvelope.MaxEntries = 8 -> int
+const ChunkFerry.Common.Signing.SignatureEnvelope.SignatureSuffix = ".sig" -> string!
+const ChunkFerry.Common.Signing.TrustedKey.MaxPemLength = 16384 -> int
+override ChunkFerry.Common.Chunking.ChunkBoundary.GetHashCode() -> int
+override ChunkFerry.Common.Hashing.Hash256.Equals(object? obj) -> bool
+override ChunkFerry.Common.Hashing.Hash256.GetHashCode() -> int
+override ChunkFerry.Common.Hashing.Hash256.ToString() -> string!
+override ChunkFerry.Common.Hashing.Sha256ReadStream.CanRead.get -> bool
+override ChunkFerry.Common.Hashing.Sha256ReadStream.CanSeek.get -> bool
+override ChunkFerry.Common.Hashing.Sha256ReadStream.CanWrite.get -> bool
+override ChunkFerry.Common.Hashing.Sha256ReadStream.Flush() -> void
+override ChunkFerry.Common.Hashing.Sha256ReadStream.Length.get -> long
+override ChunkFerry.Common.Hashing.Sha256ReadStream.Position.get -> long
+override ChunkFerry.Common.Hashing.Sha256ReadStream.Position.set -> void
+override ChunkFerry.Common.Hashing.Sha256ReadStream.Read(byte[]! buffer, int offset, int count) -> int
+override ChunkFerry.Common.Hashing.Sha256ReadStream.Read(System.Span<byte> buffer) -> int
+override ChunkFerry.Common.Hashing.Sha256ReadStream.Seek(long offset, System.IO.SeekOrigin origin) -> long
+override ChunkFerry.Common.Hashing.Sha256ReadStream.SetLength(long value) -> void
+override ChunkFerry.Common.Hashing.Sha256ReadStream.Write(byte[]! buffer, int offset, int count) -> void
+override ChunkFerry.Common.Release.BundleRef.Equals(object? obj) -> bool
+override ChunkFerry.Common.Release.BundleRef.GetHashCode() -> int
+override ChunkFerry.Common.Release.BundleRef.ToString() -> string!
+override ChunkFerry.Common.Release.ChunkingParameters.Equals(object? obj) -> bool
+override ChunkFerry.Common.Release.ChunkingParameters.GetHashCode() -> int
+override ChunkFerry.Common.Release.ChunkingParameters.ToString() -> string!
+override ChunkFerry.Common.Release.ChunkRecord.GetHashCode() -> int
+override ChunkFerry.Common.Release.ChunkTableRef.Equals(object? obj) -> bool
+override ChunkFerry.Common.Release.ChunkTableRef.GetHashCode() -> int
+override ChunkFerry.Common.Release.ChunkTableRef.ToString() -> string!
+override ChunkFerry.Common.Release.ManagedRule.Equals(object? obj) -> bool
+override ChunkFerry.Common.Release.ManagedRule.GetHashCode() -> int
+override ChunkFerry.Common.Release.ManagedRule.ToString() -> string!
+override ChunkFerry.Common.Release.ManagedSet.Equals(object? obj) -> bool
+override ChunkFerry.Common.Release.ManagedSet.GetHashCode() -> int
+override ChunkFerry.Common.Release.ManagedSet.ToString() -> string!
+override ChunkFerry.Common.Release.ReleaseFile.Equals(object? obj) -> bool
+override ChunkFerry.Common.Release.ReleaseFile.GetHashCode() -> int
+override ChunkFerry.Common.Release.ReleaseFile.ToString() -> string!
+override ChunkFerry.Common.Release.ReleaseManifest.Equals(object? obj) -> bool
+override ChunkFerry.Common.Release.ReleaseManifest.GetHashCode() -> int
+override ChunkFerry.Common.Release.ReleaseManifest.ToString() -> string!
+override ChunkFerry.Common.Signing.SignatureEntry.Equals(object? obj) -> bool
+override ChunkFerry.Common.Signing.SignatureEntry.GetHashCode() -> int
+override ChunkFerry.Common.Signing.SignatureEntry.ToString() -> string!
+override ChunkFerry.Common.Signing.TrustedKey.ToString() -> string!
+override ChunkFerry.Common.Storage.ByteRange.GetHashCode() -> int
+override ChunkFerry.Common.Storage.RangePart.GetHashCode() -> int
+ChunkFerry.Common.Chunking.ChunkBoundary
+ChunkFerry.Common.Chunking.ChunkBoundary.ChunkBoundary() -> void
+ChunkFerry.Common.Chunking.ChunkBoundary.ChunkBoundary(long Offset, int Length, byte[]! Hash) -> void
+ChunkFerry.Common.Chunking.ChunkBoundary.Deconstruct(out long Offset, out int Length, out byte[]! Hash) -> void
+ChunkFerry.Common.Chunking.ChunkBoundary.End.get -> long
+ChunkFerry.Common.Chunking.ChunkBoundary.Equals(ChunkFerry.Common.Chunking.ChunkBoundary other) -> bool
+ChunkFerry.Common.Chunking.ChunkBoundary.Hash.get -> byte[]!
+ChunkFerry.Common.Chunking.ChunkBoundary.Hash.init -> void
+ChunkFerry.Common.Chunking.ChunkBoundary.Length.get -> int
+ChunkFerry.Common.Chunking.ChunkBoundary.Length.init -> void
+ChunkFerry.Common.Chunking.ChunkBoundary.Offset.get -> long
+ChunkFerry.Common.Chunking.ChunkBoundary.Offset.init -> void
+ChunkFerry.Common.Chunking.ChunkerRegistry
+ChunkFerry.Common.Chunking.ChunkerRegistry.ChunkerRegistry() -> void
+ChunkFerry.Common.Chunking.ChunkerRegistry.ChunkerRegistry(System.Collections.Generic.Dictionary<string!, System.Func<ChunkFerry.Common.Chunking.IChunker!>!>! factories) -> void
+ChunkFerry.Common.Chunking.ChunkerRegistry.Register(string! algorithmId, System.Func<ChunkFerry.Common.Chunking.IChunker!>! factory) -> void
+ChunkFerry.Common.Chunking.ChunkerRegistry.SupportedAlgorithms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.Common.Chunking.ChunkerRegistry.TryGetChunker(string! algorithmId, out ChunkFerry.Common.Chunking.IChunker? chunker) -> bool
+ChunkFerry.Common.Chunking.ChunkingOptions
+ChunkFerry.Common.Chunking.ChunkingOptions.AverageSize.get -> int
+ChunkFerry.Common.Chunking.ChunkingOptions.AverageSize.init -> void
+ChunkFerry.Common.Chunking.ChunkingOptions.ChunkingOptions() -> void
+ChunkFerry.Common.Chunking.ChunkingOptions.MaxSize.get -> int
+ChunkFerry.Common.Chunking.ChunkingOptions.MaxSize.init -> void
+ChunkFerry.Common.Chunking.ChunkingOptions.MinSize.get -> int
+ChunkFerry.Common.Chunking.ChunkingOptions.MinSize.init -> void
+ChunkFerry.Common.Chunking.ChunkingOptions.Normalization.get -> int
+ChunkFerry.Common.Chunking.ChunkingOptions.Normalization.init -> void
+ChunkFerry.Common.Chunking.ChunkingOptions.Validate() -> void
+ChunkFerry.Common.Chunking.FastCDCChunker
+ChunkFerry.Common.Chunking.FastCDCChunker.AlgorithmId.get -> string!
+ChunkFerry.Common.Chunking.FastCDCChunker.Chunk(System.IO.Stream! input, ChunkFerry.Common.Chunking.ChunkingOptions! options) -> System.Collections.Generic.IEnumerable<ChunkFerry.Common.Chunking.ChunkBoundary>!
+ChunkFerry.Common.Chunking.FastCDCChunker.Chunk(System.IO.Stream! input, ChunkFerry.Common.Chunking.ChunkingOptions! options, byte[]! buffer) -> System.Collections.Generic.IEnumerable<ChunkFerry.Common.Chunking.ChunkBoundary>!
+ChunkFerry.Common.Chunking.FastCDCChunker.FastCDCChunker() -> void
+ChunkFerry.Common.Chunking.IChunker
+ChunkFerry.Common.Chunking.IChunker.AlgorithmId.get -> string!
+ChunkFerry.Common.Chunking.IChunker.Chunk(System.IO.Stream! input, ChunkFerry.Common.Chunking.ChunkingOptions! options) -> System.Collections.Generic.IEnumerable<ChunkFerry.Common.Chunking.ChunkBoundary>!
+ChunkFerry.Common.Chunking.IChunkerRegistry
+ChunkFerry.Common.Chunking.IChunkerRegistry.SupportedAlgorithms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.Common.Chunking.IChunkerRegistry.TryGetChunker(string! algorithmId, out ChunkFerry.Common.Chunking.IChunker? chunker) -> bool
+ChunkFerry.Common.Hashing.Hash256
+ChunkFerry.Common.Hashing.Hash256.CopyTo(System.Span<byte> destination) -> void
+ChunkFerry.Common.Hashing.Hash256.Equals(ChunkFerry.Common.Hashing.Hash256 other) -> bool
+ChunkFerry.Common.Hashing.Hash256.Hash256() -> void
+ChunkFerry.Common.Hashing.Hash256.Hash256(byte[]! bytes) -> void
+ChunkFerry.Common.Hashing.Hash256.Hash256(System.ReadOnlySpan<byte> bytes) -> void
+ChunkFerry.Common.Hashing.Hash256.ToByteArray() -> byte[]!
+ChunkFerry.Common.Hashing.Hash256.ToHexString() -> string!
+ChunkFerry.Common.Hashing.Sha256ReadStream
+ChunkFerry.Common.Hashing.Sha256ReadStream.BytesRead.get -> long
+ChunkFerry.Common.Hashing.Sha256ReadStream.FinishHash() -> ChunkFerry.Common.Hashing.Hash256
+ChunkFerry.Common.Hashing.Sha256ReadStream.Sha256ReadStream(System.IO.Stream! inner, bool leaveOpen = false) -> void
+ChunkFerry.Common.Manifest.ManifestPath
+ChunkFerry.Common.Manifest.UnsafeManifestPathException
+ChunkFerry.Common.Manifest.UnsafeManifestPathException.Path.get -> string!
+ChunkFerry.Common.Manifest.UnsafeManifestPathException.UnsafeManifestPathException(string! path, string! reason) -> void
+ChunkFerry.Common.Manifest.UpdateStrategy
+ChunkFerry.Common.Manifest.UpdateStrategy.AlwaysCompressed = 1 -> ChunkFerry.Common.Manifest.UpdateStrategy
+ChunkFerry.Common.Manifest.UpdateStrategy.CreateOnly = 3 -> ChunkFerry.Common.Manifest.UpdateStrategy
+ChunkFerry.Common.Manifest.UpdateStrategy.Delete = 4 -> ChunkFerry.Common.Manifest.UpdateStrategy
+ChunkFerry.Common.Manifest.UpdateStrategy.Delta = 0 -> ChunkFerry.Common.Manifest.UpdateStrategy
+ChunkFerry.Common.Manifest.UpdateStrategy.HashCheck = 2 -> ChunkFerry.Common.Manifest.UpdateStrategy
+ChunkFerry.Common.Manifest.UpdateStrategy.UpdateIfNotModified = 5 -> ChunkFerry.Common.Manifest.UpdateStrategy
+ChunkFerry.Common.Release.BundleRef
+ChunkFerry.Common.Release.BundleRef.<Clone>$() -> ChunkFerry.Common.Release.BundleRef!
+ChunkFerry.Common.Release.BundleRef.Equals(ChunkFerry.Common.Release.BundleRef? other) -> bool
+ChunkFerry.Common.Release.BundleRef.Path.get -> string!
+ChunkFerry.Common.Release.BundleRef.Path.init -> void
+ChunkFerry.Common.Release.BundleRef.Size.get -> long
+ChunkFerry.Common.Release.BundleRef.Size.init -> void
+ChunkFerry.Common.Release.BundleRef.BundleRef(string! Path, long Size, string? Version = null) -> void
+ChunkFerry.Common.Release.BundleRef.Deconstruct(out string! Path, out long Size, out string? Version) -> void
+ChunkFerry.Common.Release.BundleRef.Version.get -> string?
+ChunkFerry.Common.Release.BundleRef.Version.init -> void
+ChunkFerry.Common.Release.BundleWriter
+ChunkFerry.Common.Release.BundleWriter.Append(System.ReadOnlySpan<byte> frame) -> (int Bundle, long Offset)
+ChunkFerry.Common.Release.BundleWriter.BundleWriter(string! bundlesDirectory, long targetBundleSize) -> void
+ChunkFerry.Common.Release.BundleWriter.Complete() -> System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.BundleRef!>!
+ChunkFerry.Common.Release.BundleWriter.Dispose() -> void
+ChunkFerry.Common.Release.ChunkCodec
+ChunkFerry.Common.Release.ChunkingParameters
+ChunkFerry.Common.Release.ChunkingParameters.<Clone>$() -> ChunkFerry.Common.Release.ChunkingParameters!
+ChunkFerry.Common.Release.ChunkingParameters.Algorithm.get -> string!
+ChunkFerry.Common.Release.ChunkingParameters.Algorithm.init -> void
+ChunkFerry.Common.Release.ChunkingParameters.AverageSize.get -> int
+ChunkFerry.Common.Release.ChunkingParameters.AverageSize.init -> void
+ChunkFerry.Common.Release.ChunkingParameters.ChunkingParameters(string! Algorithm, int MinSize, int AverageSize, int MaxSize, int Normalization) -> void
+ChunkFerry.Common.Release.ChunkingParameters.Deconstruct(out string! Algorithm, out int MinSize, out int AverageSize, out int MaxSize, out int Normalization) -> void
+ChunkFerry.Common.Release.ChunkingParameters.Equals(ChunkFerry.Common.Release.ChunkingParameters? other) -> bool
+ChunkFerry.Common.Release.ChunkingParameters.MaxSize.get -> int
+ChunkFerry.Common.Release.ChunkingParameters.MaxSize.init -> void
+ChunkFerry.Common.Release.ChunkingParameters.MinSize.get -> int
+ChunkFerry.Common.Release.ChunkingParameters.MinSize.init -> void
+ChunkFerry.Common.Release.ChunkingParameters.Normalization.get -> int
+ChunkFerry.Common.Release.ChunkingParameters.Normalization.init -> void
+ChunkFerry.Common.Release.ChunkingParameters.ToOptions() -> ChunkFerry.Common.Chunking.ChunkingOptions!
+ChunkFerry.Common.Release.ChunkIntegrityException
+ChunkFerry.Common.Release.ChunkIntegrityException.ChunkIndex.get -> int
+ChunkFerry.Common.Release.ChunkIntegrityException.ChunkIntegrityException(int chunkIndex, string! message) -> void
+ChunkFerry.Common.Release.ChunkRecord
+ChunkFerry.Common.Release.ChunkRecord.Bundle.get -> int
+ChunkFerry.Common.Release.ChunkRecord.Bundle.init -> void
+ChunkFerry.Common.Release.ChunkRecord.ChunkRecord() -> void
+ChunkFerry.Common.Release.ChunkRecord.ChunkRecord(ChunkFerry.Common.Hashing.Hash256 Hash, int Bundle, long Offset, int CompressedLength, int Length, byte Transform) -> void
+ChunkFerry.Common.Release.ChunkRecord.CompressedLength.get -> int
+ChunkFerry.Common.Release.ChunkRecord.CompressedLength.init -> void
+ChunkFerry.Common.Release.ChunkRecord.Deconstruct(out ChunkFerry.Common.Hashing.Hash256 Hash, out int Bundle, out long Offset, out int CompressedLength, out int Length, out byte Transform) -> void
+ChunkFerry.Common.Release.ChunkRecord.Equals(ChunkFerry.Common.Release.ChunkRecord other) -> bool
+ChunkFerry.Common.Release.ChunkRecord.Hash.get -> ChunkFerry.Common.Hashing.Hash256
+ChunkFerry.Common.Release.ChunkRecord.Hash.init -> void
+ChunkFerry.Common.Release.ChunkRecord.Length.get -> int
+ChunkFerry.Common.Release.ChunkRecord.Length.init -> void
+ChunkFerry.Common.Release.ChunkRecord.Offset.get -> long
+ChunkFerry.Common.Release.ChunkRecord.Offset.init -> void
+ChunkFerry.Common.Release.ChunkRecord.Transform.get -> byte
+ChunkFerry.Common.Release.ChunkRecord.Transform.init -> void
+ChunkFerry.Common.Release.ChunkTable
+ChunkFerry.Common.Release.ChunkTable.Chunks.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.ChunkRecord>!
+ChunkFerry.Common.Release.ChunkTable.FileCount.get -> int
+ChunkFerry.Common.Release.ChunkTable.GetFileChunks(int fileIndex) -> System.ReadOnlySpan<int>
+ChunkFerry.Common.Release.ChunkTableFormat
+ChunkFerry.Common.Release.ChunkTableRef
+ChunkFerry.Common.Release.ChunkTableRef.<Clone>$() -> ChunkFerry.Common.Release.ChunkTableRef!
+ChunkFerry.Common.Release.ChunkTableRef.ChunkCount.get -> int
+ChunkFerry.Common.Release.ChunkTableRef.ChunkCount.init -> void
+ChunkFerry.Common.Release.ChunkTableRef.ChunkTableRef(string! Path, long Size, string! Sha256, int ChunkCount, long RawSize) -> void
+ChunkFerry.Common.Release.ChunkTableRef.Equals(ChunkFerry.Common.Release.ChunkTableRef? other) -> bool
+ChunkFerry.Common.Release.ChunkTableRef.Path.get -> string!
+ChunkFerry.Common.Release.ChunkTableRef.Path.init -> void
+ChunkFerry.Common.Release.ChunkTableRef.Sha256.get -> string!
+ChunkFerry.Common.Release.ChunkTableRef.Sha256.init -> void
+ChunkFerry.Common.Release.ChunkTableRef.Size.get -> long
+ChunkFerry.Common.Release.ChunkTableRef.Size.init -> void
+ChunkFerry.Common.Release.ChunkTableRef.Deconstruct(out string! Path, out long Size, out string! Sha256, out int ChunkCount, out long RawSize) -> void
+ChunkFerry.Common.Release.ChunkTableRef.RawSize.get -> long
+ChunkFerry.Common.Release.ChunkTableRef.RawSize.init -> void
+ChunkFerry.Common.Release.GlobPattern
+ChunkFerry.Common.Release.GlobPattern.IsMatch(string! relativePath) -> bool
+ChunkFerry.Common.Release.GlobPattern.Pattern.get -> string!
+ChunkFerry.Common.Release.InvalidReleaseException
+ChunkFerry.Common.Release.InvalidReleaseException.InvalidReleaseException(string! message) -> void
+ChunkFerry.Common.Release.ManagedMode
+ChunkFerry.Common.Release.ManagedMode.Exact = 0 -> ChunkFerry.Common.Release.ManagedMode
+ChunkFerry.Common.Release.ManagedMode.Rules = 1 -> ChunkFerry.Common.Release.ManagedMode
+ChunkFerry.Common.Release.ManagedRule
+ChunkFerry.Common.Release.ManagedRule.<Clone>$() -> ChunkFerry.Common.Release.ManagedRule!
+ChunkFerry.Common.Release.ManagedRule.Deconstruct(out ChunkFerry.Common.Release.ManagedRuleKind Kind, out string! Pattern, out ChunkFerry.Common.Manifest.UpdateStrategy? Strategy) -> void
+ChunkFerry.Common.Release.ManagedRule.Equals(ChunkFerry.Common.Release.ManagedRule? other) -> bool
+ChunkFerry.Common.Release.ManagedRule.Kind.get -> ChunkFerry.Common.Release.ManagedRuleKind
+ChunkFerry.Common.Release.ManagedRule.Kind.init -> void
+ChunkFerry.Common.Release.ManagedRule.ManagedRule(ChunkFerry.Common.Release.ManagedRuleKind Kind, string! Pattern, ChunkFerry.Common.Manifest.UpdateStrategy? Strategy = null) -> void
+ChunkFerry.Common.Release.ManagedRule.Pattern.get -> string!
+ChunkFerry.Common.Release.ManagedRule.Pattern.init -> void
+ChunkFerry.Common.Release.ManagedRule.Strategy.get -> ChunkFerry.Common.Manifest.UpdateStrategy?
+ChunkFerry.Common.Release.ManagedRule.Strategy.init -> void
+ChunkFerry.Common.Release.ManagedRuleKind
+ChunkFerry.Common.Release.ManagedRuleKind.Exclude = 1 -> ChunkFerry.Common.Release.ManagedRuleKind
+ChunkFerry.Common.Release.ManagedRuleKind.Include = 0 -> ChunkFerry.Common.Release.ManagedRuleKind
+ChunkFerry.Common.Release.ManagedScope
+ChunkFerry.Common.Release.ManagedScope.Contains(string! relativePath) -> bool
+ChunkFerry.Common.Release.ManagedScope.DecidingRule(string! relativePath) -> ChunkFerry.Common.Release.ManagedRule?
+ChunkFerry.Common.Release.ManagedScope.Mode.get -> ChunkFerry.Common.Release.ManagedMode
+ChunkFerry.Common.Release.ManagedSet
+ChunkFerry.Common.Release.ManagedSet.<Clone>$() -> ChunkFerry.Common.Release.ManagedSet!
+ChunkFerry.Common.Release.ManagedSet.Equals(ChunkFerry.Common.Release.ManagedSet? other) -> bool
+ChunkFerry.Common.Release.ManagedSet.ManagedSet() -> void
+ChunkFerry.Common.Release.ManagedSet.Mode.get -> ChunkFerry.Common.Release.ManagedMode
+ChunkFerry.Common.Release.ManagedSet.Mode.init -> void
+ChunkFerry.Common.Release.ManagedSet.Rules.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.ManagedRule!>!
+ChunkFerry.Common.Release.ManagedSet.Rules.init -> void
+ChunkFerry.Common.Release.ManifestVerificationException
+ChunkFerry.Common.Release.ManifestVerificationException.ManifestVerificationException(string! message) -> void
+ChunkFerry.Common.Release.ManifestVerificationException.ManifestVerificationException(string! message, System.Exception! inner) -> void
+ChunkFerry.Common.Release.ReleaseFile
+ChunkFerry.Common.Release.ReleaseFile.<Clone>$() -> ChunkFerry.Common.Release.ReleaseFile!
+ChunkFerry.Common.Release.ReleaseFile.BaseHash.get -> string?
+ChunkFerry.Common.Release.ReleaseFile.BaseHash.init -> void
+ChunkFerry.Common.Release.ReleaseFile.Equals(ChunkFerry.Common.Release.ReleaseFile? other) -> bool
+ChunkFerry.Common.Release.ReleaseFile.Executable.get -> bool
+ChunkFerry.Common.Release.ReleaseFile.Executable.init -> void
+ChunkFerry.Common.Release.ReleaseFile.Format.get -> string?
+ChunkFerry.Common.Release.ReleaseFile.Format.init -> void
+ChunkFerry.Common.Release.ReleaseFile.IsStrategyOverride.get -> bool
+ChunkFerry.Common.Release.ReleaseFile.IsStrategyOverride.init -> void
+ChunkFerry.Common.Release.ReleaseFile.Path.get -> string!
+ChunkFerry.Common.Release.ReleaseFile.Path.init -> void
+ChunkFerry.Common.Release.ReleaseFile.ReleaseFile() -> void
+ChunkFerry.Common.Release.ReleaseFile.Sha256.get -> string!
+ChunkFerry.Common.Release.ReleaseFile.Sha256.init -> void
+ChunkFerry.Common.Release.ReleaseFile.Size.get -> long
+ChunkFerry.Common.Release.ReleaseFile.Size.init -> void
+ChunkFerry.Common.Release.ReleaseFile.Strategy.get -> ChunkFerry.Common.Manifest.UpdateStrategy
+ChunkFerry.Common.Release.ReleaseFile.Strategy.init -> void
+ChunkFerry.Common.Release.ReleaseLayout
+ChunkFerry.Common.Release.ReleaseManifest
+ChunkFerry.Common.Release.ReleaseManifest.<Clone>$() -> ChunkFerry.Common.Release.ReleaseManifest!
+ChunkFerry.Common.Release.ReleaseManifest.BuildDate.get -> System.DateTime
+ChunkFerry.Common.Release.ReleaseManifest.BuildDate.init -> void
+ChunkFerry.Common.Release.ReleaseManifest.Bundles.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.BundleRef!>!
+ChunkFerry.Common.Release.ReleaseManifest.Bundles.init -> void
+ChunkFerry.Common.Release.ReleaseManifest.Chunking.get -> ChunkFerry.Common.Release.ChunkingParameters!
+ChunkFerry.Common.Release.ReleaseManifest.Chunking.init -> void
+ChunkFerry.Common.Release.ReleaseManifest.ChunkTable.get -> ChunkFerry.Common.Release.ChunkTableRef!
+ChunkFerry.Common.Release.ReleaseManifest.ChunkTable.init -> void
+ChunkFerry.Common.Release.ReleaseManifest.Equals(ChunkFerry.Common.Release.ReleaseManifest? other) -> bool
+ChunkFerry.Common.Release.ReleaseManifest.Files.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.ReleaseFile!>!
+ChunkFerry.Common.Release.ReleaseManifest.Files.init -> void
+ChunkFerry.Common.Release.ReleaseManifest.Managed.get -> ChunkFerry.Common.Release.ManagedSet!
+ChunkFerry.Common.Release.ReleaseManifest.Managed.init -> void
+ChunkFerry.Common.Release.ReleaseManifest.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+ChunkFerry.Common.Release.ReleaseManifest.Metadata.init -> void
+ChunkFerry.Common.Release.ReleaseManifest.ReleaseManifest() -> void
+ChunkFerry.Common.Release.ReleaseManifest.SchemaVersion.get -> int
+ChunkFerry.Common.Release.ReleaseManifest.SchemaVersion.init -> void
+ChunkFerry.Common.Release.ReleaseManifest.Version.get -> string!
+ChunkFerry.Common.Release.ReleaseManifest.Version.init -> void
+ChunkFerry.Common.Release.ReleaseManifestJson
+ChunkFerry.Common.Release.ReleaseMetadata
+ChunkFerry.Common.Release.ReleaseValidator
+ChunkFerry.Common.Signing.EnvelopeSigner
+ChunkFerry.Common.Signing.KeyId
+ChunkFerry.Common.Signing.ManifestSignatureException
+ChunkFerry.Common.Signing.ManifestSignatureException.ManifestSignatureException(ChunkFerry.Common.Signing.SignatureFailure reason, string! message) -> void
+ChunkFerry.Common.Signing.ManifestSignatureException.ManifestSignatureException(ChunkFerry.Common.Signing.SignatureFailure reason, string! message, System.Exception! inner) -> void
+ChunkFerry.Common.Signing.ManifestSignatureException.Reason.get -> ChunkFerry.Common.Signing.SignatureFailure
+ChunkFerry.Common.Signing.ManifestSignatureException.SignedPath.get -> string?
+ChunkFerry.Common.Signing.ManifestSignatureException.SignedPath.init -> void
+ChunkFerry.Common.Signing.SignatureEntry
+ChunkFerry.Common.Signing.SignatureEntry.<Clone>$() -> ChunkFerry.Common.Signing.SignatureEntry!
+ChunkFerry.Common.Signing.SignatureEntry.Alg.get -> string!
+ChunkFerry.Common.Signing.SignatureEntry.Alg.init -> void
+ChunkFerry.Common.Signing.SignatureEntry.Deconstruct(out string! Alg, out string! KeyId, out string! Sig) -> void
+ChunkFerry.Common.Signing.SignatureEntry.Equals(ChunkFerry.Common.Signing.SignatureEntry? other) -> bool
+ChunkFerry.Common.Signing.SignatureEntry.KeyId.get -> string!
+ChunkFerry.Common.Signing.SignatureEntry.KeyId.init -> void
+ChunkFerry.Common.Signing.SignatureEntry.Sig.get -> string!
+ChunkFerry.Common.Signing.SignatureEntry.Sig.init -> void
+ChunkFerry.Common.Signing.SignatureEntry.SignatureEntry(string! Alg, string! KeyId, string! Sig) -> void
+ChunkFerry.Common.Signing.SignatureEnvelope
+ChunkFerry.Common.Signing.SignatureEnvelopeVerifier
+ChunkFerry.Common.Signing.SignatureFailure
+ChunkFerry.Common.Signing.SignatureFailure.Invalid = 3 -> ChunkFerry.Common.Signing.SignatureFailure
+ChunkFerry.Common.Signing.SignatureFailure.Malformed = 1 -> ChunkFerry.Common.Signing.SignatureFailure
+ChunkFerry.Common.Signing.SignatureFailure.Missing = 0 -> ChunkFerry.Common.Signing.SignatureFailure
+ChunkFerry.Common.Signing.SignatureFailure.NoTrustedSignature = 2 -> ChunkFerry.Common.Signing.SignatureFailure
+ChunkFerry.Common.Signing.SigningKey
+ChunkFerry.Common.Signing.SigningKey.Algorithm.get -> string!
+ChunkFerry.Common.Signing.SigningKey.Dispose() -> void
+ChunkFerry.Common.Signing.SigningKey.ExportPrivateKeyPem() -> string!
+ChunkFerry.Common.Signing.SigningKey.ExportPublicKeyPem() -> string!
+ChunkFerry.Common.Signing.SigningKey.KeyId.get -> string!
+ChunkFerry.Common.Signing.SigningKey.PublicKey.get -> ChunkFerry.Common.Signing.TrustedKey!
+ChunkFerry.Common.Signing.SigningKey.Sign(System.ReadOnlySpan<byte> content) -> byte[]!
+ChunkFerry.Common.Signing.TrustedKey
+ChunkFerry.Common.Signing.TrustedKey.Algorithm.get -> string!
+ChunkFerry.Common.Signing.TrustedKey.KeyId.get -> string!
+ChunkFerry.Common.Signing.TrustedKey.Spki.get -> System.ReadOnlyMemory<byte>
+ChunkFerry.Common.Storage.ByteRange
+ChunkFerry.Common.Storage.ByteRange.ByteRange() -> void
+ChunkFerry.Common.Storage.ByteRange.ByteRange(long Offset, long Length) -> void
+ChunkFerry.Common.Storage.ByteRange.Deconstruct(out long Offset, out long Length) -> void
+ChunkFerry.Common.Storage.ByteRange.End.get -> long
+ChunkFerry.Common.Storage.ByteRange.Equals(ChunkFerry.Common.Storage.ByteRange other) -> bool
+ChunkFerry.Common.Storage.ByteRange.Length.get -> long
+ChunkFerry.Common.Storage.ByteRange.Length.init -> void
+ChunkFerry.Common.Storage.ByteRange.Offset.get -> long
+ChunkFerry.Common.Storage.ByteRange.Offset.init -> void
+ChunkFerry.Common.Storage.IStorageProvider
+ChunkFerry.Common.Storage.IStorageProvider.BaseUrl.get -> System.Uri!
+ChunkFerry.Common.Storage.IStorageProvider.GetAsync(string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+ChunkFerry.Common.Storage.IStorageProvider.GetRangeAsync(string! path, long offset, long length, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+ChunkFerry.Common.Storage.IStorageProvider.GetRangesAsync(string! path, System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Storage.ByteRange>! ranges, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ChunkFerry.Common.Storage.RangePart>!
+ChunkFerry.Common.Storage.IStorageProvider.SupportsMultiRange.get -> bool
+ChunkFerry.Common.Storage.RangePart
+ChunkFerry.Common.Storage.RangePart.Body.get -> System.IO.Stream!
+ChunkFerry.Common.Storage.RangePart.Body.init -> void
+ChunkFerry.Common.Storage.RangePart.Deconstruct(out long Offset, out long Length, out System.IO.Stream! Body) -> void
+ChunkFerry.Common.Storage.RangePart.Equals(ChunkFerry.Common.Storage.RangePart other) -> bool
+ChunkFerry.Common.Storage.RangePart.Length.get -> long
+ChunkFerry.Common.Storage.RangePart.Length.init -> void
+ChunkFerry.Common.Storage.RangePart.Offset.get -> long
+ChunkFerry.Common.Storage.RangePart.Offset.init -> void
+ChunkFerry.Common.Storage.RangePart.RangePart() -> void
+ChunkFerry.Common.Storage.RangePart.RangePart(long Offset, long Length, System.IO.Stream! Body) -> void
+static ChunkFerry.Common.Chunking.ChunkBoundary.operator !=(ChunkFerry.Common.Chunking.ChunkBoundary left, ChunkFerry.Common.Chunking.ChunkBoundary right) -> bool
+static ChunkFerry.Common.Chunking.ChunkBoundary.operator ==(ChunkFerry.Common.Chunking.ChunkBoundary left, ChunkFerry.Common.Chunking.ChunkBoundary right) -> bool
+static ChunkFerry.Common.Chunking.ChunkerRegistry.Default.get -> ChunkFerry.Common.Chunking.ChunkerRegistry!
+static ChunkFerry.Common.Chunking.ChunkingOptions.Default.get -> ChunkFerry.Common.Chunking.ChunkingOptions!
+static ChunkFerry.Common.Chunking.ChunkingOptions.LargeFiles.get -> ChunkFerry.Common.Chunking.ChunkingOptions!
+static ChunkFerry.Common.Hashing.Hash256.FromHexString(string! hex) -> ChunkFerry.Common.Hashing.Hash256
+static ChunkFerry.Common.Hashing.Hash256.operator !=(ChunkFerry.Common.Hashing.Hash256 left, ChunkFerry.Common.Hashing.Hash256 right) -> bool
+static ChunkFerry.Common.Hashing.Hash256.operator ==(ChunkFerry.Common.Hashing.Hash256 left, ChunkFerry.Common.Hashing.Hash256 right) -> bool
+static ChunkFerry.Common.Manifest.ManifestPath.IsValid(string? relativePath, out string? reason) -> bool
+static ChunkFerry.Common.Manifest.ManifestPath.Resolve(string! installRoot, string! relativePath) -> string!
+static ChunkFerry.Common.Manifest.ManifestPath.ValidateAll(ChunkFerry.Common.Release.ReleaseManifest! manifest) -> void
+static ChunkFerry.Common.Release.BundleRef.operator !=(ChunkFerry.Common.Release.BundleRef? left, ChunkFerry.Common.Release.BundleRef? right) -> bool
+static ChunkFerry.Common.Release.BundleRef.operator ==(ChunkFerry.Common.Release.BundleRef? left, ChunkFerry.Common.Release.BundleRef? right) -> bool
+static ChunkFerry.Common.Release.ChunkCodec.Compress(System.ReadOnlySpan<byte> raw, int level) -> byte[]!
+static ChunkFerry.Common.Release.ChunkCodec.DecodeAndVerify(in ChunkFerry.Common.Release.ChunkRecord record, int chunkIndex, System.ReadOnlySpan<byte> frame, System.Span<byte> destination) -> void
+static ChunkFerry.Common.Release.ChunkCodec.MaxCompressedLength(int length) -> int
+static ChunkFerry.Common.Release.ChunkingParameters.From(string! algorithm, ChunkFerry.Common.Chunking.ChunkingOptions! options) -> ChunkFerry.Common.Release.ChunkingParameters!
+static ChunkFerry.Common.Release.ChunkingParameters.operator !=(ChunkFerry.Common.Release.ChunkingParameters? left, ChunkFerry.Common.Release.ChunkingParameters? right) -> bool
+static ChunkFerry.Common.Release.ChunkingParameters.operator ==(ChunkFerry.Common.Release.ChunkingParameters? left, ChunkFerry.Common.Release.ChunkingParameters? right) -> bool
+static ChunkFerry.Common.Release.ChunkRecord.operator !=(ChunkFerry.Common.Release.ChunkRecord left, ChunkFerry.Common.Release.ChunkRecord right) -> bool
+static ChunkFerry.Common.Release.ChunkRecord.operator ==(ChunkFerry.Common.Release.ChunkRecord left, ChunkFerry.Common.Release.ChunkRecord right) -> bool
+static ChunkFerry.Common.Release.ChunkTableFormat.Read(System.ReadOnlySpan<byte> data, int expectedChunkCount, int expectedFileCount) -> ChunkFerry.Common.Release.ChunkTable!
+static ChunkFerry.Common.Release.ChunkTableFormat.Write(System.IO.Stream! output, System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.ChunkRecord>! chunks, System.Collections.Generic.IReadOnlyList<int[]!>! fileChunks) -> void
+static ChunkFerry.Common.Release.ChunkTableRef.operator !=(ChunkFerry.Common.Release.ChunkTableRef? left, ChunkFerry.Common.Release.ChunkTableRef? right) -> bool
+static ChunkFerry.Common.Release.ChunkTableRef.operator ==(ChunkFerry.Common.Release.ChunkTableRef? left, ChunkFerry.Common.Release.ChunkTableRef? right) -> bool
+static ChunkFerry.Common.Release.GlobPattern.Parse(string! pattern) -> ChunkFerry.Common.Release.GlobPattern!
+static ChunkFerry.Common.Release.GlobPattern.TryParse(string! pattern, out ChunkFerry.Common.Release.GlobPattern? glob, out string? error) -> bool
+static ChunkFerry.Common.Release.ManagedRule.operator !=(ChunkFerry.Common.Release.ManagedRule? left, ChunkFerry.Common.Release.ManagedRule? right) -> bool
+static ChunkFerry.Common.Release.ManagedRule.operator ==(ChunkFerry.Common.Release.ManagedRule? left, ChunkFerry.Common.Release.ManagedRule? right) -> bool
+static ChunkFerry.Common.Release.ManagedScope.Create(ChunkFerry.Common.Release.ManagedSet! set, System.Collections.Generic.IEnumerable<string!>! listedPaths) -> ChunkFerry.Common.Release.ManagedScope!
+static ChunkFerry.Common.Release.ManagedScope.Create(ChunkFerry.Common.Release.ReleaseManifest! manifest) -> ChunkFerry.Common.Release.ManagedScope!
+static ChunkFerry.Common.Release.ManagedSet.Exact.get -> ChunkFerry.Common.Release.ManagedSet!
+static ChunkFerry.Common.Release.ManagedSet.operator !=(ChunkFerry.Common.Release.ManagedSet? left, ChunkFerry.Common.Release.ManagedSet? right) -> bool
+static ChunkFerry.Common.Release.ManagedSet.operator ==(ChunkFerry.Common.Release.ManagedSet? left, ChunkFerry.Common.Release.ManagedSet? right) -> bool
+static ChunkFerry.Common.Release.ReleaseFile.operator !=(ChunkFerry.Common.Release.ReleaseFile? left, ChunkFerry.Common.Release.ReleaseFile? right) -> bool
+static ChunkFerry.Common.Release.ReleaseFile.operator ==(ChunkFerry.Common.Release.ReleaseFile? left, ChunkFerry.Common.Release.ReleaseFile? right) -> bool
+static ChunkFerry.Common.Release.ReleaseLayout.BundlePath(int index) -> string!
+static ChunkFerry.Common.Release.ReleaseLayout.VersionPrefix(string! version) -> string!
+static ChunkFerry.Common.Release.ReleaseManifest.operator !=(ChunkFerry.Common.Release.ReleaseManifest? left, ChunkFerry.Common.Release.ReleaseManifest? right) -> bool
+static ChunkFerry.Common.Release.ReleaseManifest.operator ==(ChunkFerry.Common.Release.ReleaseManifest? left, ChunkFerry.Common.Release.ReleaseManifest? right) -> bool
+static ChunkFerry.Common.Release.ReleaseManifestJson.TypeInfo.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<ChunkFerry.Common.Release.ReleaseManifest!>!
+static ChunkFerry.Common.Release.ReleaseMetadata.DecodeChunkTable(System.ReadOnlySpan<byte> file, ChunkFerry.Common.Release.ChunkTableRef! pin, int expectedFileCount) -> ChunkFerry.Common.Release.ChunkTable!
+static ChunkFerry.Common.Release.ReleaseMetadata.DecodeManifest(System.ReadOnlySpan<byte> file) -> ChunkFerry.Common.Release.ReleaseManifest!
+static ChunkFerry.Common.Release.ReleaseMetadata.EncodeChunkTable(System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.ChunkRecord>! chunks, System.Collections.Generic.IReadOnlyList<int[]!>! fileChunks) -> (byte[]! File, ChunkFerry.Common.Release.ChunkTableRef! Pin)
+static ChunkFerry.Common.Release.ReleaseMetadata.EncodeManifest(ChunkFerry.Common.Release.ReleaseManifest! manifest) -> byte[]!
+static ChunkFerry.Common.Release.ReleaseValidator.IsValidVersion(string? version) -> bool
+static ChunkFerry.Common.Release.ReleaseValidator.MaxChunkLength(string? format, int chunkingMaxSize) -> int
+static ChunkFerry.Common.Release.ReleaseValidator.Validate(ChunkFerry.Common.Release.ReleaseManifest! manifest) -> void
+static ChunkFerry.Common.Release.ReleaseValidator.Validate(ChunkFerry.Common.Release.ReleaseManifest! manifest, ChunkFerry.Common.Release.ChunkTable! table) -> void
+static ChunkFerry.Common.Signing.EnvelopeSigner.Sign(System.ReadOnlySpan<byte> content, ChunkFerry.Common.Signing.SigningKey! key) -> ChunkFerry.Common.Signing.SignatureEntry!
+static ChunkFerry.Common.Signing.KeyId.FromSpki(System.ReadOnlySpan<byte> spkiDer) -> string!
+static ChunkFerry.Common.Signing.SignatureEntry.operator !=(ChunkFerry.Common.Signing.SignatureEntry? left, ChunkFerry.Common.Signing.SignatureEntry? right) -> bool
+static ChunkFerry.Common.Signing.SignatureEntry.operator ==(ChunkFerry.Common.Signing.SignatureEntry? left, ChunkFerry.Common.Signing.SignatureEntry? right) -> bool
+static ChunkFerry.Common.Signing.SignatureEnvelope.Parse(System.ReadOnlySpan<byte> json) -> System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Signing.SignatureEntry!>!
+static ChunkFerry.Common.Signing.SignatureEnvelope.Serialize(System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Signing.SignatureEntry!>! entries) -> byte[]!
+static ChunkFerry.Common.Signing.SignatureEnvelopeVerifier.Verify(System.ReadOnlySpan<byte> content, System.ReadOnlySpan<byte> envelopeJson, System.Collections.Generic.IReadOnlyCollection<ChunkFerry.Common.Signing.TrustedKey!>! trusted) -> void
+static ChunkFerry.Common.Signing.SigningKey.FromPem(System.ReadOnlySpan<char> pem) -> ChunkFerry.Common.Signing.SigningKey!
+static ChunkFerry.Common.Signing.SigningKey.Generate() -> ChunkFerry.Common.Signing.SigningKey!
+static ChunkFerry.Common.Signing.TrustedKey.FromPem(string! pem) -> ChunkFerry.Common.Signing.TrustedKey!
+static ChunkFerry.Common.Signing.TrustedKey.FromSpki(System.ReadOnlySpan<byte> der) -> ChunkFerry.Common.Signing.TrustedKey!
+static ChunkFerry.Common.Storage.ByteRange.operator !=(ChunkFerry.Common.Storage.ByteRange left, ChunkFerry.Common.Storage.ByteRange right) -> bool
+static ChunkFerry.Common.Storage.ByteRange.operator ==(ChunkFerry.Common.Storage.ByteRange left, ChunkFerry.Common.Storage.ByteRange right) -> bool
+static ChunkFerry.Common.Storage.RangePart.operator !=(ChunkFerry.Common.Storage.RangePart left, ChunkFerry.Common.Storage.RangePart right) -> bool
+static ChunkFerry.Common.Storage.RangePart.operator ==(ChunkFerry.Common.Storage.RangePart left, ChunkFerry.Common.Storage.RangePart right) -> bool
+static readonly ChunkFerry.Common.Hashing.Hash256.Empty -> ChunkFerry.Common.Hashing.Hash256
+~override ChunkFerry.Common.Chunking.ChunkBoundary.Equals(object obj) -> bool
+~override ChunkFerry.Common.Chunking.ChunkBoundary.ToString() -> string
+~override ChunkFerry.Common.Release.ChunkRecord.Equals(object obj) -> bool
+~override ChunkFerry.Common.Release.ChunkRecord.ToString() -> string
+~override ChunkFerry.Common.Storage.ByteRange.Equals(object obj) -> bool
+~override ChunkFerry.Common.Storage.ByteRange.ToString() -> string
+~override ChunkFerry.Common.Storage.RangePart.Equals(object obj) -> bool
+~override ChunkFerry.Common.Storage.RangePart.ToString() -> string

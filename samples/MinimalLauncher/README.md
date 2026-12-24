@@ -1,7 +1,7 @@
 # MinimalLauncher
 
 The patch step of a shard launcher, in one file ([Program.cs](Program.cs)). It shows the whole client flow of the
-PatchSync SDK:
+ChunkFerry SDK:
 
 1. Open the channel: `HttpStorageProvider` for an http(s) URL (pass `--multi-range` only for a host known to answer
    multi-range requests with `multipart/byteranges`; the default, one range per request, works everywhere), or
@@ -28,7 +28,7 @@ The channel URL is the channel root: `channel.json` and `versions/` sit directly
 Publish a first version to a local folder with the CLI (see the [shard-owner quickstart](../../docs/shard-owner-quickstart.md)):
 
 ```
-C:\work> patchsync init shard --quickstart --source ./game --target dir:./cdn
+C:\work> chunkferry init shard --quickstart --source ./game --target dir:./cdn
   Channel URL: file:///C:/work/cdn/prod
   Public key:  MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE...
 ```
@@ -48,7 +48,7 @@ launcher hard-codes it next to its public key.
 
 ## Exit codes
 
-The same codes as the `patchsync` CLI (see [cli-reference](../../docs/cli-reference.md)), so scripts treat both alike:
+The same codes as the `chunkferry` CLI (see [cli-reference](../../docs/cli-reference.md)), so scripts treat both alike:
 
 | Code | Meaning |
 |---|---|
@@ -68,7 +68,7 @@ where the CLI reports it as "no channel.json" (exit 1).
 The sample references the projects in this repository. In your launcher reference the packages instead:
 
 ```xml
-<PackageReference Include="PatchSync.SDK" Version="1.0.0" />
-<PackageReference Include="PatchSync.Formats.Uop" Version="1.0.0" />
-<PackageReference Include="PatchSync.Formats.UoPack" Version="1.0.0" />
+<PackageReference Include="ChunkFerry.SDK" Version="1.0.0" />
+<PackageReference Include="ChunkFerry.Formats.Uop" Version="1.0.0" />
+<PackageReference Include="ChunkFerry.Formats.UoPack" Version="1.0.0" />
 ```

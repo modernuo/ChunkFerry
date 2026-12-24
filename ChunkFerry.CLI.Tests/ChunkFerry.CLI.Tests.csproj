@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Spectre.Console.Testing" />
+    <!-- Compiles the launcher snippet that quickstart prints (LauncherSnippetCompileTests). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- Shared with ChunkFerry.Tests: the in-process CDN emulation (publish -> CDN -> client round trips) and the synthetic .uop and pack generators. -->
+  <ItemGroup>
+    <Compile Include="..\ChunkFerry.Tests\Infrastructure\FakeCdn.cs" Link="Infrastructure\FakeCdn.cs" />
+    <Compile Include="..\ChunkFerry.Tests\Infrastructure\FakeCdnHandler.cs" Link="Infrastructure\FakeCdnHandler.cs" />
+    <Compile Include="..\ChunkFerry.Tests\Infrastructure\LoopbackCdnHost.cs" Link="Infrastructure\LoopbackCdnHost.cs" />
+    <Compile Include="..\ChunkFerry.Tests\Formats\Uop\SyntheticUop.cs" Link="Formats\SyntheticUop.cs" />
+    <Compile Include="..\ChunkFerry.Tests\Formats\UoPack\SyntheticPack.cs" Link="Formats\SyntheticPack.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ChunkFerry.CLI\ChunkFerry.CLI.csproj" />
+    <ProjectReference Include="..\ChunkFerry.Common\ChunkFerry.Common.csproj" />
+    <!-- MinimalLauncherParityTests: the sample's exit codes match MapFailure. -->
+    <ProjectReference Include="..\samples\MinimalLauncher\MinimalLauncher.csproj" />
+  </ItemGroup>
+
+</Project>

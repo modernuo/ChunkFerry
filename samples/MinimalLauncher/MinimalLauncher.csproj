@@ -8,14 +8,14 @@
 
   <!--
     Inside this repository the sample builds against the projects. In your own launcher use the packages instead:
-      <PackageReference Include="PatchSync.SDK" Version="1.0.0" />
-      <PackageReference Include="PatchSync.Formats.Uop" Version="1.0.0" />
-      <PackageReference Include="PatchSync.Formats.UoPack" Version="1.0.0" />
+      <PackageReference Include="ChunkFerry.SDK" Version="1.0.0" />
+      <PackageReference Include="ChunkFerry.Formats.Uop" Version="1.0.0" />
+      <PackageReference Include="ChunkFerry.Formats.UoPack" Version="1.0.0" />
   -->
   <ItemGroup>
-    <ProjectReference Include="..\..\PatchSync.SDK\PatchSync.SDK.csproj" />
-    <ProjectReference Include="..\..\PatchSync.Formats.Uop\PatchSync.Formats.Uop.csproj" />
-    <ProjectReference Include="..\..\PatchSync.Formats.UoPack\PatchSync.Formats.UoPack.csproj" />
+    <ProjectReference Include="..\..\ChunkFerry.SDK\ChunkFerry.SDK.csproj" />
+    <ProjectReference Include="..\..\ChunkFerry.Formats.Uop\ChunkFerry.Formats.Uop.csproj" />
+    <ProjectReference Include="..\..\ChunkFerry.Formats.UoPack\ChunkFerry.Formats.UoPack.csproj" />
   </ItemGroup>
 
 </Project>

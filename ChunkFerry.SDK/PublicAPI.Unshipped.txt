@@ -1,0 +1,525 @@
+#nullable enable
+const ChunkFerry.SDK.Client.ChunkFerryClient.ChannelFileName = "channel.json" -> string!
+const ChunkFerry.SDK.Engine.PatchWarningCodes.DeleteTargetIsDirectory = "delete-target-is-directory" -> string!
+const ChunkFerry.SDK.Engine.PatchWarningCodes.FormatNotRegistered = "format-not-registered" -> string!
+const ChunkFerry.SDK.Engine.PatchWarningCodes.FormatPluginFailed = "format-plugin-failed" -> string!
+const ChunkFerry.SDK.Engine.PatchWarningCodes.LinkInPath = "link-in-path" -> string!
+const ChunkFerry.SDK.Engine.PatchWarningCodes.NoBaseHash = "no-base-hash" -> string!
+const ChunkFerry.SDK.Formats.FormatRegistry.HeadLength = 64 -> int
+const ChunkFerry.SDK.Release.ReleaseBuildWarningCodes.FormatFallback = "build.formatFallback" -> string!
+override ChunkFerry.SDK.Client.FileStatus.GetHashCode() -> int
+override ChunkFerry.SDK.Client.ScanReport.Equals(object? obj) -> bool
+override ChunkFerry.SDK.Client.ScanReport.GetHashCode() -> int
+override ChunkFerry.SDK.Client.ScanReport.ToString() -> string!
+override ChunkFerry.SDK.Client.VerifyProgress.GetHashCode() -> int
+override ChunkFerry.SDK.Engine.PatchWarning.Equals(object? obj) -> bool
+override ChunkFerry.SDK.Engine.PatchWarning.GetHashCode() -> int
+override ChunkFerry.SDK.Engine.PatchWarning.ToString() -> string!
+override ChunkFerry.SDK.Engine.RepairResult.Equals(object? obj) -> bool
+override ChunkFerry.SDK.Engine.RepairResult.GetHashCode() -> int
+override ChunkFerry.SDK.Engine.RepairResult.ToString() -> string!
+override ChunkFerry.SDK.Formats.FormatUnit.GetHashCode() -> int
+override ChunkFerry.SDK.Planning.PlanSummary.Equals(object? obj) -> bool
+override ChunkFerry.SDK.Planning.PlanSummary.GetHashCode() -> int
+override ChunkFerry.SDK.Planning.PlanSummary.ToString() -> string!
+override ChunkFerry.SDK.Release.LoadedRelease.Equals(object? obj) -> bool
+override ChunkFerry.SDK.Release.LoadedRelease.GetHashCode() -> int
+override ChunkFerry.SDK.Release.LoadedRelease.ToString() -> string!
+override ChunkFerry.SDK.Release.ManifestVerificationContext.Equals(object? obj) -> bool
+override ChunkFerry.SDK.Release.ManifestVerificationContext.GetHashCode() -> int
+override ChunkFerry.SDK.Release.ManifestVerificationContext.ToString() -> string!
+override ChunkFerry.SDK.Release.ReleaseBuildProgress.GetHashCode() -> int
+override ChunkFerry.SDK.Release.ReleaseBuildResult.Equals(object? obj) -> bool
+override ChunkFerry.SDK.Release.ReleaseBuildResult.GetHashCode() -> int
+override ChunkFerry.SDK.Release.ReleaseBuildResult.ToString() -> string!
+override ChunkFerry.SDK.Release.ReleaseBuildWarning.Equals(object? obj) -> bool
+override ChunkFerry.SDK.Release.ReleaseBuildWarning.GetHashCode() -> int
+override ChunkFerry.SDK.Release.ReleaseBuildWarning.ToString() -> string!
+ChunkFerry.SDK.Client.ChannelInfo
+ChunkFerry.SDK.Client.ChannelInfo.ChannelId.get -> string!
+ChunkFerry.SDK.Client.ChannelInfo.CurrentVersion.get -> string!
+ChunkFerry.SDK.Client.FileStatus
+ChunkFerry.SDK.Client.FileStatus.Deconstruct(out string! Path, out long Size, out ChunkFerry.SDK.Client.FileStatusType Status, out string? LocalHash, out string! ExpectedHash, out ChunkFerry.Common.Manifest.UpdateStrategy Strategy) -> void
+ChunkFerry.SDK.Client.FileStatus.Equals(ChunkFerry.SDK.Client.FileStatus other) -> bool
+ChunkFerry.SDK.Client.FileStatus.ExpectedHash.get -> string!
+ChunkFerry.SDK.Client.FileStatus.ExpectedHash.init -> void
+ChunkFerry.SDK.Client.FileStatus.FileStatus() -> void
+ChunkFerry.SDK.Client.FileStatus.FileStatus(string! Path, long Size, ChunkFerry.SDK.Client.FileStatusType Status, string? LocalHash, string! ExpectedHash, ChunkFerry.Common.Manifest.UpdateStrategy Strategy = ChunkFerry.Common.Manifest.UpdateStrategy.Delta) -> void
+ChunkFerry.SDK.Client.FileStatus.LocalHash.get -> string?
+ChunkFerry.SDK.Client.FileStatus.LocalHash.init -> void
+ChunkFerry.SDK.Client.FileStatus.Path.get -> string!
+ChunkFerry.SDK.Client.FileStatus.Path.init -> void
+ChunkFerry.SDK.Client.FileStatus.Size.get -> long
+ChunkFerry.SDK.Client.FileStatus.Size.init -> void
+ChunkFerry.SDK.Client.FileStatus.Status.get -> ChunkFerry.SDK.Client.FileStatusType
+ChunkFerry.SDK.Client.FileStatus.Status.init -> void
+ChunkFerry.SDK.Client.FileStatus.Strategy.get -> ChunkFerry.Common.Manifest.UpdateStrategy
+ChunkFerry.SDK.Client.FileStatus.Strategy.init -> void
+ChunkFerry.SDK.Client.FileStatusType
+ChunkFerry.SDK.Client.FileStatusType.Missing = 2 -> ChunkFerry.SDK.Client.FileStatusType
+ChunkFerry.SDK.Client.FileStatusType.ModifiedAllowed = 3 -> ChunkFerry.SDK.Client.FileStatusType
+ChunkFerry.SDK.Client.FileStatusType.NeedsUpdate = 1 -> ChunkFerry.SDK.Client.FileStatusType
+ChunkFerry.SDK.Client.FileStatusType.Outdated = 4 -> ChunkFerry.SDK.Client.FileStatusType
+ChunkFerry.SDK.Client.FileStatusType.UpToDate = 0 -> ChunkFerry.SDK.Client.FileStatusType
+ChunkFerry.SDK.Client.PatchClientOptions
+ChunkFerry.SDK.Client.PatchClientOptions.Formats.get -> ChunkFerry.SDK.Formats.FormatRegistry!
+ChunkFerry.SDK.Client.PatchClientOptions.Formats.init -> void
+ChunkFerry.SDK.Client.PatchClientOptions.ManifestVerifier.get -> ChunkFerry.SDK.Release.IManifestVerifier?
+ChunkFerry.SDK.Client.PatchClientOptions.ManifestVerifier.init -> void
+ChunkFerry.SDK.Client.PatchClientOptions.MaxConcurrency.get -> int
+ChunkFerry.SDK.Client.PatchClientOptions.MaxConcurrency.init -> void
+ChunkFerry.SDK.Client.PatchClientOptions.PatchClientOptions() -> void
+ChunkFerry.SDK.Client.PatchClientOptions.RequireSignature.get -> bool
+ChunkFerry.SDK.Client.PatchClientOptions.RequireSignature.init -> void
+ChunkFerry.SDK.Client.PatchClientOptions.Retry.get -> ChunkFerry.SDK.Net.RetryPolicy!
+ChunkFerry.SDK.Client.PatchClientOptions.Retry.init -> void
+ChunkFerry.SDK.Client.PatchClientOptions.TrustedKeys.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Signing.TrustedKey!>!
+ChunkFerry.SDK.Client.PatchClientOptions.TrustedKeys.init -> void
+ChunkFerry.SDK.Client.PatchPhase
+ChunkFerry.SDK.Client.PatchProgress
+ChunkFerry.SDK.Client.PatchProgress.BytesComplete.get -> long
+ChunkFerry.SDK.Client.PatchProgress.BytesComplete.init -> void
+ChunkFerry.SDK.Client.PatchProgress.BytesCopied.get -> long
+ChunkFerry.SDK.Client.PatchProgress.BytesCopied.init -> void
+ChunkFerry.SDK.Client.PatchProgress.BytesDownloaded.get -> long
+ChunkFerry.SDK.Client.PatchProgress.BytesDownloaded.init -> void
+ChunkFerry.SDK.Client.PatchProgress.BytesHashed.get -> long
+ChunkFerry.SDK.Client.PatchProgress.BytesHashed.init -> void
+ChunkFerry.SDK.Client.PatchProgress.BytesResumed.get -> long
+ChunkFerry.SDK.Client.PatchProgress.BytesResumed.init -> void
+ChunkFerry.SDK.Client.PatchProgress.BytesTotal.get -> long
+ChunkFerry.SDK.Client.PatchProgress.BytesTotal.init -> void
+ChunkFerry.SDK.Client.PatchProgress.CurrentFile.get -> string?
+ChunkFerry.SDK.Client.PatchProgress.CurrentFile.init -> void
+ChunkFerry.SDK.Client.PatchProgress.FilesComplete.get -> int
+ChunkFerry.SDK.Client.PatchProgress.FilesComplete.init -> void
+ChunkFerry.SDK.Client.PatchProgress.FilesTotal.get -> int
+ChunkFerry.SDK.Client.PatchProgress.FilesTotal.init -> void
+ChunkFerry.SDK.Client.PatchProgress.LocalReusePercentage.get -> double
+ChunkFerry.SDK.Client.PatchProgress.OverallPercentage.get -> double
+ChunkFerry.SDK.Client.PatchProgress.PatchProgress() -> void
+ChunkFerry.SDK.Client.PatchProgress.Phase.get -> ChunkFerry.SDK.Client.PatchPhase
+ChunkFerry.SDK.Client.PatchProgress.Phase.init -> void
+ChunkFerry.SDK.Client.ChunkFerryClient
+ChunkFerry.SDK.Client.ChunkFerryClient.Dispose() -> void
+ChunkFerry.SDK.Client.ChunkFerryClient.GetChannelAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Client.ChannelInfo!>!
+ChunkFerry.SDK.Client.ChunkFerryClient.GetCurrentReleaseAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Release.LoadedRelease!>!
+ChunkFerry.SDK.Client.ChunkFerryClient.GetReleaseAsync(string! version, string? versionPrefix = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Release.LoadedRelease!>!
+ChunkFerry.SDK.Client.ChunkFerryClient.GetVerifiedChannelBytesAsync(string! path = "channel.json", System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.ReadOnlyMemory<byte>>!
+ChunkFerry.SDK.Client.ChunkFerryClient.ChunkFerryClient(ChunkFerry.Common.Storage.IStorageProvider! storage, ChunkFerry.SDK.Client.PatchClientOptions? options = null) -> void
+ChunkFerry.SDK.Client.ChunkFerryClient.VerifyAsync(string! installRoot, ChunkFerry.SDK.Release.LoadedRelease! release, System.IProgress<ChunkFerry.SDK.Client.VerifyProgress>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Client.VerifyResult!>!
+ChunkFerry.SDK.Client.ScanReport
+ChunkFerry.SDK.Client.ScanReport.<Clone>$() -> ChunkFerry.SDK.Client.ScanReport!
+ChunkFerry.SDK.Client.ScanReport.Deconstruct(out ChunkFerry.SDK.Planning.PlanSummary! Summary, out System.Collections.Generic.IReadOnlyDictionary<string!, ChunkFerry.SDK.Planning.FileDecision>! Files, out long FreeSpaceBytes, out bool RecoveredInterruptedCommit, out System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Engine.PatchWarning!>! Warnings) -> void
+ChunkFerry.SDK.Client.ScanReport.Equals(ChunkFerry.SDK.Client.ScanReport? other) -> bool
+ChunkFerry.SDK.Client.ScanReport.Files.get -> System.Collections.Generic.IReadOnlyDictionary<string!, ChunkFerry.SDK.Planning.FileDecision>!
+ChunkFerry.SDK.Client.ScanReport.Files.init -> void
+ChunkFerry.SDK.Client.ScanReport.FreeSpaceBytes.get -> long
+ChunkFerry.SDK.Client.ScanReport.FreeSpaceBytes.init -> void
+ChunkFerry.SDK.Client.ScanReport.FreeSpaceRequiredBytes.get -> long
+ChunkFerry.SDK.Client.ScanReport.HasEnoughFreeSpace.get -> bool
+ChunkFerry.SDK.Client.ScanReport.IsUpToDate.get -> bool
+ChunkFerry.SDK.Client.ScanReport.RecoveredInterruptedCommit.get -> bool
+ChunkFerry.SDK.Client.ScanReport.RecoveredInterruptedCommit.init -> void
+ChunkFerry.SDK.Client.ScanReport.ScanReport(ChunkFerry.SDK.Planning.PlanSummary! Summary, System.Collections.Generic.IReadOnlyDictionary<string!, ChunkFerry.SDK.Planning.FileDecision>! Files, long FreeSpaceBytes, bool RecoveredInterruptedCommit, System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Engine.PatchWarning!>! Warnings) -> void
+ChunkFerry.SDK.Client.ScanReport.Summary.get -> ChunkFerry.SDK.Planning.PlanSummary!
+ChunkFerry.SDK.Client.ScanReport.Summary.init -> void
+ChunkFerry.SDK.Client.ScanReport.Warnings.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Engine.PatchWarning!>!
+ChunkFerry.SDK.Client.ScanReport.Warnings.init -> void
+ChunkFerry.SDK.Client.VerifyProgress
+ChunkFerry.SDK.Client.VerifyProgress.CurrentFile.get -> string?
+ChunkFerry.SDK.Client.VerifyProgress.CurrentFile.init -> void
+ChunkFerry.SDK.Client.VerifyProgress.Deconstruct(out int FilesVerified, out int FilesTotal, out int FilesPassed, out int FilesFailed, out string? CurrentFile) -> void
+ChunkFerry.SDK.Client.VerifyProgress.Equals(ChunkFerry.SDK.Client.VerifyProgress other) -> bool
+ChunkFerry.SDK.Client.VerifyProgress.FilesFailed.get -> int
+ChunkFerry.SDK.Client.VerifyProgress.FilesFailed.init -> void
+ChunkFerry.SDK.Client.VerifyProgress.FilesPassed.get -> int
+ChunkFerry.SDK.Client.VerifyProgress.FilesPassed.init -> void
+ChunkFerry.SDK.Client.VerifyProgress.FilesTotal.get -> int
+ChunkFerry.SDK.Client.VerifyProgress.FilesTotal.init -> void
+ChunkFerry.SDK.Client.VerifyProgress.FilesVerified.get -> int
+ChunkFerry.SDK.Client.VerifyProgress.FilesVerified.init -> void
+ChunkFerry.SDK.Client.VerifyProgress.Percentage.get -> double
+ChunkFerry.SDK.Client.VerifyProgress.VerifyProgress() -> void
+ChunkFerry.SDK.Client.VerifyProgress.VerifyProgress(int FilesVerified, int FilesTotal, int FilesPassed, int FilesFailed, string? CurrentFile) -> void
+ChunkFerry.SDK.Client.VerifyResult
+ChunkFerry.SDK.Client.VerifyResult.Allowed.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Client.FileStatus>!
+ChunkFerry.SDK.Client.VerifyResult.Allowed.init -> void
+ChunkFerry.SDK.Client.VerifyResult.Failed.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Client.FileStatus>!
+ChunkFerry.SDK.Client.VerifyResult.Failed.init -> void
+ChunkFerry.SDK.Client.VerifyResult.Outdated.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Client.FileStatus>!
+ChunkFerry.SDK.Client.VerifyResult.Outdated.init -> void
+ChunkFerry.SDK.Client.VerifyResult.Passed.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Client.FileStatus>!
+ChunkFerry.SDK.Client.VerifyResult.Passed.init -> void
+ChunkFerry.SDK.Client.VerifyResult.Success.get -> bool
+ChunkFerry.SDK.Client.VerifyResult.TotalFiles.get -> int
+ChunkFerry.SDK.Client.VerifyResult.VerifyResult() -> void
+ChunkFerry.SDK.Commit.InstallFilesInUseException
+ChunkFerry.SDK.Commit.InstallFilesInUseException.InstallFilesInUseException(System.Collections.Generic.IReadOnlyList<string!>! paths) -> void
+ChunkFerry.SDK.Commit.InstallFilesInUseException.Paths.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.SDK.Commit.PendingCommitException
+ChunkFerry.SDK.Commit.PendingCommitException.PendingCommitException(string! message) -> void
+ChunkFerry.SDK.Commit.PendingCommitException.PendingCommitException(System.Exception! inner) -> void
+ChunkFerry.SDK.Commit.UnsafeCommitJournalException
+ChunkFerry.SDK.Commit.UnsafeCommitJournalException.Path.get -> string!
+ChunkFerry.SDK.Commit.UnsafeCommitJournalException.UnsafeCommitJournalException(string! path) -> void
+ChunkFerry.SDK.Engine.PatchDownloadException
+ChunkFerry.SDK.Engine.PatchDownloadException.PatchDownloadException(int undeliveredChunks, System.Exception! first) -> void
+ChunkFerry.SDK.Engine.PatchDownloadException.UndeliveredChunks.get -> int
+ChunkFerry.SDK.Engine.PatchResult
+ChunkFerry.SDK.Engine.PatchResult.BytesDownloaded.get -> long
+ChunkFerry.SDK.Engine.PatchResult.BytesDownloaded.init -> void
+ChunkFerry.SDK.Engine.PatchResult.BytesFromLocal.get -> long
+ChunkFerry.SDK.Engine.PatchResult.BytesFromLocal.init -> void
+ChunkFerry.SDK.Engine.PatchResult.BytesResumed.get -> long
+ChunkFerry.SDK.Engine.PatchResult.BytesResumed.init -> void
+ChunkFerry.SDK.Engine.PatchResult.Decisions.get -> System.Collections.Generic.IReadOnlyDictionary<string!, ChunkFerry.SDK.Planning.FileDecision>!
+ChunkFerry.SDK.Engine.PatchResult.Decisions.init -> void
+ChunkFerry.SDK.Engine.PatchResult.ElapsedTime.get -> System.TimeSpan
+ChunkFerry.SDK.Engine.PatchResult.ElapsedTime.init -> void
+ChunkFerry.SDK.Engine.PatchResult.FilesCommitted.get -> int
+ChunkFerry.SDK.Engine.PatchResult.FilesCommitted.init -> void
+ChunkFerry.SDK.Engine.PatchResult.FilesDeleted.get -> int
+ChunkFerry.SDK.Engine.PatchResult.FilesDeleted.init -> void
+ChunkFerry.SDK.Engine.PatchResult.Message.get -> string!
+ChunkFerry.SDK.Engine.PatchResult.Message.init -> void
+ChunkFerry.SDK.Engine.PatchResult.PatchResult() -> void
+ChunkFerry.SDK.Engine.PatchResult.Success.get -> bool
+ChunkFerry.SDK.Engine.PatchResult.Success.init -> void
+ChunkFerry.SDK.Engine.PatchResult.Summary.get -> ChunkFerry.SDK.Planning.PlanSummary!
+ChunkFerry.SDK.Engine.PatchResult.Summary.init -> void
+ChunkFerry.SDK.Engine.PatchResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Engine.PatchWarning!>!
+ChunkFerry.SDK.Engine.PatchResult.Warnings.init -> void
+ChunkFerry.SDK.Engine.PatchVerificationException
+ChunkFerry.SDK.Engine.PatchVerificationException.PatchVerificationException(string! path) -> void
+ChunkFerry.SDK.Engine.PatchVerificationException.Path.get -> string!
+ChunkFerry.SDK.Engine.PatchWarning
+ChunkFerry.SDK.Engine.PatchWarning.<Clone>$() -> ChunkFerry.SDK.Engine.PatchWarning!
+ChunkFerry.SDK.Engine.PatchWarning.Code.get -> string?
+ChunkFerry.SDK.Engine.PatchWarning.Code.init -> void
+ChunkFerry.SDK.Engine.PatchWarning.Deconstruct(out string! Path, out string! Message, out string? Code) -> void
+ChunkFerry.SDK.Engine.PatchWarning.Equals(ChunkFerry.SDK.Engine.PatchWarning? other) -> bool
+ChunkFerry.SDK.Engine.PatchWarning.Message.get -> string!
+ChunkFerry.SDK.Engine.PatchWarning.Message.init -> void
+ChunkFerry.SDK.Engine.PatchWarning.PatchWarning(string! Path, string! Message, string? Code = null) -> void
+ChunkFerry.SDK.Engine.PatchWarning.Path.get -> string!
+ChunkFerry.SDK.Engine.PatchWarning.Path.init -> void
+ChunkFerry.SDK.Engine.PatchWarningCodes
+ChunkFerry.SDK.Engine.RepairOptions
+ChunkFerry.SDK.Engine.RepairOptions.RepairOptions() -> void
+ChunkFerry.SDK.Engine.RepairOptions.RestoreModified.get -> bool
+ChunkFerry.SDK.Engine.RepairOptions.RestoreModified.init -> void
+ChunkFerry.SDK.Engine.RepairResult
+ChunkFerry.SDK.Engine.RepairResult.<Clone>$() -> ChunkFerry.SDK.Engine.RepairResult!
+ChunkFerry.SDK.Engine.RepairResult.Deconstruct(out ChunkFerry.SDK.Engine.PatchResult! Patch, out int FilesVerified, out System.Collections.Generic.IReadOnlyList<string!>! Repaired, out System.Collections.Generic.IReadOnlyList<string!>! Kept, out System.Collections.Generic.IReadOnlyList<string!>! Deleted) -> void
+ChunkFerry.SDK.Engine.RepairResult.Deleted.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.SDK.Engine.RepairResult.Deleted.init -> void
+ChunkFerry.SDK.Engine.RepairResult.Equals(ChunkFerry.SDK.Engine.RepairResult? other) -> bool
+ChunkFerry.SDK.Engine.RepairResult.FilesVerified.get -> int
+ChunkFerry.SDK.Engine.RepairResult.FilesVerified.init -> void
+ChunkFerry.SDK.Engine.RepairResult.Kept.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.SDK.Engine.RepairResult.Kept.init -> void
+ChunkFerry.SDK.Engine.RepairResult.Patch.get -> ChunkFerry.SDK.Engine.PatchResult!
+ChunkFerry.SDK.Engine.RepairResult.Patch.init -> void
+ChunkFerry.SDK.Engine.RepairResult.Repaired.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.SDK.Engine.RepairResult.Repaired.init -> void
+ChunkFerry.SDK.Engine.RepairResult.RepairResult(ChunkFerry.SDK.Engine.PatchResult! Patch, int FilesVerified, System.Collections.Generic.IReadOnlyList<string!>! Repaired, System.Collections.Generic.IReadOnlyList<string!>! Kept, System.Collections.Generic.IReadOnlyList<string!>! Deleted) -> void
+ChunkFerry.SDK.Formats.FormatRegistry
+ChunkFerry.SDK.Formats.FormatRegistry.Add(ChunkFerry.SDK.Formats.IFormatPlugin! plugin) -> ChunkFerry.SDK.Formats.FormatRegistry!
+ChunkFerry.SDK.Formats.FormatRegistry.Detect(string! relativePath, System.ReadOnlySpan<byte> head) -> ChunkFerry.SDK.Formats.IFormatPlugin?
+ChunkFerry.SDK.Formats.FormatRegistry.FormatIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.SDK.Formats.FormatRegistry.TryGet(string! formatId, out ChunkFerry.SDK.Formats.IFormatPlugin! plugin) -> bool
+ChunkFerry.SDK.Formats.FormatUnit
+ChunkFerry.SDK.Formats.FormatUnit.Deconstruct(out long Offset, out long Length, out bool Splittable) -> void
+ChunkFerry.SDK.Formats.FormatUnit.Equals(ChunkFerry.SDK.Formats.FormatUnit other) -> bool
+ChunkFerry.SDK.Formats.FormatUnit.FormatUnit() -> void
+ChunkFerry.SDK.Formats.FormatUnit.FormatUnit(long Offset, long Length, bool Splittable) -> void
+ChunkFerry.SDK.Formats.FormatUnit.Length.get -> long
+ChunkFerry.SDK.Formats.FormatUnit.Length.init -> void
+ChunkFerry.SDK.Formats.FormatUnit.Offset.get -> long
+ChunkFerry.SDK.Formats.FormatUnit.Offset.init -> void
+ChunkFerry.SDK.Formats.FormatUnit.Splittable.get -> bool
+ChunkFerry.SDK.Formats.FormatUnit.Splittable.init -> void
+ChunkFerry.SDK.Formats.IFormatPlugin
+ChunkFerry.SDK.Formats.IFormatPlugin.Detect(string! relativePath, System.ReadOnlySpan<byte> head) -> bool
+ChunkFerry.SDK.Formats.UnitTiler
+ChunkFerry.SDK.Install.InstallLockedException
+ChunkFerry.SDK.Install.InstallLockedException.InstallLockedException(string! installRoot, System.Exception? inner = null) -> void
+ChunkFerry.SDK.Install.UnsafeInstallPathException
+ChunkFerry.SDK.Install.UnsafeInstallPathException.LinkPath.get -> string!
+ChunkFerry.SDK.Install.UnsafeInstallPathException.RelativePath.get -> string!
+ChunkFerry.SDK.Install.UnsafeInstallPathException.UnsafeInstallPathException(string! relativePath, string! linkPath) -> void
+ChunkFerry.SDK.Net.RetryPolicy
+ChunkFerry.SDK.Net.RetryPolicy.BaseDelay.get -> System.TimeSpan
+ChunkFerry.SDK.Net.RetryPolicy.BaseDelay.init -> void
+ChunkFerry.SDK.Net.RetryPolicy.Delay.get -> System.Func<System.TimeSpan, System.Threading.CancellationToken, System.Threading.Tasks.Task!>!
+ChunkFerry.SDK.Net.RetryPolicy.Delay.init -> void
+ChunkFerry.SDK.Net.RetryPolicy.GetDelay(int failedAttempt, System.TimeSpan? retryAfter) -> System.TimeSpan
+ChunkFerry.SDK.Net.RetryPolicy.Jitter.get -> System.Func<double>!
+ChunkFerry.SDK.Net.RetryPolicy.Jitter.init -> void
+ChunkFerry.SDK.Net.RetryPolicy.MaxAttempts.get -> int
+ChunkFerry.SDK.Net.RetryPolicy.MaxAttempts.init -> void
+ChunkFerry.SDK.Net.RetryPolicy.MaxDelay.get -> System.TimeSpan
+ChunkFerry.SDK.Net.RetryPolicy.MaxDelay.init -> void
+ChunkFerry.SDK.Net.RetryPolicy.RetryPolicy() -> void
+ChunkFerry.SDK.Net.TransientHttpException
+ChunkFerry.SDK.Net.TransientHttpException.RetryAfter.get -> System.TimeSpan?
+ChunkFerry.SDK.Net.TransientHttpException.TransientHttpException(System.Net.HttpStatusCode? status, System.TimeSpan? retryAfter) -> void
+ChunkFerry.SDK.Planning.FileDecision
+ChunkFerry.SDK.Planning.FileDecision.Delete = 2 -> ChunkFerry.SDK.Planning.FileDecision
+ChunkFerry.SDK.Planning.FileDecision.SkipCreateOnly = 3 -> ChunkFerry.SDK.Planning.FileDecision
+ChunkFerry.SDK.Planning.FileDecision.SkipLocallyModified = 4 -> ChunkFerry.SDK.Planning.FileDecision
+ChunkFerry.SDK.Planning.FileDecision.Stage = 1 -> ChunkFerry.SDK.Planning.FileDecision
+ChunkFerry.SDK.Planning.FileDecision.UpToDate = 0 -> ChunkFerry.SDK.Planning.FileDecision
+ChunkFerry.SDK.Planning.InstallPathConflictException
+ChunkFerry.SDK.Planning.InstallPathConflictException.DuringCommit.get -> bool
+ChunkFerry.SDK.Planning.InstallPathConflictException.DuringCommit.init -> void
+ChunkFerry.SDK.Planning.InstallPathConflictException.Existing.get -> string!
+ChunkFerry.SDK.Planning.InstallPathConflictException.InstallPathConflictException(string! path, string! existing, string! message) -> void
+ChunkFerry.SDK.Planning.InstallPathConflictException.Path.get -> string!
+ChunkFerry.SDK.Planning.PlanSummary
+ChunkFerry.SDK.Planning.PlanSummary.<Clone>$() -> ChunkFerry.SDK.Planning.PlanSummary!
+ChunkFerry.SDK.Planning.PlanSummary.BytesAlreadyStaged.get -> long
+ChunkFerry.SDK.Planning.PlanSummary.BytesAlreadyStaged.init -> void
+ChunkFerry.SDK.Planning.PlanSummary.BytesFromLocal.get -> long
+ChunkFerry.SDK.Planning.PlanSummary.BytesFromLocal.init -> void
+ChunkFerry.SDK.Planning.PlanSummary.ChunksToFetch.get -> int
+ChunkFerry.SDK.Planning.PlanSummary.ChunksToFetch.init -> void
+ChunkFerry.SDK.Planning.PlanSummary.CompressedBytesToFetch.get -> long
+ChunkFerry.SDK.Planning.PlanSummary.CompressedBytesToFetch.init -> void
+ChunkFerry.SDK.Planning.PlanSummary.Deconstruct(out int FilesUpToDate, out int FilesToUpdate, out int FilesToDelete, out int FilesSkipped, out long BytesFromLocal, out long BytesAlreadyStaged, out int ChunksToFetch, out long CompressedBytesToFetch, out long WireBytes, out int RequestCount, out long StagingBytesRequired) -> void
+ChunkFerry.SDK.Planning.PlanSummary.Equals(ChunkFerry.SDK.Planning.PlanSummary? other) -> bool
+ChunkFerry.SDK.Planning.PlanSummary.FilesSkipped.get -> int
+ChunkFerry.SDK.Planning.PlanSummary.FilesSkipped.init -> void
+ChunkFerry.SDK.Planning.PlanSummary.FilesToDelete.get -> int
+ChunkFerry.SDK.Planning.PlanSummary.FilesToDelete.init -> void
+ChunkFerry.SDK.Planning.PlanSummary.FilesToUpdate.get -> int
+ChunkFerry.SDK.Planning.PlanSummary.FilesToUpdate.init -> void
+ChunkFerry.SDK.Planning.PlanSummary.FilesUpToDate.get -> int
+ChunkFerry.SDK.Planning.PlanSummary.FilesUpToDate.init -> void
+ChunkFerry.SDK.Planning.PlanSummary.PlanSummary(int FilesUpToDate, int FilesToUpdate, int FilesToDelete, int FilesSkipped, long BytesFromLocal, long BytesAlreadyStaged, int ChunksToFetch, long CompressedBytesToFetch, long WireBytes, int RequestCount, long StagingBytesRequired) -> void
+ChunkFerry.SDK.Planning.PlanSummary.RequestCount.get -> int
+ChunkFerry.SDK.Planning.PlanSummary.RequestCount.init -> void
+ChunkFerry.SDK.Planning.PlanSummary.StagingBytesRequired.get -> long
+ChunkFerry.SDK.Planning.PlanSummary.StagingBytesRequired.init -> void
+ChunkFerry.SDK.Planning.PlanSummary.WireBytes.get -> long
+ChunkFerry.SDK.Planning.PlanSummary.WireBytes.init -> void
+ChunkFerry.SDK.Release.IAuthenticatingManifestVerifier
+ChunkFerry.SDK.Release.IChunkListProvider
+ChunkFerry.SDK.Release.IChunkListProvider.FormatId.get -> string!
+ChunkFerry.SDK.Release.IChunkListProvider.GetChunks(System.IO.Stream! file, ChunkFerry.Common.Chunking.ChunkingOptions! options) -> System.Collections.Generic.IEnumerable<ChunkFerry.Common.Chunking.ChunkBoundary>!
+ChunkFerry.SDK.Release.IManifestVerifier
+ChunkFerry.SDK.Release.IManifestVerifier.VerifyAsync(ChunkFerry.SDK.Release.ManifestVerificationContext! context, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+ChunkFerry.SDK.Release.LoadedRelease
+ChunkFerry.SDK.Release.LoadedRelease.<Clone>$() -> ChunkFerry.SDK.Release.LoadedRelease!
+ChunkFerry.SDK.Release.LoadedRelease.Chunks.get -> ChunkFerry.Common.Release.ChunkTable!
+ChunkFerry.SDK.Release.LoadedRelease.Chunks.init -> void
+ChunkFerry.SDK.Release.LoadedRelease.Deconstruct(out ChunkFerry.Common.Release.ReleaseManifest! Manifest, out ChunkFerry.Common.Release.ChunkTable! Chunks, out string! VersionPrefix, out string! ManifestSha256) -> void
+ChunkFerry.SDK.Release.LoadedRelease.Equals(ChunkFerry.SDK.Release.LoadedRelease? other) -> bool
+ChunkFerry.SDK.Release.LoadedRelease.LoadedRelease(ChunkFerry.Common.Release.ReleaseManifest! Manifest, ChunkFerry.Common.Release.ChunkTable! Chunks, string! VersionPrefix, string! ManifestSha256) -> void
+ChunkFerry.SDK.Release.LoadedRelease.Manifest.get -> ChunkFerry.Common.Release.ReleaseManifest!
+ChunkFerry.SDK.Release.LoadedRelease.Manifest.init -> void
+ChunkFerry.SDK.Release.LoadedRelease.ManifestSha256.get -> string!
+ChunkFerry.SDK.Release.LoadedRelease.ManifestSha256.init -> void
+ChunkFerry.SDK.Release.LoadedRelease.VersionPrefix.get -> string!
+ChunkFerry.SDK.Release.LoadedRelease.VersionPrefix.init -> void
+ChunkFerry.SDK.Release.ManifestVerificationContext
+ChunkFerry.SDK.Release.ManifestVerificationContext.<Clone>$() -> ChunkFerry.SDK.Release.ManifestVerificationContext!
+ChunkFerry.SDK.Release.ManifestVerificationContext.Deconstruct(out string! ManifestPath, out System.ReadOnlyMemory<byte> ManifestBytes, out ChunkFerry.Common.Storage.IStorageProvider! Storage) -> void
+ChunkFerry.SDK.Release.ManifestVerificationContext.Equals(ChunkFerry.SDK.Release.ManifestVerificationContext? other) -> bool
+ChunkFerry.SDK.Release.ManifestVerificationContext.ManifestBytes.get -> System.ReadOnlyMemory<byte>
+ChunkFerry.SDK.Release.ManifestVerificationContext.ManifestBytes.init -> void
+ChunkFerry.SDK.Release.ManifestVerificationContext.ManifestPath.get -> string!
+ChunkFerry.SDK.Release.ManifestVerificationContext.ManifestPath.init -> void
+ChunkFerry.SDK.Release.ManifestVerificationContext.ManifestVerificationContext(string! ManifestPath, System.ReadOnlyMemory<byte> ManifestBytes, ChunkFerry.Common.Storage.IStorageProvider! Storage) -> void
+ChunkFerry.SDK.Release.ManifestVerificationContext.Storage.get -> ChunkFerry.Common.Storage.IStorageProvider!
+ChunkFerry.SDK.Release.ManifestVerificationContext.Storage.init -> void
+ChunkFerry.SDK.Release.ReleaseBuilder
+ChunkFerry.SDK.Release.ReleaseBuilder.BuildAsync(string! sourceDirectory, string! outputDirectory, string! version, ChunkFerry.SDK.Release.ReleaseBuildOptions! options, System.IProgress<ChunkFerry.SDK.Release.ReleaseBuildProgress>? progress, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Release.ReleaseBuildResult!>!
+ChunkFerry.SDK.Release.ReleaseBuilder.ReleaseBuilder(ChunkFerry.Common.Chunking.IChunker! chunker, ChunkFerry.SDK.Formats.FormatRegistry? formats = null) -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions
+ChunkFerry.SDK.Release.ReleaseBuildOptions.BuildDate.get -> System.DateTime?
+ChunkFerry.SDK.Release.ReleaseBuildOptions.BuildDate.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.Chunking.get -> ChunkFerry.Common.Chunking.ChunkingOptions!
+ChunkFerry.SDK.Release.ReleaseBuildOptions.Chunking.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.CompressedMediaExtensions.get -> System.Collections.Generic.IReadOnlySet<string!>!
+ChunkFerry.SDK.Release.ReleaseBuildOptions.CompressedMediaExtensions.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.CompressionLevel.get -> int
+ChunkFerry.SDK.Release.ReleaseBuildOptions.CompressionLevel.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.ExcludePaths.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.SDK.Release.ReleaseBuildOptions.ExcludePaths.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.ExcludePatterns.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.SDK.Release.ReleaseBuildOptions.ExcludePatterns.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.Managed.get -> ChunkFerry.Common.Release.ManagedSet!
+ChunkFerry.SDK.Release.ReleaseBuildOptions.Managed.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.MaxConcurrency.get -> int
+ChunkFerry.SDK.Release.ReleaseBuildOptions.MaxConcurrency.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+ChunkFerry.SDK.Release.ReleaseBuildOptions.Metadata.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.MinDeltaSize.get -> long
+ChunkFerry.SDK.Release.ReleaseBuildOptions.MinDeltaSize.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.PreviousManifest.get -> ChunkFerry.Common.Release.ReleaseManifest?
+ChunkFerry.SDK.Release.ReleaseBuildOptions.PreviousManifest.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.ReleaseBuildOptions() -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.StrategyOverrides.get -> System.Collections.Generic.IReadOnlyList<(string! Pattern, ChunkFerry.Common.Manifest.UpdateStrategy Strategy)>!
+ChunkFerry.SDK.Release.ReleaseBuildOptions.StrategyOverrides.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildOptions.TargetBundleSize.get -> long
+ChunkFerry.SDK.Release.ReleaseBuildOptions.TargetBundleSize.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildPhase
+ChunkFerry.SDK.Release.ReleaseBuildPhase.Chunking = 1 -> ChunkFerry.SDK.Release.ReleaseBuildPhase
+ChunkFerry.SDK.Release.ReleaseBuildPhase.Complete = 4 -> ChunkFerry.SDK.Release.ReleaseBuildPhase
+ChunkFerry.SDK.Release.ReleaseBuildPhase.Compressing = 2 -> ChunkFerry.SDK.Release.ReleaseBuildPhase
+ChunkFerry.SDK.Release.ReleaseBuildPhase.Scanning = 0 -> ChunkFerry.SDK.Release.ReleaseBuildPhase
+ChunkFerry.SDK.Release.ReleaseBuildPhase.Writing = 3 -> ChunkFerry.SDK.Release.ReleaseBuildPhase
+ChunkFerry.SDK.Release.ReleaseBuildProgress
+ChunkFerry.SDK.Release.ReleaseBuildProgress.BytesDone.get -> long
+ChunkFerry.SDK.Release.ReleaseBuildProgress.BytesDone.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildProgress.BytesTotal.get -> long
+ChunkFerry.SDK.Release.ReleaseBuildProgress.BytesTotal.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildProgress.CurrentFile.get -> string?
+ChunkFerry.SDK.Release.ReleaseBuildProgress.CurrentFile.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildProgress.Deconstruct(out ChunkFerry.SDK.Release.ReleaseBuildPhase Phase, out int FilesDone, out int FilesTotal, out long BytesDone, out long BytesTotal, out string? CurrentFile) -> void
+ChunkFerry.SDK.Release.ReleaseBuildProgress.Equals(ChunkFerry.SDK.Release.ReleaseBuildProgress other) -> bool
+ChunkFerry.SDK.Release.ReleaseBuildProgress.FilesDone.get -> int
+ChunkFerry.SDK.Release.ReleaseBuildProgress.FilesDone.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildProgress.FilesTotal.get -> int
+ChunkFerry.SDK.Release.ReleaseBuildProgress.FilesTotal.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildProgress.Phase.get -> ChunkFerry.SDK.Release.ReleaseBuildPhase
+ChunkFerry.SDK.Release.ReleaseBuildProgress.Phase.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildProgress.ReleaseBuildProgress() -> void
+ChunkFerry.SDK.Release.ReleaseBuildProgress.ReleaseBuildProgress(ChunkFerry.SDK.Release.ReleaseBuildPhase Phase, int FilesDone, int FilesTotal, long BytesDone, long BytesTotal, string? CurrentFile) -> void
+ChunkFerry.SDK.Release.ReleaseBuildResult
+ChunkFerry.SDK.Release.ReleaseBuildResult.<Clone>$() -> ChunkFerry.SDK.Release.ReleaseBuildResult!
+ChunkFerry.SDK.Release.ReleaseBuildResult.Deconstruct(out ChunkFerry.Common.Release.ReleaseManifest! Manifest, out int UniqueChunks, out long RawBytes, out long UniqueRawBytes, out long StoredBytes, out int DeleteEntries) -> void
+ChunkFerry.SDK.Release.ReleaseBuildResult.DeleteEntries.get -> int
+ChunkFerry.SDK.Release.ReleaseBuildResult.DeleteEntries.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildResult.Equals(ChunkFerry.SDK.Release.ReleaseBuildResult? other) -> bool
+ChunkFerry.SDK.Release.ReleaseBuildResult.Manifest.get -> ChunkFerry.Common.Release.ReleaseManifest!
+ChunkFerry.SDK.Release.ReleaseBuildResult.Manifest.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildResult.RawBytes.get -> long
+ChunkFerry.SDK.Release.ReleaseBuildResult.RawBytes.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildResult.ReleaseBuildResult(ChunkFerry.Common.Release.ReleaseManifest! Manifest, int UniqueChunks, long RawBytes, long UniqueRawBytes, long StoredBytes, int DeleteEntries) -> void
+ChunkFerry.SDK.Release.ReleaseBuildResult.StoredBytes.get -> long
+ChunkFerry.SDK.Release.ReleaseBuildResult.StoredBytes.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildResult.UniqueChunks.get -> int
+ChunkFerry.SDK.Release.ReleaseBuildResult.UniqueChunks.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildResult.UniqueRawBytes.get -> long
+ChunkFerry.SDK.Release.ReleaseBuildResult.UniqueRawBytes.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Release.ReleaseBuildWarning!>!
+ChunkFerry.SDK.Release.ReleaseBuildResult.Warnings.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildWarning
+ChunkFerry.SDK.Release.ReleaseBuildWarning.<Clone>$() -> ChunkFerry.SDK.Release.ReleaseBuildWarning!
+ChunkFerry.SDK.Release.ReleaseBuildWarning.Code.get -> string!
+ChunkFerry.SDK.Release.ReleaseBuildWarning.Code.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildWarning.Deconstruct(out string! Code, out string! Message, out string? Path) -> void
+ChunkFerry.SDK.Release.ReleaseBuildWarning.Equals(ChunkFerry.SDK.Release.ReleaseBuildWarning? other) -> bool
+ChunkFerry.SDK.Release.ReleaseBuildWarning.Message.get -> string!
+ChunkFerry.SDK.Release.ReleaseBuildWarning.Message.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildWarning.Path.get -> string?
+ChunkFerry.SDK.Release.ReleaseBuildWarning.Path.init -> void
+ChunkFerry.SDK.Release.ReleaseBuildWarning.ReleaseBuildWarning(string! Code, string! Message, string? Path = null) -> void
+ChunkFerry.SDK.Release.ReleaseBuildWarningCodes
+ChunkFerry.SDK.Release.UnsignedManifestVerifier
+ChunkFerry.SDK.Release.UnsignedManifestVerifier.VerifyAsync(ChunkFerry.SDK.Release.ManifestVerificationContext! context, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+ChunkFerry.SDK.Signing.SignatureManifestVerifier
+ChunkFerry.SDK.Signing.SignatureManifestVerifier.SignatureManifestVerifier(System.Collections.Generic.IReadOnlyCollection<ChunkFerry.Common.Signing.TrustedKey!>! trusted) -> void
+ChunkFerry.SDK.Signing.SignatureManifestVerifier.TrustedKeys.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Signing.TrustedKey!>!
+ChunkFerry.SDK.Signing.SignatureManifestVerifier.VerifyAsync(ChunkFerry.SDK.Release.ManifestVerificationContext! context, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+ChunkFerry.SDK.Staging.InsufficientDiskSpaceException
+ChunkFerry.SDK.Staging.InsufficientDiskSpaceException.Available.get -> long
+ChunkFerry.SDK.Staging.InsufficientDiskSpaceException.InsufficientDiskSpaceException(long required, long available) -> void
+ChunkFerry.SDK.Staging.InsufficientDiskSpaceException.Required.get -> long
+ChunkFerry.SDK.Storage.HttpStorageProvider
+ChunkFerry.SDK.Storage.HttpStorageProvider.BaseUrl.get -> System.Uri!
+ChunkFerry.SDK.Storage.HttpStorageProvider.Dispose() -> void
+ChunkFerry.SDK.Storage.HttpStorageProvider.GetAsync(string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+ChunkFerry.SDK.Storage.HttpStorageProvider.GetRangeAsync(string! path, long offset, long length, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+ChunkFerry.SDK.Storage.HttpStorageProvider.GetRangesAsync(string! path, System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Storage.ByteRange>! ranges, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ChunkFerry.Common.Storage.RangePart>!
+ChunkFerry.SDK.Storage.HttpStorageProvider.HttpStorageProvider(System.Net.Http.HttpClient! httpClient, bool supportsMultiRange = false) -> void
+ChunkFerry.SDK.Storage.HttpStorageProvider.HttpStorageProvider(System.Uri! baseUrl, bool supportsMultiRange = false) -> void
+ChunkFerry.SDK.Storage.HttpStorageProvider.IdleTimeout.get -> System.TimeSpan
+ChunkFerry.SDK.Storage.HttpStorageProvider.IdleTimeout.init -> void
+ChunkFerry.SDK.Storage.HttpStorageProvider.SupportsMultiRange.get -> bool
+ChunkFerry.SDK.Storage.LocalStorageProvider
+ChunkFerry.SDK.Storage.LocalStorageProvider.BaseUrl.get -> System.Uri!
+ChunkFerry.SDK.Storage.LocalStorageProvider.GetAsync(string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+ChunkFerry.SDK.Storage.LocalStorageProvider.GetRangeAsync(string! path, long offset, long length, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+ChunkFerry.SDK.Storage.LocalStorageProvider.GetRangesAsync(string! path, System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Storage.ByteRange>! ranges, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ChunkFerry.Common.Storage.RangePart>!
+ChunkFerry.SDK.Storage.LocalStorageProvider.LocalStorageProvider(string! basePath) -> void
+ChunkFerry.SDK.Storage.LocalStorageProvider.SupportsMultiRange.get -> bool
+ChunkFerry.SDK.Storage.RangeNotSatisfiedException
+ChunkFerry.SDK.Storage.RangeNotSatisfiedException.RangeNotSatisfiedException(string! message) -> void
+static ChunkFerry.SDK.Client.FileStatus.operator !=(ChunkFerry.SDK.Client.FileStatus left, ChunkFerry.SDK.Client.FileStatus right) -> bool
+static ChunkFerry.SDK.Client.FileStatus.operator ==(ChunkFerry.SDK.Client.FileStatus left, ChunkFerry.SDK.Client.FileStatus right) -> bool
+static ChunkFerry.SDK.Client.PatchClientOptions.ParseTrustedKeys(System.Collections.Generic.IEnumerable<string!>! pemOrBase64Spki) -> ChunkFerry.Common.Signing.TrustedKey![]!
+static ChunkFerry.SDK.Client.ScanReport.operator !=(ChunkFerry.SDK.Client.ScanReport? left, ChunkFerry.SDK.Client.ScanReport? right) -> bool
+static ChunkFerry.SDK.Client.ScanReport.operator ==(ChunkFerry.SDK.Client.ScanReport? left, ChunkFerry.SDK.Client.ScanReport? right) -> bool
+static ChunkFerry.SDK.Client.VerifyProgress.operator !=(ChunkFerry.SDK.Client.VerifyProgress left, ChunkFerry.SDK.Client.VerifyProgress right) -> bool
+static ChunkFerry.SDK.Client.VerifyProgress.operator ==(ChunkFerry.SDK.Client.VerifyProgress left, ChunkFerry.SDK.Client.VerifyProgress right) -> bool
+static ChunkFerry.SDK.Engine.PatchWarning.operator !=(ChunkFerry.SDK.Engine.PatchWarning? left, ChunkFerry.SDK.Engine.PatchWarning? right) -> bool
+static ChunkFerry.SDK.Engine.PatchWarning.operator ==(ChunkFerry.SDK.Engine.PatchWarning? left, ChunkFerry.SDK.Engine.PatchWarning? right) -> bool
+static ChunkFerry.SDK.Engine.RepairResult.operator !=(ChunkFerry.SDK.Engine.RepairResult? left, ChunkFerry.SDK.Engine.RepairResult? right) -> bool
+static ChunkFerry.SDK.Engine.RepairResult.operator ==(ChunkFerry.SDK.Engine.RepairResult? left, ChunkFerry.SDK.Engine.RepairResult? right) -> bool
+static ChunkFerry.SDK.Formats.FormatRegistry.Empty.get -> ChunkFerry.SDK.Formats.FormatRegistry!
+static ChunkFerry.SDK.Formats.FormatUnit.operator !=(ChunkFerry.SDK.Formats.FormatUnit left, ChunkFerry.SDK.Formats.FormatUnit right) -> bool
+static ChunkFerry.SDK.Formats.FormatUnit.operator ==(ChunkFerry.SDK.Formats.FormatUnit left, ChunkFerry.SDK.Formats.FormatUnit right) -> bool
+static ChunkFerry.SDK.Formats.UnitTiler.Opaque(System.IO.Stream! file, ChunkFerry.Common.Chunking.ChunkingOptions! options, ChunkFerry.Common.Chunking.IChunker! gapChunker) -> System.Collections.Generic.IEnumerable<ChunkFerry.Common.Chunking.ChunkBoundary>!
+static ChunkFerry.SDK.Formats.UnitTiler.Tile(System.IO.Stream! file, System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Formats.FormatUnit>! units, ChunkFerry.Common.Chunking.ChunkingOptions! options, ChunkFerry.Common.Chunking.IChunker! gapChunker) -> System.Collections.Generic.IEnumerable<ChunkFerry.Common.Chunking.ChunkBoundary>!
+static ChunkFerry.SDK.Planning.PlanSummary.operator !=(ChunkFerry.SDK.Planning.PlanSummary? left, ChunkFerry.SDK.Planning.PlanSummary? right) -> bool
+static ChunkFerry.SDK.Planning.PlanSummary.operator ==(ChunkFerry.SDK.Planning.PlanSummary? left, ChunkFerry.SDK.Planning.PlanSummary? right) -> bool
+static ChunkFerry.SDK.Release.LoadedRelease.operator !=(ChunkFerry.SDK.Release.LoadedRelease? left, ChunkFerry.SDK.Release.LoadedRelease? right) -> bool
+static ChunkFerry.SDK.Release.LoadedRelease.operator ==(ChunkFerry.SDK.Release.LoadedRelease? left, ChunkFerry.SDK.Release.LoadedRelease? right) -> bool
+static ChunkFerry.SDK.Release.ManifestVerificationContext.operator !=(ChunkFerry.SDK.Release.ManifestVerificationContext? left, ChunkFerry.SDK.Release.ManifestVerificationContext? right) -> bool
+static ChunkFerry.SDK.Release.ManifestVerificationContext.operator ==(ChunkFerry.SDK.Release.ManifestVerificationContext? left, ChunkFerry.SDK.Release.ManifestVerificationContext? right) -> bool
+static ChunkFerry.SDK.Release.ReleaseBuildProgress.operator !=(ChunkFerry.SDK.Release.ReleaseBuildProgress left, ChunkFerry.SDK.Release.ReleaseBuildProgress right) -> bool
+static ChunkFerry.SDK.Release.ReleaseBuildProgress.operator ==(ChunkFerry.SDK.Release.ReleaseBuildProgress left, ChunkFerry.SDK.Release.ReleaseBuildProgress right) -> bool
+static ChunkFerry.SDK.Release.ReleaseBuildResult.operator !=(ChunkFerry.SDK.Release.ReleaseBuildResult? left, ChunkFerry.SDK.Release.ReleaseBuildResult? right) -> bool
+static ChunkFerry.SDK.Release.ReleaseBuildResult.operator ==(ChunkFerry.SDK.Release.ReleaseBuildResult? left, ChunkFerry.SDK.Release.ReleaseBuildResult? right) -> bool
+static ChunkFerry.SDK.Release.ReleaseBuildWarning.operator !=(ChunkFerry.SDK.Release.ReleaseBuildWarning? left, ChunkFerry.SDK.Release.ReleaseBuildWarning? right) -> bool
+static ChunkFerry.SDK.Release.ReleaseBuildWarning.operator ==(ChunkFerry.SDK.Release.ReleaseBuildWarning? left, ChunkFerry.SDK.Release.ReleaseBuildWarning? right) -> bool
+static ChunkFerry.SDK.Release.UnsignedManifestVerifier.Instance.get -> ChunkFerry.SDK.Release.UnsignedManifestVerifier!
+static readonly ChunkFerry.SDK.Client.ChunkFerryClient.MaxChannelFileBytes -> int
+~override ChunkFerry.SDK.Client.FileStatus.Equals(object obj) -> bool
+~override ChunkFerry.SDK.Client.FileStatus.ToString() -> string
+~override ChunkFerry.SDK.Client.VerifyProgress.Equals(object obj) -> bool
+~override ChunkFerry.SDK.Client.VerifyProgress.ToString() -> string
+~override ChunkFerry.SDK.Formats.FormatUnit.Equals(object obj) -> bool
+~override ChunkFerry.SDK.Formats.FormatUnit.ToString() -> string
+~override ChunkFerry.SDK.Release.ReleaseBuildProgress.Equals(object obj) -> bool
+~override ChunkFerry.SDK.Release.ReleaseBuildProgress.ToString() -> string
+ChunkFerry.SDK.Client.ChannelInfo.CurrentManifestSha256.get -> string!
+ChunkFerry.SDK.Client.ChannelInfo.Sequence.get -> long
+ChunkFerry.SDK.Client.ChannelMismatchException
+ChunkFerry.SDK.Client.ChannelMismatchException.ChannelId.get -> string!
+ChunkFerry.SDK.Client.ChannelMismatchException.ChannelMismatchException(string! expectedChannelId, string! channelId) -> void
+ChunkFerry.SDK.Client.ChannelMismatchException.ExpectedChannelId.get -> string!
+ChunkFerry.SDK.Client.InstalledRelease
+ChunkFerry.SDK.Client.InstalledRelease.ChannelId.get -> string?
+ChunkFerry.SDK.Client.InstalledRelease.ChannelSequence.get -> long?
+ChunkFerry.SDK.Client.InstalledRelease.InstalledAtUtc.get -> System.DateTime
+ChunkFerry.SDK.Client.InstalledRelease.Version.get -> string!
+ChunkFerry.SDK.Client.PatchClientOptions.ExpectedChannelId.get -> string?
+ChunkFerry.SDK.Client.PatchClientOptions.ExpectedChannelId.init -> void
+ChunkFerry.SDK.Client.PatchClientOptions.MaxConcurrentRequests.get -> int
+ChunkFerry.SDK.Client.PatchClientOptions.MaxConcurrentRequests.init -> void
+ChunkFerry.SDK.Client.PatchPhase.Committing = 6 -> ChunkFerry.SDK.Client.PatchPhase
+ChunkFerry.SDK.Client.PatchPhase.Complete = 7 -> ChunkFerry.SDK.Client.PatchPhase
+ChunkFerry.SDK.Client.PatchPhase.Downloading = 4 -> ChunkFerry.SDK.Client.PatchPhase
+ChunkFerry.SDK.Client.PatchPhase.Indexing = 1 -> ChunkFerry.SDK.Client.PatchPhase
+ChunkFerry.SDK.Client.PatchPhase.Planning = 2 -> ChunkFerry.SDK.Client.PatchPhase
+ChunkFerry.SDK.Client.PatchPhase.Recovering = 0 -> ChunkFerry.SDK.Client.PatchPhase
+ChunkFerry.SDK.Client.PatchPhase.Staging = 3 -> ChunkFerry.SDK.Client.PatchPhase
+ChunkFerry.SDK.Client.PatchPhase.Verifying = 5 -> ChunkFerry.SDK.Client.PatchPhase
+ChunkFerry.SDK.Client.ChunkFerryClient.GetInstalledAsync(string! installRoot, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Client.InstalledRelease?>!
+ChunkFerry.SDK.Client.ChunkFerryClient.PatchAsync(string! installRoot, ChunkFerry.SDK.Release.LoadedRelease! release, System.IProgress<ChunkFerry.SDK.Client.PatchProgress!>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Engine.PatchResult!>!
+ChunkFerry.SDK.Client.ChunkFerryClient.RepairAsync(string! installRoot, ChunkFerry.SDK.Release.LoadedRelease! release, ChunkFerry.SDK.Engine.RepairOptions? options = null, System.IProgress<ChunkFerry.SDK.Client.PatchProgress!>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Engine.RepairResult!>!
+ChunkFerry.SDK.Client.ChunkFerryClient.ScanAsync(string! installRoot, ChunkFerry.SDK.Release.LoadedRelease! release, System.IProgress<ChunkFerry.SDK.Client.PatchProgress!>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Client.ScanReport!>!
+ChunkFerry.SDK.Client.StaleChannelException
+ChunkFerry.SDK.Client.StaleChannelException.ChannelId.get -> string!
+ChunkFerry.SDK.Client.StaleChannelException.InstalledSequence.get -> long
+ChunkFerry.SDK.Client.StaleChannelException.Sequence.get -> long
+ChunkFerry.SDK.Client.StaleChannelException.StaleChannelException(string! channelId, long sequence, long installedSequence) -> void
+ChunkFerry.SDK.Release.LoadedRelease.ChannelId.get -> string?
+ChunkFerry.SDK.Release.LoadedRelease.ChannelSequence.get -> long?
+
+ChunkFerry.SDK.Client.ChunkFerryClient.GetChannelReleaseAsync(ChunkFerry.SDK.Client.ChannelInfo! channel, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Release.LoadedRelease!>!

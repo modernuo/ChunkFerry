@@ -1,14 +1,14 @@
-# PatchSync documentation
+# ChunkFerry documentation
 
-PatchSync delivers game client updates from a plain CDN or bucket: players download only the parts of files that
+ChunkFerry delivers game client updates from a plain CDN or bucket: players download only the parts of files that
 changed, every release is signed with your key, and an interrupted update resumes safely. Version 1 targets Ultima
 Online shards (vanilla UOP/MUL clients and ModernUO client packs).
 
 ## Start here
 
-- [Shard owner quickstart](shard-owner-quickstart.md): download `patchsync`, go from an empty folder to a published,
+- [Shard owner quickstart](shard-owner-quickstart.md): download `chunkferry`, go from an empty folder to a published,
   signed channel, then publish, promote and roll back versions.
-- [SDK integration guide](sdk-integration.md): add PatchSync to a launcher: packages and format plugins, the
+- [SDK integration guide](sdk-integration.md): add ChunkFerry to a launcher: packages and format plugins, the
   patch flow, trusted keys, progress, download size, cancel and resume, repair, errors.
 
 ## Hosting

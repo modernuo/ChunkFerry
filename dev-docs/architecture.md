@@ -3,15 +3,15 @@
 ## Projects and dependency rules
 
 ```
-PatchSync.CLI ─────────────┐   owner tool: commands + TUI, NativeAOT
+ChunkFerry.CLI ────────────┐   owner tool: commands + TUI, NativeAOT
    │                       │
-   ├─> PatchSync.Formats.Uop      ─┐
-   ├─> PatchSync.Formats.UoPack   ─┤   format plugins: reference only the SDK
+   ├─> ChunkFerry.Formats.Uop     ─┐
+   ├─> ChunkFerry.Formats.UoPack  ─┤   format plugins: reference only the SDK
    │                               ▼
-   └─────────────────────> PatchSync.SDK    client engine, release builder, storage providers
+   └─────────────────────> ChunkFerry.SDK     client engine, release builder, storage providers
                                    │
                                    ▼
-                           PatchSync.Common  chunking, release formats, hashing, signing, storage abstraction
+                           ChunkFerry.Common  chunking, release formats, hashing, signing, storage abstraction
 ```
 
 - **Common and SDK know no game.** No UO or ClassicUO type, path or preset may appear in them. UO knowledge lives in
@@ -21,7 +21,7 @@ PatchSync.CLI ─────────────┐   owner tool: commands 
   hold no logic (`TuiArchitectureTests` enforces this).
 - `samples/MinimalLauncher` uses only the public SDK surface, as a launcher would.
 
-## PatchSync.Common
+## ChunkFerry.Common
 
 | Folder | Contents |
 |---|---|
@@ -31,13 +31,13 @@ PatchSync.CLI ─────────────┐   owner tool: commands 
 | `Signing/` | ECDSA P-256 keys, key ids, signature envelopes and their verifier. |
 | `Hashing/`, `Storage/` | `Hash256`, hashing streams; the `IStorageProvider` abstraction. |
 
-## PatchSync.SDK
+## ChunkFerry.SDK
 
 The client engine, organised by pipeline stage:
 
 | Folder | Role |
 |---|---|
-| `Client/` | `PatchSyncClient`, the public entry point: `GetChannelAsync`, `GetCurrentReleaseAsync`, `GetReleaseAsync`, `PatchAsync`, `ScanAsync`, `VerifyAsync`, `RepairAsync`. |
+| `Client/` | `ChunkFerryClient`, the public entry point: `GetChannelAsync`, `GetCurrentReleaseAsync`, `GetReleaseAsync`, `PatchAsync`, `ScanAsync`, `VerifyAsync`, `RepairAsync`. |
 | `Release/` | `ManifestLoader` (fetch, verify, parse a release into `LoadedRelease`), `ReleaseBuilder` (owner side: chunk, deduplicate, bundle). |
 | `Signing/` | Signature verification of fetched blobs, and the release guard. |
 | `Install/` | Install lock, `state.json`, path guard (no link out of the root). |
@@ -54,7 +54,7 @@ The client engine, organised by pipeline stage:
 
 `PatchEngine.RunAsync` (shared by patch and repair):
 
-1. **Lock** the install root (`.patchsync/lock`).
+1. **Lock** the install root (`.chunkferry/lock`).
 2. **Replay** a leftover commit journal to completion, so the install is never seen half-committed.
 3. **Load state** (`state.json`; bad content is treated as absent with a warning).
 4. **Index** every local managed file into chunk lists, from the cache where size and mtime still match, with
@@ -69,7 +69,7 @@ The client engine, organised by pipeline stage:
 Every step after 5 is resumable: a crash at any fault point (`Engine/FaultPoints.cs`) and a re-run finish the patch
 without re-downloading verified bytes. Cancellation keeps what was fetched.
 
-## PatchSync.CLI
+## ChunkFerry.CLI
 
 | Folder | Role |
 |---|---|

@@ -24,16 +24,16 @@
   </PropertyGroup>
 
   <!-- NuGet metadata for the four packages (Common, SDK, Formats.Uop, Formats.UoPack). -->
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PatchSync.Common' Or '$(MSBuildProjectName)' == 'PatchSync.SDK' Or '$(MSBuildProjectName)' == 'PatchSync.Formats.Uop' Or '$(MSBuildProjectName)' == 'PatchSync.Formats.UoPack'">
-    <Authors>PatchSync contributors</Authors>
-    <Copyright>Copyright (c) PatchSync contributors</Copyright>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ChunkFerry.Common' Or '$(MSBuildProjectName)' == 'ChunkFerry.SDK' Or '$(MSBuildProjectName)' == 'ChunkFerry.Formats.Uop' Or '$(MSBuildProjectName)' == 'ChunkFerry.Formats.UoPack'">
+    <Authors>ChunkFerry contributors</Authors>
+    <Copyright>Copyright (c) ChunkFerry contributors</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/modernuo/PatchSync</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/modernuo/PatchSync</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/modernuo/ChunkFerry</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/modernuo/ChunkFerry</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>patching;delta;cdn;ultima-online;launcher;zstd</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>https://github.com/modernuo/PatchSync/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>https://github.com/modernuo/ChunkFerry/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
@@ -43,12 +43,12 @@
   </PropertyGroup>
   <!-- The public API of the four packages is tracked in PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt next to each
        project: adding or removing a public member without updating them fails the build (RS0016/RS0017). -->
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'PatchSync.Common' Or '$(MSBuildProjectName)' == 'PatchSync.SDK' Or '$(MSBuildProjectName)' == 'PatchSync.Formats.Uop' Or '$(MSBuildProjectName)' == 'PatchSync.Formats.UoPack'">
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ChunkFerry.Common' Or '$(MSBuildProjectName)' == 'ChunkFerry.SDK' Or '$(MSBuildProjectName)' == 'ChunkFerry.Formats.Uop' Or '$(MSBuildProjectName)' == 'ChunkFerry.Formats.UoPack'">
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="PublicAPI.Shipped.txt" />
     <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
   </ItemGroup>
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PatchSync.Common' Or '$(MSBuildProjectName)' == 'PatchSync.SDK' Or '$(MSBuildProjectName)' == 'PatchSync.Formats.Uop' Or '$(MSBuildProjectName)' == 'PatchSync.Formats.UoPack'">
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ChunkFerry.Common' Or '$(MSBuildProjectName)' == 'ChunkFerry.SDK' Or '$(MSBuildProjectName)' == 'ChunkFerry.Formats.Uop' Or '$(MSBuildProjectName)' == 'ChunkFerry.Formats.UoPack'">
     <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017</WarningsAsErrors>
   </PropertyGroup>
   <ItemGroup Condition="'$(IsPackable)' != 'false' And Exists('$(MSBuildProjectDirectory)/README.md')">
@@ -56,7 +56,7 @@
   </ItemGroup>
 
   <!-- Library projects build warning-free; CLI and tests keep warnings as warnings. -->
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PatchSync.Common' Or '$(MSBuildProjectName)' == 'PatchSync.SDK'">
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ChunkFerry.Common' Or '$(MSBuildProjectName)' == 'ChunkFerry.SDK'">
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 </Project>

@@ -1,6 +1,6 @@
-# PatchSync
+# ChunkFerry
 
-CDN-only delta patching for game clients: a .NET SDK for launchers and the `patchsync` command-line tool (with a
+CDN-only delta patching for game clients: a .NET SDK for launchers and the `chunkferry` command-line tool (with a
 terminal UI) for publishing. Players download only the parts of files that changed, straight from a plain CDN or
 bucket; every release is signed with your key; an interrupted update resumes safely. Version 1 targets Ultima Online
 shards (vanilla UOP/MUL clients and ModernUO client packs).
@@ -13,23 +13,23 @@ shards (vanilla UOP/MUL clients and ModernUO client packs).
 - **Security issues:** report them privately, as described in [SECURITY.md](SECURITY.md).
 
 ```bash
-patchsync init shard --quickstart --source ./game --target dir:./cdn
+chunkferry init shard --quickstart --source ./game --target dir:./cdn
 ```
 
 ## Packages
 
 | Package | Purpose |
 |---|---|
-| `PatchSync.Common` | Chunking, release manifest, hashing and signing primitives. |
-| `PatchSync.SDK` | The client engine a launcher uses to patch, scan, verify and repair an install. |
-| `PatchSync.Formats.Uop`, `PatchSync.Formats.UoPack` | Format plugins for UO `.uop` containers and ModernUO client packs. |
+| `ChunkFerry.Common` | Chunking, release manifest, hashing and signing primitives. |
+| `ChunkFerry.SDK` | The client engine a launcher uses to patch, scan, verify and repair an install. |
+| `ChunkFerry.Formats.Uop`, `ChunkFerry.Formats.UoPack` | Format plugins for UO `.uop` containers and ModernUO client packs. |
 
 ## Building from source
 
 ```bash
 dotnet build -v q -clp:ErrorsOnly
 dotnet test --output minimal
-dotnet run --project PatchSync.CLI -- --help
+dotnet run --project ChunkFerry.CLI -- --help
 ```
 
 Contributors: [dev-docs/](dev-docs/README.md) covers the design, architecture, release format, format plugins and

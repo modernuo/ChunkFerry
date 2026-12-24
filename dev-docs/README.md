@@ -1,6 +1,6 @@
 # Developer documentation
 
-For people working on PatchSync itself. If you want to *use* PatchSync, start with [docs/](../docs/README.md)
+For people working on ChunkFerry itself. If you want to *use* ChunkFerry, start with [docs/](../docs/README.md)
 instead.
 
 | Page | What it covers |
@@ -19,7 +19,7 @@ Requires the .NET 11 SDK (pinned in `global.json`).
 ```bash
 dotnet build -v q -clp:ErrorsOnly
 dotnet test --output minimal
-dotnet run --project PatchSync.CLI -- --help
+dotnet run --project ChunkFerry.CLI -- --help
 ```
 
 ## Contributing
@@ -47,4 +47,4 @@ Breaking one of these is a bug even if every test passes:
   allocation.
 - A range response must be HTTP 206 with a matching `Content-Range`.
 - JSON is `System.Text.Json` source-generated (the CLI is NativeAOT).
-- `PatchSync.Common` and `PatchSync.SDK` contain no game-specific code.
+- `ChunkFerry.Common` and `ChunkFerry.SDK` contain no game-specific code.

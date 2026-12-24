@@ -1,19 +1,19 @@
-# PatchSync CLI reference
+# ChunkFerry CLI reference
 
-`patchsync` is the owner tool ([design](../dev-docs/design.md#owner-tool)): the command line is the API, and the TUI (`patchsync tui`, or
-`patchsync` with no arguments in a terminal) is a thin shell over the same services.
+`chunkferry` is the owner tool ([design](../dev-docs/design.md#owner-tool)): the command line is the API, and the TUI (`chunkferry tui`, or
+`chunkferry` with no arguments in a terminal) is a thin shell over the same services.
 
 ```
-patchsync <command> [options]
+chunkferry <command> [options]
 ```
 
 | Group | Commands |
 |---|---|
-| Workspace | [`init`](#patchsync-init), [`status`](#patchsync-status), [`files`](#patchsync-files), [`versions`](#patchsync-versions-cleanup) |
-| Release | [`build`](#patchsync-build), [`publish`](#patchsync-publish), [`promote`](#patchsync-promote), [`rollback`](#patchsync-rollback) |
-| Keys | [`keygen`](#patchsync-keygen), [`sign`](#patchsync-sign) |
-| Player-side tools | [`patch`](#patchsync-patch), [`repair`](#patchsync-repair), [`scan`](#patchsync-scan), [`verify`](#patchsync-verify) |
-| UI | [`tui`](#patchsync-tui) |
+| Workspace | [`init`](#chunkferry-init), [`status`](#chunkferry-status), [`files`](#chunkferry-files), [`versions`](#chunkferry-versions-cleanup) |
+| Release | [`build`](#chunkferry-build), [`publish`](#chunkferry-publish), [`promote`](#chunkferry-promote), [`rollback`](#chunkferry-rollback) |
+| Keys | [`keygen`](#chunkferry-keygen), [`sign`](#chunkferry-sign) |
+| Player-side tools | [`patch`](#chunkferry-patch), [`repair`](#chunkferry-repair), [`scan`](#chunkferry-scan), [`verify`](#chunkferry-verify) |
+| UI | [`tui`](#chunkferry-tui) |
 
 With no command: in a terminal the TUI opens (on `--workspace`, else the workspace found from the current folder);
 otherwise help is printed and the exit code is 0. With `--json` and no command the result is exit 2,
@@ -25,7 +25,7 @@ Every command accepts these (they may come before or after the command name).
 
 | Option | Meaning |
 |---|---|
-| `--workspace`, `-w <path>` | Workspace folder. Default: the current folder; the workspace is the nearest folder at or above it holding `patchsync.workspace.json`. |
+| `--workspace`, `-w <path>` | Workspace folder. Default: the current folder; the workspace is the nearest folder at or above it holding `chunkferry.workspace.json`. |
 | `--json` | Write exactly one JSON object (the [envelope](#json-output)) to stdout and nothing else. Progress is silent. Implies `--non-interactive`. |
 | `--non-interactive` | Never prompt. Also implied by `--json`, redirected stdin/stdout, or the environment variable `CI=true`. A missing required input is exit 2. |
 | `--help`, `-h` | Help for the command (exit 0). Help is always text, also with `--json`: `--json --help` is the one exception to the one-envelope rule. |
@@ -41,7 +41,7 @@ asks for missing S3 credentials once and then whether to save them (see [credent
 | 0 | `Success` | The operation succeeded (possibly with warnings). |
 | 1 | `Failure` | The operation failed. |
 | 2 | `Usage` | Bad or missing arguments, an unknown option, an unknown command. |
-| 3 | `NotConfigured` | No workspace, a corrupt or invalid `patchsync.workspace.json`, missing credentials, or a configured key that cannot be loaded. |
+| 3 | `NotConfigured` | No workspace, a corrupt or invalid `chunkferry.workspace.json`, missing credentials, or a configured key that cannot be loaded. |
 | 4 | `VerificationFailed` | Signature, hash or release-validation failure. |
 | 5 | `Network` | Network or storage failure after retries, or a network timeout (`network.timeout`). |
 | 6 | `IntegrityMismatch` | `verify` found missing, damaged or outdated files. |
@@ -49,7 +49,7 @@ asks for missing S3 credentials once and then whether to save them (see [credent
 | 130 | `Cancelled` | Cancelled (Ctrl+C), or a confirmation declined. Nothing half-done is left live: `publish` writes `channel.json` last. |
 
 The process exit code always equals the envelope's `exitCode`. An unexpected internal error is exit 1 with
-`internal.unexpected` and its message only (with `--json`, still one envelope); set `PATCHSYNC_DEBUG=1` to also get
+`internal.unexpected` and its message only (with `--json`, still one envelope); set `CHUNKFERRY_DEBUG=1` to also get
 the stack trace on stderr.
 
 ## JSON output
@@ -59,7 +59,7 @@ empty). Property names are camelCase; enums are camelCase strings (`"status":"li
 null values are written, not omitted. The output is UTF-8: apostrophes, `<`, `>`, `&` and non-ASCII text are written as
 is (`"Can't open 'Données'"`, never `\u0027`); quotes, backslashes and control characters are escaped.
 
-The workspace's own files (`patchsync.workspace.json` and the `.patchsync/` state: `version.json`, `channel.json`,
+The workspace's own files (`chunkferry.workspace.json` and the `.chunkferry/` state: `version.json`, `channel.json`,
 `state.json`) write the same camelCase enum values, and refuse a `schemaVersion` other than 1. Strategy arguments on the command line (`files set-strategy *.uop alwayscompressed`) are
 case-insensitive too. The release manifest on the CDN is a separate wire format and keeps its own casing.
 
@@ -69,7 +69,7 @@ case-insensitive too. The release manifest on the CDN is a separate wire format 
 
 | Field | Type | Meaning |
 |---|---|---|
-| `command` | string | The command that ran (`patchsync` for an error before any command was recognized). `init --quickstart` reports `init`. |
+| `command` | string | The command that ran (`chunkferry` for an error before any command was recognized). `init --quickstart` reports `init`. |
 | `ok` | bool | `exitCode == 0`. |
 | `exitCode` | int | See [exit codes](#exit-codes). |
 | `data` | object or null | The command's result (below). May accompany a failure (for example `verify`'s mismatch list). |
@@ -79,7 +79,7 @@ case-insensitive too. The release manifest on the CDN is a separate wire format 
 A parse error with `--json`:
 
 ```json
-{"command":"status","ok":false,"exitCode":2,"data":null,"error":{"code":"usage.invalid","message":"Unrecognized command or argument '--bogus'.","hint":"run 'patchsync status --help'","inner":null},"warnings":[]}
+{"command":"status","ok":false,"exitCode":2,"data":null,"error":{"code":"usage.invalid","message":"Unrecognized command or argument '--bogus'.","hint":"run 'chunkferry status --help'","inner":null},"warnings":[]}
 ```
 
 Human output (without `--json`): the result on stdout; warnings (`warning: ...`), errors (`error: ...`, `cause: ...`,
@@ -89,13 +89,13 @@ progress, the live build view) line breaks become spaces, so a message cannot fo
 
 ---
 
-## `patchsync init`
+## `chunkferry init`
 
 ```
-patchsync init [folder] [--name <name>] [--channels <a,b>] [--channel <id>] [--key <file>]
+chunkferry init [folder] [--name <name>] [--channels <a,b>] [--channel <id>] [--key <file>]
                [--endpoint <url> --bucket <name> --public-url <url> [--region <r>] [--prefix <p>]] [--reconfigure]
-patchsync init [folder] --quickstart --source <folder> --target <dir:path|profile> [--version <v>] [--channel <id>] [--key <file>]
-patchsync init --clear-credentials
+chunkferry init [folder] --quickstart --source <folder> --target <dir:path|profile> [--version <v>] [--channel <id>] [--key <file>]
+chunkferry init --clear-credentials
 ```
 
 Creates a workspace in `folder` (default: `--workspace`, else the current folder), or updates the one already there
@@ -118,7 +118,7 @@ without overwriting it. Never stores secrets: credentials go to the credential s
 | `--source` | Quickstart: the game files. |
 | `--target` | Quickstart: `dir:<folder>`, or a publish profile name. Required unless storage options are given (then the channel's profile). |
 | `--version`, `-v` | Quickstart: the first version. Default `1.0.0`. |
-| `--clear-credentials` | Delete the stored publish credentials (the file in [credentials](#credentials)) and do nothing else. Warns when `PATCHSYNC_S3_*` variables are still set. |
+| `--clear-credentials` | Delete the stored publish credentials (the file in [credentials](#credentials)) and do nothing else. Warns when `CHUNKFERRY_S3_*` variables are still set. |
 
 Storage options given with `--quickstart` are applied first, then quickstart runs.
 
@@ -129,19 +129,19 @@ Storage options given with `--quickstart` are applied first, then quickstart run
 `--clear-credentials`:
 
 ```json
-{"command":"init","ok":true,"exitCode":0,"data":{"deleted":true,"store":"DPAPI-encrypted file C:\\Users\\me\\.patchsync\\credentials.protected","environmentConfigured":false},"error":null,"warnings":[]}
+{"command":"init","ok":true,"exitCode":0,"data":{"deleted":true,"store":"DPAPI-encrypted file C:\\Users\\me\\.chunkferry\\credentials.protected","environmentConfigured":false},"error":null,"warnings":[]}
 ```
 
 Quickstart (`data` is the launcher hand-off: public key and channel URL):
 
 ```json
-{"command":"init","ok":true,"exitCode":0,"data":{"workspacePath":"C:\\shard\\qs","keyId":"66346cb37ed57634","keyPath":"C:\\shard\\qs\\patchsync-signing.key","publicKeyBase64":"MFkwEwYH...","channelUrl":"file:///C:/shard/qscdn/prod","launcherSnippet":"// PatchSync launcher setup: ...","channel":"prod","version":"1.0.0","keyReused":false,"buildReused":false},"error":null,"warnings":[{"code":"signing.keyBackup","message":"Back up the private key ...","path":"C:\\shard\\qs\\patchsync-signing.key"}]}
+{"command":"init","ok":true,"exitCode":0,"data":{"workspacePath":"C:\\shard\\qs","keyId":"66346cb37ed57634","keyPath":"C:\\shard\\qs\\chunkferry-signing.key","publicKeyBase64":"MFkwEwYH...","channelUrl":"file:///C:/shard/qscdn/prod","launcherSnippet":"// ChunkFerry launcher setup: ...","channel":"prod","version":"1.0.0","keyReused":false,"buildReused":false},"error":null,"warnings":[{"code":"signing.keyBackup","message":"Back up the private key ...","path":"C:\\shard\\qs\\chunkferry-signing.key"}]}
 ```
 
-## `patchsync status`
+## `chunkferry status`
 
 ```
-patchsync status [--channel <id>] [--versions] [--files <version>] [--manifest <path|url>]
+chunkferry status [--channel <id>] [--versions] [--files <version>] [--manifest <path|url>]
 ```
 
 The workspace and each channel's live version and pending work, the built versions, the files of a version, or a
@@ -161,18 +161,18 @@ manifest summary.
 Outside a workspace (exit 3):
 
 ```json
-{"command":"status","ok":false,"exitCode":3,"data":null,"error":{"code":"workspace.notFound","message":"No PatchSync workspace (patchsync.workspace.json) found in 'C:\\shard' or any parent folder.","hint":"run: patchsync init","inner":null},"warnings":[]}
+{"command":"status","ok":false,"exitCode":3,"data":null,"error":{"code":"workspace.notFound","message":"No ChunkFerry workspace (chunkferry.workspace.json) found in 'C:\\shard' or any parent folder.","hint":"run: chunkferry init","inner":null},"warnings":[]}
 ```
 
-## `patchsync files`
+## `chunkferry files`
 
 ```
-patchsync files set-strategy <pattern> <strategy> [--channel <id>] [--version <v>] [--reason <text>]
-patchsync files add <pattern> [--strategy <strategy>]
-patchsync files remove <pattern>
+chunkferry files set-strategy <pattern> <strategy> [--channel <id>] [--version <v>] [--reason <text>]
+chunkferry files add <pattern> [--strategy <strategy>]
+chunkferry files remove <pattern>
 ```
 
-Subcommands `patchsync files set-strategy`, `patchsync files add` and `patchsync files remove`. Listing a version's
+Subcommands `chunkferry files set-strategy`, `chunkferry files add` and `chunkferry files remove`. Listing a version's
 files is `status --files <version>`. Patterns are [`GlobPattern`s](#managed-rules); an invalid
 one is exit 2 `files.invalidPattern`. Strategies: `Delta`, `AlwaysCompressed`, `HashCheck` (`Delete` entries come
 only from `build`).
@@ -207,10 +207,10 @@ only from `build`).
 {"command":"files add","ok":true,"exitCode":0,"data":{"pattern":"Data/**","include":true,"changed":true,"mode":"rules","preset":null,"rules":[{"kind":"include","pattern":"**","strategy":null},{"kind":"include","pattern":"Data/**","strategy":null}],"exclude":[]},"error":null,"warnings":[{"code":"files.rulesMode","message":"The workspace switched to rules mode; all files remain included via '**'. Files you drop from the source from now on are deleted from players' machines.","path":null}]}
 ```
 
-## `patchsync versions cleanup`
+## `chunkferry versions cleanup`
 
 ```
-patchsync versions cleanup [--channel <id>] [--keep <n>] [--dry-run]
+chunkferry versions cleanup [--channel <id>] [--keep <n>] [--dry-run]
 ```
 
 Deletes old local version folders of a channel to free disk space. Keeps the `--keep` most recent versions (by publish
@@ -231,16 +231,16 @@ is not part of v1.)
 {"command":"versions cleanup","ok":true,"exitCode":0,"data":{"channel":"prod","keep":2,"dryRun":true,"deleted":[{"version":"1.0.0","status":"superseded","bytes":250311}],"protected":[],"bytesFreed":250311},"error":null,"warnings":[]}
 ```
 
-## `patchsync build`
+## `chunkferry build`
 
 ```
-patchsync build --version <v> [--source <folder>] [--channel <id>] [--key <file>] [--base <v|channel:v>] [--managed <preset>]
+chunkferry build --version <v> [--source <folder>] [--channel <id>] [--key <file>] [--base <v|channel:v>] [--managed <preset>]
                 [--notes <text>] [--tags <a,b>] [--force] [--dry-run]
                 [--algorithm <name>] [--min-chunk <n>] [--avg-chunk <n>] [--max-chunk <n>]
 ```
 
 Chunks (FastCDC) and bundles the game files into a staged version of the channel. Signs `manifest.json.zst` when a key is
-configured (`signing.keyPath`, `--key` or `PATCHSYNC_SIGNING_KEY`); without one the build is unsigned with warning
+configured (`signing.keyPath`, `--key` or `CHUNKFERRY_SIGNING_KEY`); without one the build is unsigned with warning
 `signing.unsigned`. The external pack converter, when used, runs before `build`.
 
 Format detection is always on: a file that a format plugin recognises from its path and first 64 bytes is chunked on
@@ -271,10 +271,10 @@ built as a plain file with warning `build.formatFallback`; the build still succe
 {"command":"build","ok":true,"exitCode":0,"data":{"version":"1.0.0","files":3,"rawBytes":250004,"uniqueRawBytes":250004,"storedBytes":250057,"bundles":1,"signed":true,"keyId":"a0a915ed933501c5","channel":"prod","versionPath":"C:\\shard\\ws\\channels\\prod\\versions\\1.0.0","inputPath":"C:\\shard\\game","algorithm":"fastcdc-v1","uniqueChunks":5,"deleteEntries":0,"managedMode":"exact","managedRules":0,"previousRelease":null,"comparison":null,"durationSeconds":0.07,"keyIds":["a0a915ed933501c5"],"dryRun":false},"error":null,"warnings":[]}
 ```
 
-## `patchsync publish`
+## `chunkferry publish`
 
 ```
-patchsync publish [--version <v>] [--channel <id>] [--target <dir:path|profile>] [--force] [--key <file>] [--skip-channel-json]
+chunkferry publish [--version <v>] [--channel <id>] [--target <dir:path|profile>] [--force] [--key <file>] [--skip-channel-json]
 ```
 
 Uploads a built version (bundles, chunk table, `manifest.json.zst`, then its `.sig`) and makes it current by writing
@@ -294,10 +294,10 @@ once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses th
 {"command":"publish","ok":true,"exitCode":0,"data":{"uploadedObjects":4,"skippedObjects":0,"uploadedBytes":251815,"channelJsonUrl":"https://cdn.example.com/prod/channel.json","channel":"prod","version":"1.0.0","remotePath":"prod/versions/1.0.0","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json.zst","channelJsonUpdated":true,"signed":true,"keyIds":["a0a915ed933501c5"]},"error":null,"warnings":[]}
 ```
 
-## `patchsync promote`
+## `chunkferry promote`
 
 ```
-patchsync promote --version <v> --from <channel> --to <channel> [--as <v>] [--force]
+chunkferry promote --version <v> --from <channel> --to <channel> [--as <v>] [--force]
 ```
 
 Copies a built version into another channel as a staged version (local only; `publish` uploads and re-signs it).
@@ -314,10 +314,10 @@ Copies a built version into another channel as a staged version (local only; `pu
 {"command":"promote","ok":true,"exitCode":0,"data":{"newVersion":"1.0.0","channel":"beta","sourceChannel":"prod","sourceVersion":"1.0.0","replaced":false},"error":null,"warnings":[]}
 ```
 
-## `patchsync rollback`
+## `chunkferry rollback`
 
 ```
-patchsync rollback --to <v> [--channel <id>] [--target <dir:path|profile>] [--key <file>]
+chunkferry rollback --to <v> [--channel <id>] [--target <dir:path|profile>] [--key <file>]
 ```
 
 Points a channel back at a version that was published to it before: only `channel.json` (and its `.sig`) is
@@ -335,28 +335,28 @@ In a terminal, missing credentials are asked for as for `publish` (saved only if
 {"command":"rollback","ok":true,"exitCode":0,"data":{"channel":"prod","from":"1.0.1","to":"1.0.0"},"error":null,"warnings":[]}
 ```
 
-## `patchsync keygen`
+## `chunkferry keygen`
 
 ```
-patchsync keygen [--out <file>] [--plaintext] [--force]
+chunkferry keygen [--out <file>] [--plaintext] [--force]
 ```
 
 Generates an ECDSA P-256 signing key pair: the private key at `--out`, the public key at `<out>.pub.pem`.
 
 | Option | Meaning |
 |---|---|
-| `--out`, `-o` | Private key file. Default `./patchsync-signing.key`. |
-| `--plaintext` | Write a portable PEM. Otherwise the private key is DPAPI-protected on Windows (a `0600` PEM elsewhere). For CI, use a plaintext key and pass its PEM text in `PATCHSYNC_SIGNING_KEY`. |
+| `--out`, `-o` | Private key file. Default `./chunkferry-signing.key`. |
+| `--plaintext` | Write a portable PEM. Otherwise the private key is DPAPI-protected on Windows (a `0600` PEM elsewhere). For CI, use a plaintext key and pass its PEM text in `CHUNKFERRY_SIGNING_KEY`. |
 | `--force` | Overwrite existing key files. |
 
 ```json
 {"command":"keygen","ok":true,"exitCode":0,"data":{"keyId":"a0a915ed933501c5","privatePath":"C:\\shard\\ws\\keys\\release.key","publicPemPath":"C:\\shard\\ws\\keys\\release.key.pub.pem","publicKeyBase64":"MFkwEwYH...","dpapiProtected":false},"error":null,"warnings":[]}
 ```
 
-## `patchsync sign`
+## `chunkferry sign`
 
 ```
-patchsync sign <path> [--key <file>]... [--add]
+chunkferry sign <path> [--key <file>]... [--add]
 ```
 
 Signs `manifest.json.zst` or `channel.json` (or every such file under a folder), writing `.sig` beside each.
@@ -364,7 +364,7 @@ Signs `manifest.json.zst` or `channel.json` (or every such file under a folder),
 | Option | Meaning |
 |---|---|
 | `path` | A `manifest.json.zst`, a `channel.json`, or a folder holding them. |
-| `--key`, `-k` | Private key file; repeat for several keys. Default: `PATCHSYNC_SIGNING_KEY`. |
+| `--key`, `-k` | Private key file; repeat for several keys. Default: `CHUNKFERRY_SIGNING_KEY`. |
 | `--add` | Keep the existing signatures and add these (key rotation). |
 
 ```json
@@ -376,7 +376,7 @@ Signs `manifest.json.zst` or `channel.json` (or every such file under a folder),
 `patch`, `repair`, `scan` and `verify` run the SDK client against a channel, exactly as a launcher would.
 
 ```
-patchsync patch|repair|scan|verify --url <channel-root> --install <folder> (--trusted-key <file>... | --allow-unsigned)
+chunkferry patch|repair|scan|verify --url <channel-root> --install <folder> (--trusted-key <file>... | --allow-unsigned)
                                    [--channel-id <id>] [--version <v>] [--multi-range]
 ```
 
@@ -390,7 +390,7 @@ patchsync patch|repair|scan|verify --url <channel-root> --install <folder> (--tr
 | `--channel-id` | Refuse a `channel.json` that names another channel (`channel.mismatch`, exit 4). Recommended, for example `--channel-id prod`. |
 | `--multi-range` | The CDN answers multi-range requests (fewer requests). |
 
-### `patchsync patch`
+### `chunkferry patch`
 
 Updates the installation to the release. Every chunk and file is SHA-256-verified before commit; an interrupted
 update resumes.
@@ -408,7 +408,7 @@ release; only delta efficiency is lost). `format-plugin-failed` names the file i
 {"command":"patch","ok":true,"exitCode":0,"data":{"version":"1.0.0","trustedKeyIds":["a0a915ed933501c5"],"message":"Patched to 1.0.0: 3 file(s) updated, 0 deleted.","filesCommitted":3,"filesDeleted":0,"bytesDownloaded":250057,"bytesFromLocal":0,"bytesResumed":0,"requestCount":1,"elapsedSeconds":0.122},"error":null,"warnings":[]}
 ```
 
-### `patchsync repair`
+### `chunkferry repair`
 
 Re-hashes every managed file and restores the ones that are missing or damaged.
 
@@ -420,7 +420,7 @@ Re-hashes every managed file and restores the ones that are missing or damaged.
 {"command":"repair","ok":true,"exitCode":0,"data":{"patch":{"version":"1.0.0","trustedKeyIds":["a0a915ed933501c5"],"message":"Every managed file matches 1.0.0; nothing to repair.","filesCommitted":0,"filesDeleted":0,"bytesDownloaded":0,"bytesFromLocal":0,"bytesResumed":0,"requestCount":0,"elapsedSeconds":0.066},"filesVerified":3,"repaired":[],"kept":[],"deleted":[],"restoreModified":false},"error":null,"warnings":[]}
 ```
 
-### `patchsync scan`
+### `chunkferry scan`
 
 What the next patch would download, reuse and change, from the same plan `patch` executes (the dry run).
 
@@ -433,7 +433,7 @@ What the next patch would download, reuse and change, from the same plan `patch`
 {"command":"scan","ok":true,"exitCode":0,"data":{"version":"1.0.0","trustedKeyIds":["a0a915ed933501c5"],"upToDate":true,"filesUpToDate":3,"filesToUpdate":0,"filesToDelete":0,"filesSkipped":0,"wireBytes":0,"requestCount":0,"bytesFromLocal":0,"bytesAlreadyStaged":0,"stagingBytesRequired":0,"freeSpaceBytes":1054323187712,"freeSpaceRequiredBytes":0,"recoveredInterruptedCommit":false,"changes":[]},"error":null,"warnings":[]}
 ```
 
-### `patchsync verify`
+### `chunkferry verify`
 
 Hashes every managed file against the release (read-only; `repair` fixes). Exit 6 when files are missing, damaged or
 outdated.
@@ -442,10 +442,10 @@ outdated.
 {"command":"verify","ok":true,"exitCode":0,"data":{"version":"1.0.0","trustedKeyIds":["a0a915ed933501c5"],"checked":3,"passed":3,"allowed":[],"outdated":[],"mismatched":[]},"error":null,"warnings":[]}
 ```
 
-## `patchsync tui`
+## `chunkferry tui`
 
 ```
-patchsync tui [--workspace <path>]
+chunkferry tui [--workspace <path>]
 ```
 
 Opens the terminal user interface on the workspace. Without a workspace it opens on the Quickstart screen (the same
@@ -457,23 +457,23 @@ service as `init --quickstart`). It has no `--json` output (exit 2).
 
 Publishing to S3-compatible storage needs an access key and secret. They are looked up in this order:
 
-1. The environment: `PATCHSYNC_S3_ACCESS_KEY`, `PATCHSYNC_S3_SECRET_KEY` (and optionally `PATCHSYNC_S3_ENDPOINT`,
-   `PATCHSYNC_S3_BUCKET`, `PATCHSYNC_S3_REGION`, `PATCHSYNC_S3_PREFIX`, `PATCHSYNC_S3_PUBLIC_URL`). When any is set,
+1. The environment: `CHUNKFERRY_S3_ACCESS_KEY`, `CHUNKFERRY_S3_SECRET_KEY` (and optionally `CHUNKFERRY_S3_ENDPOINT`,
+   `CHUNKFERRY_S3_BUCKET`, `CHUNKFERRY_S3_REGION`, `CHUNKFERRY_S3_PREFIX`, `CHUNKFERRY_S3_PUBLIC_URL`). When any is set,
    the environment is used alone. This is the CI path, and the recommended one on Linux and macOS.
 2. The credential store file, written only when you answer yes to the prompt in `publish`:
-   - Windows: `%USERPROFILE%\.patchsync\credentials.protected`, encrypted with DPAPI for the current user.
-   - Elsewhere: `$XDG_CONFIG_HOME/patchsync/credentials.json` (default `~/.config/patchsync/credentials.json`),
+   - Windows: `%USERPROFILE%\.chunkferry\credentials.protected`, encrypted with DPAPI for the current user.
+   - Elsewhere: `$XDG_CONFIG_HOME/chunkferry/credentials.json` (default `~/.config/chunkferry/credentials.json`),
      unencrypted with mode `0600` in a folder with mode `0700` (an existing folder is tightened on save).
 
 The Cloudflare purge token comes from `CLOUDFLARE_API_TOKEN`, else from the stored file.
 
-To remove stored credentials run `patchsync init --clear-credentials` (or delete that file). Credentials are never
+To remove stored credentials run `chunkferry init --clear-credentials` (or delete that file). Credentials are never
 written to the workspace.
 
 ## Managed rules
 
 A release's managed set (D7) says which installed files the release owns: `patch` and `repair` may change or delete
-only those. A workspace sets it in `patchsync.workspace.json` under `defaults.managed`:
+only those. A workspace sets it in `chunkferry.workspace.json` under `defaults.managed`:
 
 ```json
 "defaults": {
@@ -514,7 +514,7 @@ sources in both directions.)
 
 `workspace.corrupt` vs `workspace.invalid`: *corrupt* means a workspace file does not parse as JSON, or names a value
 this build does not know (for example an unknown strategy in a `version.json`); restore the file. *invalid* means
-`patchsync.workspace.json` parses but its content is wrong (an unknown managed preset, a bad rule); the message names
+`chunkferry.workspace.json` parses but its content is wrong (an unknown managed preset, a bad rule); the message names
 the field to fix. Both are exit 3.
 
 ### Errors
@@ -553,14 +553,14 @@ the field to fix. Both are exit 3.
 | `install.diskFull` | 1 | Not enough free disk space for the update; nothing was downloaded. |
 | `install.filesInUse` | 1 | Files to update are open in another program (is the game running?). |
 | `install.invalid` | 2 | The `--install` path is invalid. |
-| `install.locked` | 1 | Another PatchSync operation (a launcher or the CLI) is using this install. |
+| `install.locked` | 1 | Another ChunkFerry operation (a launcher or the CLI) is using this install. |
 | `install.missing` | 2 | No `--install` given. |
 | `install.notFound` | 2 | The install folder does not exist (only `patch` creates it). |
 | `install.pathConflict` | 1 | A file is in the way of a path the release needs (for example a folder where a file goes). |
 | `install.pendingCommit` | 1 | An update was half-applied and could not be finished; the next run retries it. |
 | `install.unsafeJournal` | 1 | The install's pending commit journal names paths outside the managed set (it was not written for this install); nothing was changed and the journal is kept. |
 | `install.unsafePath` | 1 | A managed path runs through a symbolic link or junction inside the install; refused before anything was staged. |
-| `internal.unexpected` | 1 | An unexpected internal error; `PATCHSYNC_DEBUG=1` prints the stack trace on stderr. |
+| `internal.unexpected` | 1 | An unexpected internal error; `CHUNKFERRY_DEBUG=1` prints the stack trace on stderr. |
 | `keygen.exists` | 1 | The key file already exists (`keygen` never overwrites; pass `--force`). |
 | `keygen.io` | 1 | The key pair could not be written. |
 | `keygen.pathInvalid` | 2 | The key path is invalid. |
@@ -645,10 +645,10 @@ the field to fix. Both are exit 3.
 | `versions.invalidKeep` | 2 | `--keep` is less than 1. |
 | `workspace.channelNotFound` | 2 | The workspace has no such channel. |
 | `workspace.corrupt` | 3 | A workspace file does not parse, or names a value this build does not know (see above). The message names the file. |
-| `workspace.invalid` | 3 | `patchsync.workspace.json` parses but its content is invalid (see above). |
+| `workspace.invalid` | 3 | `chunkferry.workspace.json` parses but its content is invalid (see above). |
 | `workspace.io` | 1 | Workspace state could not be written. |
 | `workspace.manifestMissing` | 1 | `status --files`: the version has no manifest. |
-| `workspace.notFound` | 3 | No `patchsync.workspace.json` in the folder or any parent folder. |
+| `workspace.notFound` | 3 | No `chunkferry.workspace.json` in the folder or any parent folder. |
 | `workspace.unreadable` | 1 | A workspace file could not be read (I/O or permissions). |
 | `workspace.versionInvalid` | 2 | The version name is not valid. |
 | `workspace.versionNotFound` | 2 | The version is not built in the channel. |
@@ -661,7 +661,7 @@ the field to fix. Both are exit 3.
 | `build.excludedWorkspacePaths` | The source folder contains the workspace's own files (config, state, keys); they were left out of the release. |
 | `cdn.purgeFailed` | The Cloudflare cache purge after publishing failed; players may see the old `channel.json` until it expires. |
 | `cdn.purgeSkipped` | No Cloudflare API token (`CLOUDFLARE_API_TOKEN`), so the cache was not purged. |
-| `credentials.environment` | `init --clear-credentials`: `PATCHSYNC_S3_*` environment variables are set and still supply credentials. |
+| `credentials.environment` | `init --clear-credentials`: `CHUNKFERRY_S3_*` environment variables are set and still supply credentials. |
 | `credentials.warning` | A problem with the saved credentials file (for example its permissions, or a save that failed). |
 | `files.republish` | `files set-strategy` changed a built manifest and dropped its signature: publish the version to sign and upload it. |
 | `files.rulesMode` | `files add`/`remove` switched the workspace from the exact file list to rules mode (`**` keeps every file). |

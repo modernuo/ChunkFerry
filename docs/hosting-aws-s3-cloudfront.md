@@ -1,6 +1,6 @@
 # Hosting on AWS S3 + CloudFront
 
-`patchsync publish` uploads to an S3 bucket, and players download through a CloudFront distribution in front of it.
+`chunkferry publish` uploads to an S3 bucket, and players download through a CloudFront distribution in front of it.
 Players' launchers only read from the CloudFront URL; they never need AWS credentials.
 
 What a published channel looks like in the bucket (one folder per channel):
@@ -11,7 +11,7 @@ prod/channel.json.sig
 prod/versions/1.0.1/manifest.json.zst          file list (signed)
 prod/versions/1.0.1/manifest.json.zst.sig
 prod/versions/1.0.1/chunks.bin.zst             chunk table
-prod/versions/1.0.1/bundles/0000.psb           compressed chunks, read with range requests
+prod/versions/1.0.1/bundles/0000.cfb           compressed chunks, read with range requests
 ```
 
 ## 1. Bucket and public URL
@@ -24,7 +24,7 @@ prod/versions/1.0.1/bundles/0000.psb           compressed chunks, read with rang
    and `s3:AbortMultipartUpload` on `arn:aws:s3:::my-shard/*`, and `s3:ListBucket` on `arn:aws:s3:::my-shard`.
    `publish` reads back what is already uploaded (to skip it and to detect a conflicting build), and without
    `s3:ListBucket` S3 answers a missing object with `403` instead of `404`. Create an access key for it: these are
-   the credentials `patchsync publish` needs.
+   the credentials `chunkferry publish` needs.
 
 ## 2. CLI profile values
 
@@ -37,12 +37,12 @@ prod/versions/1.0.1/bundles/0000.psb           compressed chunks, read with rang
 | `--prefix` | Optional: a folder inside the bucket. The public URL must then point at that folder. |
 
 ```bash
-patchsync init --endpoint https://s3.eu-central-1.amazonaws.com --bucket my-shard --region eu-central-1 \
+chunkferry init --endpoint https://s3.eu-central-1.amazonaws.com --bucket my-shard --region eu-central-1 \
   --public-url https://patch.example.com
 ```
 
 (or the same options on `init --quickstart`, see the [quickstart](shard-owner-quickstart.md#publish-to-your-cdn)).
-Credentials: `PATCHSYNC_S3_ACCESS_KEY` / `PATCHSYNC_S3_SECRET_KEY`, or the prompt in `publish`
+Credentials: `CHUNKFERRY_S3_ACCESS_KEY` / `CHUNKFERRY_S3_SECRET_KEY`, or the prompt in `publish`
 ([credentials](shard-owner-quickstart.md#credentials)). The launcher's channel URL is then
 `https://patch.example.com/prod/`.
 
@@ -57,17 +57,17 @@ is needed on the bucket or the distribution.
 
 | Objects | `Cache-Control` | Why |
 |---|---|---|
-| `bundles/*.psb`, `chunks.bin.zst`, `versions/<v>/manifest.json.zst` | `public, max-age=31536000, immutable` (one year) | A published version never changes; a new build is a new version folder. |
+| `bundles/*.cfb`, `chunks.bin.zst`, `versions/<v>/manifest.json.zst` | `public, max-age=31536000, immutable` (one year) | A published version never changes; a new build is a new version folder. |
 | `channel.json`, `channel.json.sig`, `manifest.json.zst.sig` | `no-cache` | `channel.json` is the pointer that moves on every publish and rollback; signatures can be replaced when you rotate keys. |
 
 Use a CloudFront cache policy that honours the origin's `Cache-Control` headers. Do not use a policy whose minimum
 TTL forces caching of `channel.json` or the `.sig` files, or players keep seeing the old version after a publish.
-`patchsync` does not create CloudFront invalidations; if you ever cache `channel.json` anyway, invalidate it by hand
+`chunkferry` does not create CloudFront invalidations; if you ever cache `channel.json` anyway, invalidate it by hand
 after each publish and rollback.
 
 ## 5. Range requests
 
-What PatchSync requires (enforced by the client and covered by its tests):
+What ChunkFerry requires (enforced by the client and covered by its tests):
 
 - Each bundle read is an HTTP `GET` with one `Range: bytes=<from>-<to>` header.
 - The answer must be `206 Partial Content` with a `Content-Range` that names exactly the requested bytes, a matching
@@ -83,7 +83,7 @@ single-range or multi-range behaviour through CloudFront is recorded for 1.0, so
 patch an empty folder from the public URL:
 
 ```bash
-patchsync patch --url https://patch.example.com/prod/ --install ./cf-test --trusted-key patchsync-signing.key.pub.pem
+chunkferry patch --url https://patch.example.com/prod/ --install ./cf-test --trusted-key chunkferry-signing.key.pub.pem
 ```
 
 It succeeds only if every range was answered exactly. Then try `--multi-range` into another empty folder: if the host
@@ -94,7 +94,7 @@ does not honour it, the patch still succeeds and reports `multirange-unsupported
 Turn off **Compress objects automatically** for the cache behaviour that serves `bundles/` and `chunks.bin.zst` (or for
 the whole distribution), and do not attach functions that rewrite response bodies. Bundles are already
 zstd-compressed, and a compressed range response no longer matches the byte offsets the manifest records, so
-PatchSync refuses it (`network.cdnError`). Nothing may rewrite `channel.json`, `manifest.json.zst` or the `.sig` files
+ChunkFerry refuses it (`network.cdnError`). Nothing may rewrite `channel.json`, `manifest.json.zst` or the `.sig` files
 either: any byte change breaks the signature.
 
 ## 7. Cost notes

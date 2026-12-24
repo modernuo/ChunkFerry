@@ -1,21 +1,21 @@
 using System.Net;
-using PatchSync.Common.Manifest;
-using PatchSync.Common.Release;
-using PatchSync.Common.Signing;
-using PatchSync.Common.Storage;
-using PatchSync.Formats.UoPack;
-using PatchSync.Formats.Uop;
-using PatchSync.SDK.Client;
-using PatchSync.SDK.Engine;
-using PatchSync.SDK.Formats;
-using PatchSync.SDK.Install;
-using PatchSync.SDK.Storage;
+using ChunkFerry.Common.Manifest;
+using ChunkFerry.Common.Release;
+using ChunkFerry.Common.Signing;
+using ChunkFerry.Common.Storage;
+using ChunkFerry.Formats.UoPack;
+using ChunkFerry.Formats.Uop;
+using ChunkFerry.SDK.Client;
+using ChunkFerry.SDK.Engine;
+using ChunkFerry.SDK.Formats;
+using ChunkFerry.SDK.Install;
+using ChunkFerry.SDK.Storage;
 
 namespace MinimalLauncher;
 
 /// <summary>
 /// The patch step of a shard launcher: read the signed channel, load the signed release, bring the install folder to
-/// it. Exit codes match the <c>patchsync</c> CLI, so scripts treat both alike.
+/// it. Exit codes match the <c>chunkferry</c> CLI, so scripts treat both alike.
 /// </summary>
 public static class Program
 {
@@ -65,7 +65,7 @@ public static class Program
         TrustedKey[] trustedKeys;
         try
         {
-            // The base64 public key `patchsync quickstart` prints (a PUBLIC KEY PEM block works too).
+            // The base64 public key `chunkferry quickstart` prints (a PUBLIC KEY PEM block works too).
             trustedKeys = PatchClientOptions.ParseTrustedKeys([publicKey]);
         }
         catch (ArgumentException ex)
@@ -111,7 +111,7 @@ public static class Program
             ExpectedChannelId = channelId,
             Formats = FormatRegistry.Empty.Add(new UopFormat()).Add(new UoPackFormat()),
         };
-        using var client = new PatchSyncClient(storage, options); // the client disposes the storage
+        using var client = new ChunkFerryClient(storage, options); // the client disposes the storage
 
         // Reads channel.json at the channel root (signature checked), then loads and verifies its current release.
         // PatchAsync refuses an older channel.json than the one this install was last updated from (a replay).
@@ -148,7 +148,7 @@ public static class Program
     // docs:end patch-flow
 
     /// <summary>
-    /// The exit code and message for a failed update, mapped the way the <c>patchsync</c> CLI maps the same exceptions
+    /// The exit code and message for a failed update, mapped the way the <c>chunkferry</c> CLI maps the same exceptions
     /// (PlayerToolsService.MapFailure).
     /// </summary>
     public static (int ExitCode, string Message) DescribeFailure(Exception ex, CancellationToken ct) => ex switch
@@ -162,7 +162,7 @@ public static class Program
         ArgumentException { ParamName: nameof(PatchClientOptions.TrustedKeys) } =>
             (NotConfigured, $"no trusted public key is configured: {ex.Message}"),
         InstallLockedException =>
-            (Failure, "another launcher or the patchsync CLI is using this install; close it and try again."),
+            (Failure, "another launcher or the chunkferry CLI is using this install; close it and try again."),
         PatchVerificationException or ChunkIntegrityException =>
             (VerificationFailed, $"update rejected: downloaded data does not match the release: {ex.Message}"),
         PatchDownloadException =>

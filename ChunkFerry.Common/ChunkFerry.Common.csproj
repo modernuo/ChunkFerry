@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <Description>ChunkFerry Common: chunking (FastCDC), release manifest, chunk-table and bundle formats, hashing and storage abstractions for CDN-only delta patching.</Description>
+        <IsAotCompatible>true</IsAotCompatible>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="ChunkFerry.Tests"/>
+        <InternalsVisibleTo Include="ChunkFerry.CLI.Tests"/>
+    </ItemGroup>
+
+</Project>

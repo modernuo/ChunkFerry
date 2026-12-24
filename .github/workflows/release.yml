@@ -69,8 +69,8 @@ jobs:
         run: echo "::notice title=No release::dry_run=false only creates a draft release from a tag ref; $GITHUB_REF_NAME is a branch, so the release job is skipped."
 
       - name: Signing hook notice
-        if: vars.PATCHSYNC_SIGN_HOOK != 'true'
-        run: echo "::notice title=Unsigned build::Repository variable PATCHSYNC_SIGN_HOOK is not 'true'; the sign-hook job is skipped and the CLI archives are unsigned."
+        if: vars.CHUNKFERRY_SIGN_HOOK != 'true'
+        run: echo "::notice title=Unsigned build::Repository variable CHUNKFERRY_SIGN_HOOK is not 'true'; the sign-hook job is skipped and the CLI archives are unsigned."
 
   ci:
     name: CI
@@ -146,20 +146,20 @@ jobs:
       - name: Publish (NativeAOT)
         env:
           VERSION_SUFFIX: ${{ needs.verify-version.outputs.version-suffix }}
-        run: dotnet publish PatchSync.CLI -c Release -r ${{ matrix.rid }} --self-contained -p:TreatWarningsAsErrors=true -p:VersionSuffix="$VERSION_SUFFIX" -o out 2>&1 | tee publish.log
+        run: dotnet publish ChunkFerry.CLI -c Release -r ${{ matrix.rid }} --self-contained -p:TreatWarningsAsErrors=true -p:VersionSuffix="$VERSION_SUFFIX" -o out 2>&1 | tee publish.log
 
       - name: Check AOT warnings
         run: bash tools/release/check-aot-warnings.sh publish.log
 
       - name: Check glibc floor (Linux)
         if: runner.os == 'Linux'
-        run: bash tools/release/check-glibc.sh out/patchsync 2.35
+        run: bash tools/release/check-glibc.sh out/chunkferry 2.35
 
       - name: Check --version
         env:
           VERSION: ${{ needs.verify-version.outputs.version }}
         run: |
-          bin=out/patchsync; [ "$RUNNER_OS" = Windows ] && bin=out/patchsync.exe
+          bin=out/chunkferry; [ "$RUNNER_OS" = Windows ] && bin=out/chunkferry.exe
           actual="$("$bin" --version | tr -d '\r')"
           case "$actual" in
             "$VERSION" | "$VERSION+"*) echo "ok: $actual" ;;
@@ -169,7 +169,7 @@ jobs:
       # Quickstart walkthrough against the AOT binary: pwsh script on Windows, bash script elsewhere.
       - name: Smoke test (quickstart walkthrough)
         env:
-          PATCHSYNC_CLI: ${{ github.workspace }}/${{ runner.os == 'Windows' && 'out/patchsync.exe' || 'out/patchsync' }}
+          CHUNKFERRY_CLI: ${{ github.workspace }}/${{ runner.os == 'Windows' && 'out/chunkferry.exe' || 'out/chunkferry' }}
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
             pwsh -NoProfile -File tools/walkthrough/quickstart-smoke.ps1
@@ -183,11 +183,11 @@ jobs:
           RID: ${{ matrix.rid }}
         run: |
           shopt -s nullglob
-          name="patchsync-${VERSION}-${RID}"
-          bin=patchsync; [ "$RUNNER_OS" = Windows ] && bin=patchsync.exe
+          name="chunkferry-${VERSION}-${RID}"
+          bin=chunkferry; [ "$RUNNER_OS" = Windows ] && bin=chunkferry.exe
           mkdir -p dist "stage/$name" "symbols/$name-symbols"
 
-          # Native symbols (patchsync.pdb on Windows, patchsync.dbg on Linux, patchsync.dSYM or .dwarf on
+          # Native symbols (chunkferry.pdb on Windows, chunkferry.dbg on Linux, chunkferry.dSYM or .dwarf on
           # macOS) plus the libraries' managed .pdb files go to the -symbols archive, never the main one.
           syms=(out/*.pdb out/*.dbg out/*.dSYM out/*.dwarf)
           [ ${#syms[@]} -gt 0 ] || { echo "::error::no symbol files in out/"; ls -la out; exit 1; }
@@ -200,10 +200,10 @@ jobs:
           [ -z "$extra" ] || { echo "::error::unexpected publish output: $extra"; exit 1; }
           cp "out/$bin" LICENSE "stage/$name/"
           {
-            echo "PatchSync CLI ${VERSION} (${RID})"
+            echo "ChunkFerry CLI ${VERSION} (${RID})"
             echo ""
             echo "This is an unsigned build. Windows SmartScreen and macOS Gatekeeper may warn on first run"
-            echo "(macOS: xattr -d com.apple.quarantine ./patchsync). Verify the download against SHA256SUMS.txt"
+            echo "(macOS: xattr -d com.apple.quarantine ./chunkferry). Verify the download against SHA256SUMS.txt"
             echo "from the GitHub release. Docs: https://github.com/${GITHUB_REPOSITORY}"
           } > "stage/$name/README.txt"
 
@@ -223,13 +223,13 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # Opt-in signing hook (repository variable PATCHSYNC_SIGN_HOOK = 'true'; verify-version posts a notice when it
+  # Opt-in signing hook (repository variable CHUNKFERRY_SIGN_HOOK = 'true'; verify-version posts a notice when it
   # is off). The shipped scripts are stubs that print the owner's steps and exit 1, so enabling the variable
   # without implementing them fails the release before the draft is created. No secret is referenced here.
   sign-hook:
     name: Sign hook (${{ matrix.os }})
     needs: cli
-    if: vars.PATCHSYNC_SIGN_HOOK == 'true'
+    if: vars.CHUNKFERRY_SIGN_HOOK == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -296,4 +296,4 @@ jobs:
           PRERELEASE: ${{ needs.verify-version.outputs.prerelease }}
         run: |
           notes=(--generate-notes); [ -s release-notes.md ] && notes=(--notes-file release-notes.md)
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag "${notes[@]}" --title "PatchSync $GITHUB_REF_NAME" --prerelease="$PRERELEASE" artifacts/*
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag "${notes[@]}" --title "ChunkFerry $GITHUB_REF_NAME" --prerelease="$PRERELEASE" artifacts/*

@@ -1,6 +1,6 @@
 # Signing and keys
 
-PatchSync releases are served from a plain CDN, so anyone who controls the bucket, the CDN, or the network path
+ChunkFerry releases are served from a plain CDN, so anyone who controls the bucket, the CDN, or the network path
 could otherwise change what clients install. Signing closes that gap: the publisher signs `manifest.json.zst` and
 `channel.json` with a private key that never leaves the publishing machine, and clients refuse any release that is
 not signed by a key they were built to trust.
@@ -32,16 +32,16 @@ at least one entry from a key it trusts verifies. Entries with unknown algorithm
 ## 1. Generate a key pair
 
 ```bash
-patchsync keygen                       # ./patchsync-signing.key and ./patchsync-signing.key.pub.pem
-patchsync keygen --out keys/release-a.key
-patchsync keygen --out ci.key --plaintext
+chunkferry keygen                       # ./chunkferry-signing.key and ./chunkferry-signing.key.pub.pem
+chunkferry keygen --out keys/release-a.key
+chunkferry keygen --out ci.key --plaintext
 ```
 
 `keygen` prints the key id and the two paths. It never overwrites an existing key file unless you pass `--force`,
 because a lost private key cannot be recovered. Real output (Windows, paths shortened):
 
 ```
-$ patchsync keygen --out other.key
+$ chunkferry keygen --out other.key
 keyId:       d83b8dda0f9cd3ac
 private key: C:\shard\other.key (DPAPI-protected, this Windows user only)
 public key:  C:\shard\other.key.pub.pem
@@ -52,7 +52,7 @@ The **key id** is how every message and every `.sig` entry names a key (see [the
 derived from the public key, so the same key always has the same id, and you can tell which key signed a release
 without opening any file.
 
-`init --quickstart` runs `keygen` for you and writes `patchsync-signing.key` and `patchsync-signing.key.pub.pem` into
+`init --quickstart` runs `keygen` for you and writes `chunkferry-signing.key` and `chunkferry-signing.key.pub.pem` into
 the workspace folder (the workspace's `.gitignore` excludes `*.key`). The workspace records them as
 `signing.keyPath` and `signing.trustedKeyPaths`.
 
@@ -62,8 +62,8 @@ the workspace folder (the workspace's `.gitignore` excludes `*.key`). The worksp
 - **Public key** (`<path>.pub.pem`): a `PUBLIC KEY` PEM. This is what you ship to clients. It is not secret.
 
 Keep private keys out of source control. On Windows a new file inherits the access rules of its folder, so keep
-the key in your user profile (for example `%USERPROFILE%\.patchsync\`) rather than in a shared or synced folder. If
-you move the key, update `signing.keyPath` in `patchsync.workspace.json`.
+the key in your user profile (for example `%USERPROFILE%\.chunkferry\`) rather than in a shared or synced folder. If
+you move the key, update `signing.keyPath` in `chunkferry.workspace.json`.
 
 ### Back up the private key
 
@@ -73,25 +73,25 @@ Back the key up as soon as you create it (the CLI reminds you with warning `sign
 
 - A DPAPI-protected key (the Windows default) can only be read by the same Windows user on the same machine, so a
   copy of the file is not a backup once that machine or profile is gone. For an off-machine backup, create the key
-  with `patchsync keygen --plaintext` and store the PEM in a password manager or an encrypted offline store.
+  with `chunkferry keygen --plaintext` and store the PEM in a password manager or an encrypted offline store.
 - Keep at least two copies in different places, and never in the bucket, the workspace's source control or a chat.
 
 Decide between a DPAPI and a plaintext key **before you ship launchers**, because the launchers trust the key itself.
 If you want a portable key (backups, CI, a second machine), create it first and give it to quickstart:
-`patchsync keygen --out release.key --plaintext`, then `patchsync init <folder> --quickstart --key release.key ...`.
-`patchsync` has no command that exports a DPAPI key as a portable PEM; switching to a new key after launchers shipped is a
+`chunkferry keygen --out release.key --plaintext`, then `chunkferry init <folder> --quickstart --key release.key ...`.
+`chunkferry` has no command that exports a DPAPI key as a portable PEM; switching to a new key after launchers shipped is a
 [key rotation](#5-key-rotation).
 
 ### Why the private key is never uploaded
 
 The bucket and the CDN are exactly what signing protects against: anyone who can change files there could also take
 a private key stored there and sign whatever they want. `publish` uploads only the release objects (`bundles/`,
-`chunks.bin.zst`, `manifest.json.zst`, the `.sig` files and `channel.json`); the workspace, its keys and `.patchsync/` state are
+`chunks.bin.zst`, `manifest.json.zst`, the `.sig` files and `channel.json`); the workspace, its keys and `.chunkferry/` state are
 never uploaded. Clients only ever need the public key, which you ship inside the launcher.
 
-### CI: the `PATCHSYNC_SIGNING_KEY` environment variable
+### CI: the `CHUNKFERRY_SIGNING_KEY` environment variable
 
-In CI, store the private key as a secret and expose it as `PATCHSYNC_SIGNING_KEY`. The variable holds the PEM
+In CI, store the private key as a secret and expose it as `CHUNKFERRY_SIGNING_KEY`. The variable holds the PEM
 **text** of the private key (generate it with `keygen --plaintext`), not a file path. Every command that signs
 reads it when no key file is configured.
 
@@ -99,16 +99,16 @@ reads it when no key file is configured.
 
 ### Automatically on build and publish
 
-`patchsync build` and `patchsync publish` sign whenever a signing key is available:
+`chunkferry build` and `chunkferry publish` sign whenever a signing key is available:
 
-- With a `signing` section in `patchsync.workspace.json`, its keys are used and a missing key is an error.
-- Without one, `PATCHSYNC_SIGNING_KEY` is used when it is set. Otherwise the release is unsigned and the commands
+- With a `signing` section in `chunkferry.workspace.json`, its keys are used and a missing key is an error.
+- Without one, `CHUNKFERRY_SIGNING_KEY` is used when it is set. Otherwise the release is unsigned and the commands
   say so.
 
 ```json
 {
   "signing": {
-    "keyPath": "C:/Users/me/.patchsync/release-a.key",
+    "keyPath": "C:/Users/me/.chunkferry/release-a.key",
     "additionalKeyPaths": [],
     "trustedKeyPaths": ["keys/release-a.key.pub.pem"]
   }
@@ -117,7 +117,7 @@ reads it when no key file is configured.
 
 | Field | Meaning |
 | --- | --- |
-| `keyPath` | Private key file. Relative paths are resolved against the workspace root. Omit it to use `PATCHSYNC_SIGNING_KEY`. |
+| `keyPath` | Private key file. Relative paths are resolved against the workspace root. Omit it to use `CHUNKFERRY_SIGNING_KEY`. |
 | `additionalKeyPaths` | More private key files. Each adds its own entry to the `.sig` (key rotation). |
 | `trustedKeyPaths` | Public key files (one `PUBLIC KEY` PEM each) your clients trust. When set, a build or publish where none of the signing keys is among them fails before anything is built or uploaded, so a wrong key never reaches clients. When empty, the signing keys' own public halves are used. |
 
@@ -131,16 +131,16 @@ uploads no `.sig` at all. `publish` prints the key ids that signed, or an "Unsig
 shows the same line in its status bar, and its final line says `Publish completed — signed by <key ids>` or
 `Publish completed — UNSIGNED release`.
 
-### By hand: `patchsync sign`
+### By hand: `chunkferry sign`
 
 ```bash
-patchsync sign path/to/versions/1.2.0/manifest.json.zst --key release-a.key
-patchsync sign path/to/output-dir --key release-a.key            # every manifest.json.zst and channel.json under it
-patchsync sign path/to/manifest.json.zst --key a.key --key b.key     # two signatures in one .sig
-patchsync sign path/to/manifest.json.zst --key b.key --add           # keep existing entries, add b's
+chunkferry sign path/to/versions/1.2.0/manifest.json.zst --key release-a.key
+chunkferry sign path/to/output-dir --key release-a.key            # every manifest.json.zst and channel.json under it
+chunkferry sign path/to/manifest.json.zst --key a.key --key b.key     # two signatures in one .sig
+chunkferry sign path/to/manifest.json.zst --key b.key --add           # keep existing entries, add b's
 ```
 
-`--key` may be repeated. Without `--key`, `PATCHSYNC_SIGNING_KEY` is used. `--add` keeps the entries already in the
+`--key` may be repeated. Without `--key`, `CHUNKFERRY_SIGNING_KEY` is used. `--add` keeps the entries already in the
 `.sig` and adds or replaces the given keys' entries. Without `--add` the `.sig` is rewritten.
 
 `sign` is for release trees you host and upload yourself. It does not feed `publish`: `publish` re-signs with the
@@ -177,7 +177,7 @@ fetches both once more before it reports the failure. Launchers built on the SDK
 | `--channel-id <id>` | Refuses a `channel.json` that names another channel (`channel.mismatch`, exit 4). |
 
 ```bash
-patchsync patch --url https://cdn.example.com/prod/ --install C:/Games/MyShard --trusted-key release-a.key.pub.pem --channel-id prod
+chunkferry patch --url https://cdn.example.com/prod/ --install C:/Games/MyShard --trusted-key release-a.key.pub.pem --channel-id prod
 ```
 
 With a trusted key, `channel.json` is checked against `channel.json.sig` before it is read, and `manifest.json.zst`
@@ -197,7 +197,7 @@ more, and if it still fails nothing in the install is touched and the command ex
 What a rejected signature looks like (real output; `other.key.pub.pem` is a key that did not sign the release):
 
 ```
-$ patchsync patch --url ./cdn/prod --install ./install --trusted-key other.key.pub.pem
+$ chunkferry patch --url ./cdn/prod --install ./install --trusted-key other.key.pub.pem
 warning: Signature check of channel.json failed (NoTrustedSignature); fetching again in case a publish is in progress...
 error: channel.json is signed by an untrusted key: None of the 1 signature(s) is from a trusted key (signed by key id b94d30723df84214).
 hint: Check --trusted-key. Nothing was changed.
@@ -234,7 +234,7 @@ var options = new PatchClientOptions
     // Refuse another channel's channel.json served at this URL.
     ExpectedChannelId = "prod",
 };
-using var client = new PatchSyncClient(storage, options); // storage rooted at the channel URL
+using var client = new ChunkFerryClient(storage, options); // storage rooted at the channel URL
 
 // Reads channel.json (checked against channel.json.sig), then loads the current release (checked against
 // manifest.json.zst.sig and the manifest SHA-256 channel.json names). PatchAsync refuses a replayed older channel.json.
@@ -248,7 +248,7 @@ client API.
 - `PatchClientOptions.ParseTrustedKeys` takes one key per string, as a PEM block or the base64 of the
   SubjectPublicKeyInfo DER, which is convenient for keys stored as strings. `TrustedKey.FromPem` reads a `.pub.pem`
   file and refuses text with more than one `PUBLIC KEY` block.
-- `RequireSignature` defaults to `true`: with no keys the `PatchSyncClient` constructor throws, so a launcher whose
+- `RequireSignature` defaults to `true`: with no keys the `ChunkFerryClient` constructor throws, so a launcher whose
   key configuration is missing cannot silently accept unsigned releases. `false` is the explicit opt-out that turns
   verification off, even when keys are configured; use it only in development (unsigned local builds).
 - Failures throw `ManifestSignatureException` (a `ManifestVerificationException`) with `Reason` = `Missing`,
@@ -267,7 +267,7 @@ client API.
   signatures are required it must implement `IAuthenticatingManifestVerifier`, or its releases are refused. An
   `IAuthenticatingManifestVerifier` must throw unless it cryptographically verified the manifest bytes: returning
   normally marks the release authenticated.
-- The envelope primitives live in `PatchSync.Common.Signing`: `SignatureEnvelopeVerifier` checks a `.sig` against
+- The envelope primitives live in `ChunkFerry.Common.Signing`: `SignatureEnvelopeVerifier` checks a `.sig` against
   content and trusted keys, `EnvelopeSigner` produces entries with a `SigningKey`. Both serve `manifest.json.zst` and
   `channel.json`.
 
@@ -275,7 +275,7 @@ client API.
 
 Clients trust a fixed list of keys, so rotation goes through a period where both keys are trusted:
 
-1. Generate key B: `patchsync keygen --out release-b.key`.
+1. Generate key B: `chunkferry keygen --out release-b.key`.
 2. Ship launcher builds that trust both A and B.
 3. Publish with both keys, so every `.sig` carries an entry from A and one from B. Old launchers that trust only A
    still verify through A's entry, and new launchers verify through either. A's signature over the same bytes is
@@ -284,10 +284,10 @@ Clients trust a fixed list of keys, so rotation goes through a period where both
      `trustedKeyPaths` if you list trusted keys. Every publish from then on signs `manifest.json.zst` and `channel.json`
      with both keys. Do not use `sign --add` for published releases: `publish` re-signs with the workspace keys and
      drops entries it did not make.
-   - **Hand-hosted trees** (you upload the files yourself): `patchsync sign <dir> --key A --key B`, or
-     `patchsync sign <dir> --key B --add` to append B to the existing envelopes, then upload the `.sig` files.
+   - **Hand-hosted trees** (you upload the files yourself): `chunkferry sign <dir> --key A --key B`, or
+     `chunkferry sign <dir> --key B --add` to append B to the existing envelopes, then upload the `.sig` files.
 4. When the old launchers are gone, sign with B only: set `keyPath` to B, remove it from `additionalKeyPaths`, and
-   remove A from `trustedKeyPaths` (by hand: `patchsync sign <dir> --key B`).
+   remove A from `trustedKeyPaths` (by hand: `chunkferry sign <dir> --key B`).
 
 If a private key leaks, start this procedure at once and ship launchers that no longer trust the leaked key. Until
 those launchers are installed, anyone with the leaked key can sign releases that old launchers accept.

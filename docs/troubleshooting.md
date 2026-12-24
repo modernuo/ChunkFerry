@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Every `patchsync` command ends with an exit code, and every failure has a stable error code (`error.code` with
+Every `chunkferry` command ends with an exit code, and every failure has a stable error code (`error.code` with
 `--json`, or the `error:` line on stderr) plus a `hint:` that says what to do. This page explains each exit code and
 the problems shard owners run into most. The tables of all exit codes and all error and warning codes are in the CLI
 reference: [exit codes](cli-reference.md#exit-codes), [error and warning codes](cli-reference.md#error-and-warning-codes).
@@ -8,7 +8,7 @@ reference: [exit codes](cli-reference.md#exit-codes), [error and warning codes](
 To see more:
 
 - Add `--json` to get one machine-readable object with `error.code`, `error.message`, `error.hint` and `warnings`.
-- Set `PATCHSYNC_DEBUG=1` to print the stack trace of an unexpected error (`internal.unexpected`) on stderr.
+- Set `CHUNKFERRY_DEBUG=1` to print the stack trace of an unexpected error (`internal.unexpected`) on stderr.
 
 ## Exit codes
 
@@ -29,14 +29,14 @@ The command ran but could not finish. The error code says why; common ones:
 | `publish.versionConflict` | The CDN already holds this version with different content. | Publish under a new version number; `--force` only if you know no player has fetched it. |
 | `promote.targetLive` | `promote` would replace the live version of the target channel. | Promote under a new version name with `--as`. |
 | `rollback.notOnRemote` | The version's files are no longer on the CDN. | Publish it again, or roll back to a version that is still there. |
-| `install.locked` | Another PatchSync process is using the install. | See [install locked](#install-locked). |
+| `install.locked` | Another ChunkFerry process is using the install. | See [install locked](#install-locked). |
 | `install.diskFull` | Not enough free space for the update. | See [not enough disk space](#not-enough-disk-space). |
 | `install.filesInUse`, `install.pendingCommit` | The game, or a scanner, holds files open. | See [files locked by the game or antivirus](#files-locked-by-the-game-or-antivirus). |
 
 ### exit 2: `Usage`
 
 The command line is wrong: an unknown option, a missing required value, an invalid version name, or an unknown command. Run
-`patchsync <command> --help`. With `--json` and no command at all you also get exit 2 (`usage.noCommand`).
+`chunkferry <command> --help`. With `--json` and no command at all you also get exit 2 (`usage.noCommand`).
 
 ### exit 3: `NotConfigured`
 
@@ -44,12 +44,12 @@ Something the command needs is not set up:
 
 | Code | Cause | Fix |
 |---|---|---|
-| `workspace.notFound` | No `patchsync.workspace.json` in the folder or any parent. | `cd` into the workspace, pass `--workspace <folder>`, or run `patchsync init`. |
+| `workspace.notFound` | No `chunkferry.workspace.json` in the folder or any parent. | `cd` into the workspace, pass `--workspace <folder>`, or run `chunkferry init`. |
 | `workspace.corrupt` | A workspace file does not parse. The message names it. | Restore the file from a backup or source control. |
-| `workspace.invalid` | `patchsync.workspace.json` parses but a value is wrong. | Fix the field the message names. |
-| `credentials.missing` | No S3 credentials in the environment or the credential store, and no terminal to ask in. | Set `PATCHSYNC_S3_ACCESS_KEY` and `PATCHSYNC_S3_SECRET_KEY`, or run `publish` once in a terminal and save them. See [credentials](shard-owner-quickstart.md#credentials). |
+| `workspace.invalid` | `chunkferry.workspace.json` parses but a value is wrong. | Fix the field the message names. |
+| `credentials.missing` | No S3 credentials in the environment or the credential store, and no terminal to ask in. | Set `CHUNKFERRY_S3_ACCESS_KEY` and `CHUNKFERRY_S3_SECRET_KEY`, or run `publish` once in a terminal and save them. See [credentials](shard-owner-quickstart.md#credentials). |
 | `signing.keyUnavailable` | The configured private key cannot be loaded (missing file, or a DPAPI key from another Windows user or machine). | Restore the key from your backup, or point `signing.keyPath` at it. |
-| `publish.profileMissing` | The channel has no publish profile, or `--target` names an unknown one. | Run `patchsync init --endpoint ... --bucket ... --public-url ...`, or use `--target dir:<folder>`. |
+| `publish.profileMissing` | The channel has no publish profile, or `--target` names an unknown one. | Run `chunkferry init --endpoint ... --bucket ... --public-url ...`, or use `--target dir:<folder>`. |
 | `trust.keyInvalid` | A `--trusted-key` file is not an ECDSA P-256 public key. | Pass the `.pub.pem` file, not the private key. |
 | `trust.keyRequired` | `patch`, `repair`, `scan` or `verify` got no `--trusted-key`. Player tools fail closed. | Pass `--trusted-key <file>.pub.pem` (`keygen` and `init --quickstart` write it). Only for an unsigned development channel, pass `--allow-unsigned`. |
 
@@ -86,12 +86,12 @@ or redirected more than five times; it is not retried. Fix the CDN or bucket rul
 ### exit 6: `IntegrityMismatch`
 
 `verify` found managed files that are missing, damaged or outdated; the list is in the output (`data` with `--json`).
-Run `patchsync repair` with the same `--url` and `--install` to restore them.
+Run `chunkferry repair` with the same `--url` and `--install` to restore them.
 
 ### exit 7: `UpdatesPending`
 
 `scan --fail-if-outdated` found that the install is not up to date. This is a result, not an error: scripts use it to
-decide whether to run `patchsync patch`.
+decide whether to run `chunkferry patch`.
 
 ### exit 130: `Cancelled`
 
@@ -108,17 +108,17 @@ the file and its `.sig` once more, in case a publish was in progress.
 
 | Message (code) | Cause | Fix |
 |---|---|---|
-| `... is signed by an untrusted key ... (signed by key id <id>)` (`release.untrustedSigner`) | The release was signed by a key the client does not trust. | Compare the key id with your public key (`patchsync keygen` and `init --quickstart` print it). Pass the right `.pub.pem`, or publish with the key your launchers trust. |
-| `The signature on <file> is invalid ...` (`release.signatureInvalid`) | The file changed after it was signed: edited by hand, rewritten by a CDN rule, or tampered with. | Re-publish with `patchsync publish`, which signs the exact bytes it uploads. Make sure no CDN feature rewrites JSON. |
-| `The release is not signed (<file>.sig missing)` (`release.unsigned`) | The workspace had no signing key when it published. | Configure a key (`patchsync init --key <file>`, or `PATCHSYNC_SIGNING_KEY`) and publish again. |
-| `The signature file <file>.sig is not valid` (`release.signatureMalformed`) | The `.sig` was damaged or is not a PatchSync signature file. | Re-publish. |
+| `... is signed by an untrusted key ... (signed by key id <id>)` (`release.untrustedSigner`) | The release was signed by a key the client does not trust. | Compare the key id with your public key (`chunkferry keygen` and `init --quickstart` print it). Pass the right `.pub.pem`, or publish with the key your launchers trust. |
+| `The signature on <file> is invalid ...` (`release.signatureInvalid`) | The file changed after it was signed: edited by hand, rewritten by a CDN rule, or tampered with. | Re-publish with `chunkferry publish`, which signs the exact bytes it uploads. Make sure no CDN feature rewrites JSON. |
+| `The release is not signed (<file>.sig missing)` (`release.unsigned`) | The workspace had no signing key when it published. | Configure a key (`chunkferry init --key <file>`, or `CHUNKFERRY_SIGNING_KEY`) and publish again. |
+| `The signature file <file>.sig is not valid` (`release.signatureMalformed`) | The `.sig` was damaged or is not a ChunkFerry signature file. | Re-publish. |
 
 See [signing and keys](signing-and-keys.md) for key rotation and what each part of a signature means.
 
 ### Install locked
 
-`install.locked` (exit 1): "Another PatchSync operation (a launcher or the CLI) is using this install." Only one
-PatchSync process can work on an install at a time. The lock is the file `.patchsync/lock` inside the install, held
+`install.locked` (exit 1): "Another ChunkFerry operation (a launcher or the CLI) is using this install." Only one
+ChunkFerry process can work on an install at a time. The lock is the file `.chunkferry/lock` inside the install, held
 open while the operation runs; the operating system releases it when that process exits, even after a crash, so a
 leftover lock file does not block anything. Close the other launcher or CLI window and run again. On network drives
 file locking is unreliable, so do not share one install between machines.
@@ -127,7 +127,7 @@ file locking is unreliable, so do not share one install between machines.
 
 `install.diskFull` (exit 1): "Not enough disk space: X needed, Y available. Nothing was downloaded." Before it
 downloads anything, `patch` checks that the install's drive has room for the data it must stage plus a 64 MiB margin.
-Free some space and run again. `patchsync scan` shows the same numbers in advance:
+Free some space and run again. `chunkferry scan` shows the same numbers in advance:
 
 ```
 Update required: download about 117.5 KB in 1 request(s), reuse 225.4 KB locally, resume 0 B, needs 294.0 KB free (965.71 GB available).
@@ -137,16 +137,16 @@ Free space required, including the 64.0 MB margin: 64.3 MB.
 ### Server ignores ranges
 
 `network.cdnError` (exit 5), with a message such as `Range request bytes=<from>-<to> was answered with 200 (full
-body); expected 206.` PatchSync downloads bundles with HTTP range requests and accepts only a `206 Partial Content` answer
+body); expected 206.` ChunkFerry downloads bundles with HTTP range requests and accepts only a `206 Partial Content` answer
 whose `Content-Range` and length match exactly what it asked for, with no `Content-Encoding`. A host that ignores the
 `Range` header, rounds ranges, or compresses the response is refused rather than trusted. Causes and fixes:
 
 - A CDN or proxy feature compresses or transforms responses. Turn off compression and any "optimisation" for
   `bundles/`. See your [hosting guide](README.md#hosting).
 - The origin or CDN does not support range requests for that path. Check with a test patch into an empty folder:
-  `patchsync patch --url <channel-url> --install <empty-test-folder> --trusted-key <key>.pub.pem`.
+  `chunkferry patch --url <channel-url> --install <empty-test-folder> --trusted-key <key>.pub.pem`.
 - `--multi-range` (or `HttpStorageProvider(uri, supportsMultiRange: true)` in a launcher) on a host that does not
-  answer multipart range requests: PatchSync falls back to one range per request and reports
+  answer multipart range requests: ChunkFerry falls back to one range per request and reports
   `multirange-unsupported`. Leave multi-range off unless you have tested it on your host.
 
 ### Files locked by the game or antivirus
@@ -166,11 +166,11 @@ If a scanner keeps locking files, add the game folder to its exclusions or wait 
 
 Every step is resumable, so after a crash, a power cut or a killed process you run the same command again:
 
-- **`patch`**: downloaded chunks are verified and kept under `.patchsync/staging/` in the install, and the switch to
-  the new files is driven by a journal (`.patchsync/journal.json`). The next run first finishes or undoes a
+- **`patch`**: downloaded chunks are verified and kept under `.chunkferry/staging/` in the install, and the switch to
+  the new files is driven by a journal (`.chunkferry/journal.json`). The next run first finishes or undoes a
   half-applied update (the `patch: recovering` step), then downloads only what is still missing. No file is left
-  half old, half new. Do not delete `.patchsync/` while an update is pending: it holds that journal.
-- **`publish`**: run `patchsync publish` again. A bare `publish` picks up a version whose publish failed or was
+  half old, half new. Do not delete `.chunkferry/` while an update is pending: it holds that journal.
+- **`publish`**: run `chunkferry publish` again. A bare `publish` picks up a version whose publish failed or was
   interrupted, skips objects that are already uploaded, and writes `channel.json` last, so players never see a
   version whose files are not all there.
 - **`init --quickstart`**: run it again with the same arguments; it reuses the key and the build it already made.
@@ -181,13 +181,13 @@ Every step is resumable, so after a crash, a power cut or a killed process you r
 `channels/<target>/.promote-<id>/`, moves the target version's files aside to
 `channels/<target>/versions/.promote-backup-<id>/`, moves the copy in, then deletes both folders. If the process
 dies during the swap (crash, power cut, killed), the backup stays and the version folder may be half replaced.
-Nothing recovers this automatically. With no other `patchsync` command running on the workspace:
+Nothing recovers this automatically. With no other `chunkferry` command running on the workspace:
 
 - To keep the version as it was before the promote: delete everything in `channels/<target>/versions/<version>/`
   except `.build.lock`, move the contents of `.promote-backup-<id>/` into it, then delete `.promote-backup-<id>/`
   and `channels/<target>/.promote-<id>/`.
 - To finish the promote instead: delete `.promote-backup-<id>/` and `channels/<target>/.promote-<id>/`, and run the
-  same `patchsync promote ... --force` again.
+  same `chunkferry promote ... --force` again.
 
 A backup only exists for a promote that replaced a version; nothing was published by the interrupted promote, so
 players are not affected.
@@ -207,7 +207,7 @@ These are known behaviours of 1.0, not bugs to report:
   channel; the list only grows.
 - **The first index reads format files twice.** The first time the client indexes an install, it reads files that a
   format plugin handles (`.uop` containers, client packs) twice, so that run is slower than later ones.
-- **FIFO and device files are not managed.** PatchSync does not manage named pipes (FIFOs) or device files inside an
+- **FIFO and device files are not managed.** ChunkFerry does not manage named pipes (FIFOs) or device files inside an
   install.
 - **An interrupted `promote --force` is not recovered automatically.** It leaves a `.promote-backup-<id>` folder in
   the target channel's `versions/`; see [Promote interrupted](#promote-interrupted) for the manual recovery.

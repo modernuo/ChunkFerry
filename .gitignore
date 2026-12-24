@@ -489,7 +489,7 @@ internal-docs/
 .superpowers/
 
 # Source folders named Release (release format model)
-!PatchSync.*/Release/
+!ChunkFerry.*/Release/
 
 # tools/release holds tracked release scripts, not build output
 !tools/release/

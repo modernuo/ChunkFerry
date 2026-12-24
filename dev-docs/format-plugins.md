@@ -1,13 +1,13 @@
 # Format plugins
 
-A format plugin teaches PatchSync where the meaningful pieces of a container file are, so an unchanged piece is
+A format plugin teaches ChunkFerry where the meaningful pieces of a container file are, so an unchanged piece is
 copied from the player's local file instead of downloaded, even when the container around it was rewritten. 1.0
-ships two: `uop-v1` (`PatchSync.Formats.Uop`, UO `.uop` containers) and `uopack-v1` (`PatchSync.Formats.UoPack`,
+ships two: `uop-v1` (`ChunkFerry.Formats.Uop`, UO `.uop` containers) and `uopack-v1` (`ChunkFerry.Formats.UoPack`,
 ModernUO client packs).
 
 ## Contract
 
-`IFormatPlugin` (`PatchSync.SDK/Formats/IFormatPlugin.cs`) is an `IChunkListProvider` with head detection:
+`IFormatPlugin` (`ChunkFerry.SDK/Formats/IFormatPlugin.cs`) is an `IChunkListProvider` with head detection:
 
 ```csharp
 public interface IFormatPlugin : IChunkListProvider
@@ -18,7 +18,7 @@ public interface IFormatPlugin : IChunkListProvider
 }
 ```
 
-(`FormatId` and `GetChunks` come from `IChunkListProvider` in `PatchSync.SDK/Release`.) A plugin only cuts a file into chunks. Fetch,
+(`FormatId` and `GetChunks` come from `IChunkListProvider` in `ChunkFerry.SDK/Release`.) A plugin only cuts a file into chunks. Fetch,
 staging, journal and commit are the plain engine's, so a plugin cannot break crash safety or containment.
 
 Rules every plugin must follow:
@@ -30,13 +30,13 @@ Rules every plugin must follow:
   allocating.
 - **Never throw for bad data.** A file the plugin cannot parse is cut by `UnitTiler.Opaque`, exactly as the default
   chunker would.
-- **Depends only on the SDK and Common.** `PatchSync.Formats.UoPack` reads only what the published pack format
+- **Depends only on the SDK and Common.** `ChunkFerry.Formats.UoPack` reads only what the published pack format
   documents and does not reference ClassicUO.
 
 ## Units and tiling
 
 A plugin lists `FormatUnit(Offset, Length, Splittable)` ranges and passes them to `UnitTiler.Tile`
-(`PatchSync.SDK/Formats/UnitTiler.cs`), which owns the frozen tiling rules:
+(`ChunkFerry.SDK/Formats/UnitTiler.cs`), which owns the frozen tiling rules:
 
 - Bytes between units are FastCDC-chunked, each gap on its own.
 - A unit up to 4 MiB (or up to `MaxSize` if splittable) is one chunk; a longer one is FastCDC-chunked inside its
@@ -80,6 +80,6 @@ other exception, any exception from `Detect`, or a list that does not tile the f
 ## Registering
 
 Launchers add plugins to `PatchClientOptions.Formats`; the CLI registers both in
-`PatchSync.CLI/Formats/DefaultFormats.cs`. A new plugin needs: its package, a frozen id, tiling and Detect tests on
+`ChunkFerry.CLI/Formats/DefaultFormats.cs`. A new plugin needs: its package, a frozen id, tiling and Detect tests on
 synthetic files (plus real-data tests gated on an environment variable), a fuzz-style test for malformed input,
 and a [benchmark](benchmarks.md) row showing plugin wire bytes ≤ plain.

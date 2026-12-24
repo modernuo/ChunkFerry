@@ -1,0 +1,9 @@
+#nullable enable
+const ChunkFerry.Formats.Uop.UopFormat.Id = "uop-v1" -> string!
+ChunkFerry.Formats.Uop.UopFormat
+ChunkFerry.Formats.Uop.UopFormat.Detect(string! relativePath, System.ReadOnlySpan<byte> head) -> bool
+ChunkFerry.Formats.Uop.UopFormat.FormatId.get -> string!
+ChunkFerry.Formats.Uop.UopFormat.GetChunks(System.IO.Stream! file, ChunkFerry.Common.Chunking.ChunkingOptions! options) -> System.Collections.Generic.IEnumerable<ChunkFerry.Common.Chunking.ChunkBoundary>!
+ChunkFerry.Formats.Uop.UopFormat.UopFormat() -> void
+ChunkFerry.Formats.Uop.UopPresets
+static ChunkFerry.Formats.Uop.UopPresets.VanillaUo.get -> ChunkFerry.Common.Release.ManagedSet!

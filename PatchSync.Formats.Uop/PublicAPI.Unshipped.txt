@@ -1,9 +1,0 @@
-#nullable enable
-const PatchSync.Formats.Uop.UopFormat.Id = "uop-v1" -> string!
-PatchSync.Formats.Uop.UopFormat
-PatchSync.Formats.Uop.UopFormat.Detect(string! relativePath, System.ReadOnlySpan<byte> head) -> bool
-PatchSync.Formats.Uop.UopFormat.FormatId.get -> string!
-PatchSync.Formats.Uop.UopFormat.GetChunks(System.IO.Stream! file, PatchSync.Common.Chunking.ChunkingOptions! options) -> System.Collections.Generic.IEnumerable<PatchSync.Common.Chunking.ChunkBoundary>!
-PatchSync.Formats.Uop.UopFormat.UopFormat() -> void
-PatchSync.Formats.Uop.UopPresets
-static PatchSync.Formats.Uop.UopPresets.VanillaUo.get -> PatchSync.Common.Release.ManagedSet!
