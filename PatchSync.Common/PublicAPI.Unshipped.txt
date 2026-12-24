@@ -5,9 +5,10 @@ const PatchSync.Common.Release.GlobPattern.MaxLength = 260 -> int
 const PatchSync.Common.Release.GlobPattern.MaxSegments = 32 -> int
 const PatchSync.Common.Release.ManagedScope.MaxRules = 256 -> int
 const PatchSync.Common.Release.ReleaseLayout.BundlesDirectory = "bundles" -> string!
-const PatchSync.Common.Release.ReleaseLayout.ChunkTableFileName = "chunks.bin" -> string!
-const PatchSync.Common.Release.ReleaseLayout.ManifestFileName = "manifest.json" -> string!
+const PatchSync.Common.Release.ReleaseLayout.ChunkTableFileName = "chunks.bin.zst" -> string!
+const PatchSync.Common.Release.ReleaseLayout.ManifestFileName = "manifest.json.zst" -> string!
 const PatchSync.Common.Release.ReleaseManifest.CurrentSchemaVersion = 1 -> int
+const PatchSync.Common.Release.ReleaseMetadata.MaxManifestSize = 67108864 -> long
 const PatchSync.Common.Release.ReleaseValidator.ChunkingAlgorithm = "fastcdc-v1" -> string!
 const PatchSync.Common.Release.ReleaseValidator.MaxChunkSize = 4194304 -> int
 const PatchSync.Common.Release.ReleaseValidator.MaxChunkTableSize = 536870912 -> long
@@ -125,13 +126,15 @@ PatchSync.Common.Manifest.UpdateStrategy.HashCheck = 2 -> PatchSync.Common.Manif
 PatchSync.Common.Manifest.UpdateStrategy.UpdateIfNotModified = 5 -> PatchSync.Common.Manifest.UpdateStrategy
 PatchSync.Common.Release.BundleRef
 PatchSync.Common.Release.BundleRef.<Clone>$() -> PatchSync.Common.Release.BundleRef!
-PatchSync.Common.Release.BundleRef.BundleRef(string! Path, long Size) -> void
-PatchSync.Common.Release.BundleRef.Deconstruct(out string! Path, out long Size) -> void
 PatchSync.Common.Release.BundleRef.Equals(PatchSync.Common.Release.BundleRef? other) -> bool
 PatchSync.Common.Release.BundleRef.Path.get -> string!
 PatchSync.Common.Release.BundleRef.Path.init -> void
 PatchSync.Common.Release.BundleRef.Size.get -> long
 PatchSync.Common.Release.BundleRef.Size.init -> void
+PatchSync.Common.Release.BundleRef.BundleRef(string! Path, long Size, string? Version = null) -> void
+PatchSync.Common.Release.BundleRef.Deconstruct(out string! Path, out long Size, out string? Version) -> void
+PatchSync.Common.Release.BundleRef.Version.get -> string?
+PatchSync.Common.Release.BundleRef.Version.init -> void
 PatchSync.Common.Release.BundleWriter
 PatchSync.Common.Release.BundleWriter.Append(System.ReadOnlySpan<byte> frame) -> (int Bundle, long Offset)
 PatchSync.Common.Release.BundleWriter.BundleWriter(string! bundlesDirectory, long targetBundleSize) -> void
@@ -183,8 +186,7 @@ PatchSync.Common.Release.ChunkTableRef
 PatchSync.Common.Release.ChunkTableRef.<Clone>$() -> PatchSync.Common.Release.ChunkTableRef!
 PatchSync.Common.Release.ChunkTableRef.ChunkCount.get -> int
 PatchSync.Common.Release.ChunkTableRef.ChunkCount.init -> void
-PatchSync.Common.Release.ChunkTableRef.ChunkTableRef(string! Path, long Size, string! Sha256, int ChunkCount) -> void
-PatchSync.Common.Release.ChunkTableRef.Deconstruct(out string! Path, out long Size, out string! Sha256, out int ChunkCount) -> void
+PatchSync.Common.Release.ChunkTableRef.ChunkTableRef(string! Path, long Size, string! Sha256, int ChunkCount, long RawSize) -> void
 PatchSync.Common.Release.ChunkTableRef.Equals(PatchSync.Common.Release.ChunkTableRef? other) -> bool
 PatchSync.Common.Release.ChunkTableRef.Path.get -> string!
 PatchSync.Common.Release.ChunkTableRef.Path.init -> void
@@ -192,6 +194,9 @@ PatchSync.Common.Release.ChunkTableRef.Sha256.get -> string!
 PatchSync.Common.Release.ChunkTableRef.Sha256.init -> void
 PatchSync.Common.Release.ChunkTableRef.Size.get -> long
 PatchSync.Common.Release.ChunkTableRef.Size.init -> void
+PatchSync.Common.Release.ChunkTableRef.Deconstruct(out string! Path, out long Size, out string! Sha256, out int ChunkCount, out long RawSize) -> void
+PatchSync.Common.Release.ChunkTableRef.RawSize.get -> long
+PatchSync.Common.Release.ChunkTableRef.RawSize.init -> void
 PatchSync.Common.Release.GlobPattern
 PatchSync.Common.Release.GlobPattern.IsMatch(string! relativePath) -> bool
 PatchSync.Common.Release.GlobPattern.Pattern.get -> string!
@@ -234,6 +239,8 @@ PatchSync.Common.Release.ReleaseFile.<Clone>$() -> PatchSync.Common.Release.Rele
 PatchSync.Common.Release.ReleaseFile.BaseHash.get -> string?
 PatchSync.Common.Release.ReleaseFile.BaseHash.init -> void
 PatchSync.Common.Release.ReleaseFile.Equals(PatchSync.Common.Release.ReleaseFile? other) -> bool
+PatchSync.Common.Release.ReleaseFile.Executable.get -> bool
+PatchSync.Common.Release.ReleaseFile.Executable.init -> void
 PatchSync.Common.Release.ReleaseFile.Format.get -> string?
 PatchSync.Common.Release.ReleaseFile.Format.init -> void
 PatchSync.Common.Release.ReleaseFile.IsStrategyOverride.get -> bool
@@ -271,6 +278,7 @@ PatchSync.Common.Release.ReleaseManifest.SchemaVersion.init -> void
 PatchSync.Common.Release.ReleaseManifest.Version.get -> string!
 PatchSync.Common.Release.ReleaseManifest.Version.init -> void
 PatchSync.Common.Release.ReleaseManifestJson
+PatchSync.Common.Release.ReleaseMetadata
 PatchSync.Common.Release.ReleaseValidator
 PatchSync.Common.Signing.EnvelopeSigner
 PatchSync.Common.Signing.KeyId
@@ -378,6 +386,10 @@ static PatchSync.Common.Release.ReleaseLayout.VersionPrefix(string! version) -> 
 static PatchSync.Common.Release.ReleaseManifest.operator !=(PatchSync.Common.Release.ReleaseManifest? left, PatchSync.Common.Release.ReleaseManifest? right) -> bool
 static PatchSync.Common.Release.ReleaseManifest.operator ==(PatchSync.Common.Release.ReleaseManifest? left, PatchSync.Common.Release.ReleaseManifest? right) -> bool
 static PatchSync.Common.Release.ReleaseManifestJson.TypeInfo.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<PatchSync.Common.Release.ReleaseManifest!>!
+static PatchSync.Common.Release.ReleaseMetadata.DecodeChunkTable(System.ReadOnlySpan<byte> file, PatchSync.Common.Release.ChunkTableRef! pin, int expectedFileCount) -> PatchSync.Common.Release.ChunkTable!
+static PatchSync.Common.Release.ReleaseMetadata.DecodeManifest(System.ReadOnlySpan<byte> file) -> PatchSync.Common.Release.ReleaseManifest!
+static PatchSync.Common.Release.ReleaseMetadata.EncodeChunkTable(System.Collections.Generic.IReadOnlyList<PatchSync.Common.Release.ChunkRecord>! chunks, System.Collections.Generic.IReadOnlyList<int[]!>! fileChunks) -> (byte[]! File, PatchSync.Common.Release.ChunkTableRef! Pin)
+static PatchSync.Common.Release.ReleaseMetadata.EncodeManifest(PatchSync.Common.Release.ReleaseManifest! manifest) -> byte[]!
 static PatchSync.Common.Release.ReleaseValidator.IsValidVersion(string? version) -> bool
 static PatchSync.Common.Release.ReleaseValidator.MaxChunkLength(string? format, int chunkingMaxSize) -> int
 static PatchSync.Common.Release.ReleaseValidator.Validate(PatchSync.Common.Release.ReleaseManifest! manifest) -> void

@@ -192,6 +192,7 @@ internal sealed class PatchEngine
             var upToDate = InstallStateTransition.Next(state, release, plan.Decisions, _options.Time.GetUtcNow().UtcDateTime);
             await upToDate.SaveAsync(root, ct).ConfigureAwait(false);
             SaveCache(root, cache, warnings);
+            RestoreExecutableBits(root, release, plan, warnings);
             ReportCompleted(progress, new PatchEngineProgress(PatchEnginePhase.Complete), warnings);
             return new RunOutcome(new PatchResult
             {
@@ -218,7 +219,7 @@ internal sealed class PatchEngine
         var counters = new Counters(plan);
         progress?.Report(counters.Snapshot(PatchEnginePhase.Staging));
         await staging.PrepareAsync(plan, ct).ConfigureAwait(false);
-        staging.CopyTargetModes(plan, root, warnings);
+        staging.SetModes(plan, root, warnings);
         var demoted = await staging.CopyLocalSlotsAsync(plan, index, _options.MaxConcurrency, ct).ConfigureAwait(false);
         if (demoted.Count > 0) plan = PatchPlanner.Replan(plan, demoted);
         counters.LocalCopied(plan.Summary.BytesFromLocal);
@@ -281,6 +282,7 @@ internal sealed class PatchEngine
         UpdateCacheForCommitted(root, plan, cache);
         foreach (var path in plan.Deletes) cache.Remove(path);
         SaveCache(root, cache, warnings);
+        RestoreExecutableBits(root, release, plan, warnings);
 
         ReportCompleted(progress, counters.Snapshot(PatchEnginePhase.Complete) with { FilesComplete = plan.Staged.Count }, warnings);
         return new RunOutcome(new PatchResult
@@ -300,6 +302,30 @@ internal sealed class PatchEngine
             FilesDeleted = replay.Deleted,
             FetchedChunks = fetched,
         }, plan);
+    }
+
+    /// <summary>
+    /// Unix only: makes flagged files whose content was already right executable again (staged ones got the bits before the
+    /// commit). Runs on every patch and repair, so an interrupted run is completed by the next one.
+    /// </summary>
+    private static void RestoreExecutableBits(string root, LoadedRelease release, PatchPlan plan, List<PatchWarning> warnings)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        foreach (var file in release.Manifest.Files)
+        {
+            if (!file.Executable || plan.Decisions[file.Path] != FileDecision.UpToDate) continue;
+            if (InstallPathGuard.FindLink(root, file.Path, includeLeaf: true) is not null) continue;
+            var path = ManifestPath.Resolve(root, file.Path);
+            try
+            {
+                var mode = File.GetUnixFileMode(path);
+                if ((mode & UnixFileMode.UserExecute) == 0) File.SetUnixFileMode(path, UnixModes.WithExecute(mode));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                warnings.Add(new PatchWarning(file.Path, $"Could not make the file executable: {ex.Message}"));
+            }
+        }
     }
 
     /// <summary>

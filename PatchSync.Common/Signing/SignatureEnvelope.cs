@@ -21,7 +21,7 @@ internal static class SignatureAlgorithms
 /// </summary>
 public static class SignatureEnvelope
 {
-    /// <summary>Suffix of the envelope file beside a signed file: <c>manifest.json.sig</c>, <c>channel.json.sig</c>.</summary>
+    /// <summary>Suffix of the envelope file beside a signed file: <c>manifest.json.zst.sig</c>, <c>channel.json.sig</c>.</summary>
     public const string SignatureSuffix = ".sig";
 
     /// <summary>Largest envelope accepted or written, in bytes.</summary>

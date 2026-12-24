@@ -81,7 +81,7 @@ public sealed class QuickstartServiceTests : IDisposable
     private string[] ManifestPaths(string version, string? workspace = null)
     {
         var manifestPath = WorkspaceManager.ForPath(workspace ?? Workspace).GetManifestPath("prod", version);
-        var manifest = JsonSerializer.Deserialize(File.ReadAllText(manifestPath), ReleaseManifestJsonContext.Default.ReleaseManifest)!;
+        var manifest = ReleaseMetadata.DecodeManifest(File.ReadAllBytes(manifestPath));
         return [.. manifest.Files.Select(f => f.Path).Order(StringComparer.Ordinal)];
     }
 
@@ -101,7 +101,7 @@ public sealed class QuickstartServiceTests : IDisposable
         Assert.False(qs.BuildReused);
         Assert.Equal(new Uri(Path.Combine(Cdn, "prod")).AbsoluteUri, qs.ChannelUrl);
         Assert.True(File.Exists(Path.Combine(Cdn, "prod", "channel.json.sig")));
-        Assert.True(File.Exists(Path.Combine(Cdn, "prod", "versions", "1.0.0", "manifest.json.sig")));
+        Assert.True(File.Exists(Path.Combine(Cdn, "prod", "versions", "1.0.0", "manifest.json.zst.sig")));
         Assert.Equal(["init", "keygen", "build", "publish"],
             progress.OfType<OwnerNotice>().Where(n => n.Operation == "quickstart").Select(n => n.Message["quickstart: ".Length..]));
 

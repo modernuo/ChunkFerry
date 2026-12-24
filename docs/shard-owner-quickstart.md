@@ -240,7 +240,7 @@ Next: patchsync publish --channel prod --version 1.0.1
 C:\work\shard> patchsync publish --target dir:../cdn
 Published prod/1.0.1: 4 uploaded (344.6 KB), 0 already there.
 Signed by: b94d30723df84214
-Manifest:     C:\work\cdn\prod\versions\1.0.1\manifest.json
+Manifest:     C:\work\cdn\prod\versions\1.0.1\manifest.json.zst
 channel.json: C:\work\cdn\prod\channel.json
 Players now receive this version.
 ```

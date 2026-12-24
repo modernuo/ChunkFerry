@@ -36,8 +36,8 @@ public sealed class VersionFileInfo
 
 /// <summary>
 /// Inspects and edits the file strategies of a built version. Strategy edits rewrite only
-/// <see cref="ReleaseFile.Strategy"/> / <see cref="ReleaseFile.IsStrategyOverride"/> in manifest.json: chunks do not
-/// depend on the strategy, so chunks.bin and the bundles stay valid. Changing the file set needs a rebuild.
+/// <see cref="ReleaseFile.Strategy"/> / <see cref="ReleaseFile.IsStrategyOverride"/> in manifest.json.zst: chunks do not
+/// depend on the strategy, so chunks.bin.zst and the bundles stay valid. Changing the file set needs a rebuild.
 /// </summary>
 public sealed class FileOperationsService
 {
@@ -248,12 +248,12 @@ public sealed class FileOperationsService
 
     private static async Task<ReleaseManifest?> LoadManifestAsync(string path, CancellationToken cancellationToken)
     {
-        await using var stream = File.OpenRead(path);
+        var bytes = await File.ReadAllBytesAsync(path, cancellationToken);
         try
         {
-            return await JsonSerializer.DeserializeAsync(stream, ReleaseManifestJson.TypeInfo, cancellationToken);
+            return ReleaseMetadata.DecodeManifest(bytes);
         }
-        catch (JsonException ex)
+        catch (InvalidReleaseException ex)
         {
             throw new WorkspaceException($"'{path}' is not a valid manifest: {ex.Message}", ex);
         }
@@ -281,10 +281,7 @@ public sealed class FileOperationsService
         // Same validation the loader applies, so a bad edit never reaches disk.
         ReleaseValidator.Validate(manifest);
         var tempPath = path + ".tmp";
-        await using (var stream = File.Create(tempPath))
-        {
-            await JsonSerializer.SerializeAsync(stream, manifest, ReleaseManifestJson.TypeInfo, cancellationToken);
-        }
+        await File.WriteAllBytesAsync(tempPath, ReleaseMetadata.EncodeManifest(manifest), cancellationToken);
         File.Move(tempPath, path, overwrite: true);
         // The signature covers the old bytes; publish signs the edited manifest again.
         File.Delete(path + SignatureEnvelope.SignatureSuffix);

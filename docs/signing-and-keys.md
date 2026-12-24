@@ -1,7 +1,7 @@
 # Signing and keys
 
 PatchSync releases are served from a plain CDN, so anyone who controls the bucket, the CDN, or the network path
-could otherwise change what clients install. Signing closes that gap: the publisher signs `manifest.json` and
+could otherwise change what clients install. Signing closes that gap: the publisher signs `manifest.json.zst` and
 `channel.json` with a private key that never leaves the publishing machine, and clients refuse any release that is
 not signed by a key they were built to trust.
 
@@ -10,9 +10,9 @@ not signed by a key they were built to trust.
   carries an algorithm id, so another algorithm can be added later without breaking existing signatures.
 - A signature covers the exact bytes of the file as uploaded. There is no canonicalization, so any byte change,
   including whitespace, invalidates it.
-- Signatures live beside the file they sign: `versions/{version}/manifest.json.sig` and `channel.json.sig`.
-- `chunks.bin` and the bundles are not signed separately. The manifest pins the size and SHA-256 of `chunks.bin`,
-  `chunks.bin` pins every chunk, and every file is hashed before it is committed, so one verified manifest covers
+- Signatures live beside the file they sign: `versions/{version}/manifest.json.zst.sig` and `channel.json.sig`.
+- `chunks.bin.zst` and the bundles are not signed separately. The manifest pins the size and SHA-256 of `chunks.bin.zst`,
+  `chunks.bin.zst` pins every chunk, and every file is hashed before it is committed, so one verified manifest covers
   the whole release.
 
 ## The `.sig` file
@@ -86,7 +86,7 @@ If you want a portable key (backups, CI, a second machine), create it first and 
 
 The bucket and the CDN are exactly what signing protects against: anyone who can change files there could also take
 a private key stored there and sign whatever they want. `publish` uploads only the release objects (`bundles/`,
-`chunks.bin`, `manifest.json`, the `.sig` files and `channel.json`); the workspace, its keys and `.patchsync/` state are
+`chunks.bin.zst`, `manifest.json.zst`, the `.sig` files and `channel.json`); the workspace, its keys and `.patchsync/` state are
 never uploaded. Clients only ever need the public key, which you ship inside the launcher.
 
 ### CI: the `PATCHSYNC_SIGNING_KEY` environment variable
@@ -123,8 +123,8 @@ reads it when no key file is configured.
 
 The workspace file only names paths. Private key material never goes into it.
 
-`publish` always signs the exact `manifest.json` bytes it is about to upload, and signs `channel.json` when it
-rewrites it. It writes a fresh `manifest.json.sig` with one entry per workspace key (`keyPath` plus
+`publish` always signs the exact `manifest.json.zst` bytes it is about to upload, and signs `channel.json` when it
+rewrites it. It writes a fresh `manifest.json.zst.sig` with one entry per workspace key (`keyPath` plus
 `additionalKeyPaths`), replacing whatever `.sig` was there, including entries added by hand with `sign --add`. A
 leftover `.sig` (for example after `promote` rewrote a manifest) is never uploaded as-is, and an unsigned publish
 uploads no `.sig` at all. `publish` prints the key ids that signed, or an "Unsigned release" warning. The TUI
@@ -134,10 +134,10 @@ shows the same line in its status bar, and its final line says `Publish complete
 ### By hand: `patchsync sign`
 
 ```bash
-patchsync sign path/to/versions/1.2.0/manifest.json --key release-a.key
-patchsync sign path/to/output-dir --key release-a.key            # every manifest.json and channel.json under it
-patchsync sign path/to/manifest.json --key a.key --key b.key     # two signatures in one .sig
-patchsync sign path/to/manifest.json --key b.key --add           # keep existing entries, add b's
+patchsync sign path/to/versions/1.2.0/manifest.json.zst --key release-a.key
+patchsync sign path/to/output-dir --key release-a.key            # every manifest.json.zst and channel.json under it
+patchsync sign path/to/manifest.json.zst --key a.key --key b.key     # two signatures in one .sig
+patchsync sign path/to/manifest.json.zst --key b.key --add           # keep existing entries, add b's
 ```
 
 `--key` may be repeated. Without `--key`, `PATCHSYNC_SIGNING_KEY` is used. `--add` keeps the entries already in the
@@ -151,9 +151,9 @@ workspace keys and replaces any `.sig` that `sign` wrote. To sign published rele
 
 `publish` uploads in this order, and you should use the same order if you upload by hand:
 
-1. bundles, `chunks.bin`
-2. `versions/{version}/manifest.json`
-3. `versions/{version}/manifest.json.sig`
+1. bundles, `chunks.bin.zst`
+2. `versions/{version}/manifest.json.zst`
+3. `versions/{version}/manifest.json.zst.sig`
 4. `channel.json.sig`
 5. `channel.json` (always last)
 
@@ -161,7 +161,7 @@ workspace keys and replaces any `.sig` that `sign` wrote. To sign published rele
 right away. Release content is immutable and cached for a year.
 
 The file and its `.sig` are separate objects, so for a moment a client can see a new file with an old signature
-or the other way round. The CLI handles this: when a signature check on `channel.json` or `manifest.json` fails, it
+or the other way round. The CLI handles this: when a signature check on `channel.json` or `manifest.json.zst` fails, it
 fetches both once more before it reports the failure. Launchers built on the SDK should do the same.
 
 ## 4. Verify on the client
@@ -180,9 +180,9 @@ fetches both once more before it reports the failure. Launchers built on the SDK
 patchsync patch --url https://cdn.example.com/prod/ --install C:/Games/MyShard --trusted-key release-a.key.pub.pem --channel-id prod
 ```
 
-With a trusted key, `channel.json` is checked against `channel.json.sig` before it is read, and `manifest.json`
-against `manifest.json.sig` before it is parsed. With `--version`, `channel.json` is not read at all (and so not
-verified); only `manifest.json` and its `.sig` are checked. On success the command prints
+With a trusted key, `channel.json` is checked against `channel.json.sig` before it is read, and `manifest.json.zst`
+against `manifest.json.zst.sig` before it is parsed. With `--version`, `channel.json` is not read at all (and so not
+verified); only `manifest.json.zst` and its `.sig` are checked. On success the command prints
 `Signature verified against trusted key(s) <key ids>`. On failure it names the file whose check failed, fetches once
 more, and if it still fails nothing in the install is touched and the command exits with code 4
 (`VerificationFailed`) and one of these messages:
@@ -237,7 +237,7 @@ var options = new PatchClientOptions
 using var client = new PatchSyncClient(storage, options); // storage rooted at the channel URL
 
 // Reads channel.json (checked against channel.json.sig), then loads the current release (checked against
-// manifest.json.sig and the manifest SHA-256 channel.json names). PatchAsync refuses a replayed older channel.json.
+// manifest.json.zst.sig and the manifest SHA-256 channel.json names). PatchAsync refuses a replayed older channel.json.
 var release = await client.GetCurrentReleaseAsync(ct);
 await client.PatchAsync(installRoot, release, progress, ct);
 ```
@@ -256,7 +256,7 @@ client API.
   `channel.json` throws `ChannelMismatchException`, and a replayed older one `StaleChannelException` (both
   `ManifestVerificationException`s).
 - Trust is established in two places only: `GetReleaseAsync` (through the `IManifestVerifier` hook, before the
-  manifest is parsed and before `chunks.bin` is requested) and `GetVerifiedChannelBytesAsync`.
+  manifest is parsed and before `chunks.bin.zst` is requested) and `GetVerifiedChannelBytesAsync`.
   `GetChannelAsync` and `GetCurrentReleaseAsync` build on these two. Read `channel.json` only through
   `GetChannelAsync` (or `GetVerifiedChannelBytesAsync` for its raw bytes). The channel check uses
   `TrustedKeys` only (a custom `ManifestVerifier` is not used for it); when signatures are not required the bytes are
@@ -268,7 +268,7 @@ client API.
   `IAuthenticatingManifestVerifier` must throw unless it cryptographically verified the manifest bytes: returning
   normally marks the release authenticated.
 - The envelope primitives live in `PatchSync.Common.Signing`: `SignatureEnvelopeVerifier` checks a `.sig` against
-  content and trusted keys, `EnvelopeSigner` produces entries with a `SigningKey`. Both serve `manifest.json` and
+  content and trusted keys, `EnvelopeSigner` produces entries with a `SigningKey`. Both serve `manifest.json.zst` and
   `channel.json`.
 
 ## 5. Key rotation
@@ -281,7 +281,7 @@ Clients trust a fixed list of keys, so rotation goes through a period where both
    still verify through A's entry, and new launchers verify through either. A's signature over the same bytes is
    what endorses B.
    - **With `publish`:** keep A as `keyPath`, add B to `additionalKeyPaths`, and add B's public key to
-     `trustedKeyPaths` if you list trusted keys. Every publish from then on signs `manifest.json` and `channel.json`
+     `trustedKeyPaths` if you list trusted keys. Every publish from then on signs `manifest.json.zst` and `channel.json`
      with both keys. Do not use `sign --add` for published releases: `publish` re-signs with the workspace keys and
      drops entries it did not make.
    - **Hand-hosted trees** (you upload the files yourself): `patchsync sign <dir> --key A --key B`, or
@@ -297,7 +297,7 @@ those launchers are installed, anyone with the leaked key can sign releases that
 Signing protects against:
 
 - A compromised CDN, bucket or storage account serving modified files or a different release. `channel.json` also
-  names the SHA-256 of its current `manifest.json`, so another signed manifest at that version is refused.
+  names the SHA-256 of its current `manifest.json.zst`, so another signed manifest at that version is refused.
 - Tampering in transit (for example a proxy or a plain-HTTP mirror).
 - A release published with the wrong key, when the workspace lists `trustedKeyPaths`.
 

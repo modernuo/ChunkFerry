@@ -27,7 +27,7 @@ public sealed class ChannelInfo
     /// <summary>The version players should be on; always a single path segment.</summary>
     public string CurrentVersion { get; }
 
-    /// <summary>Lowercase hex SHA-256 of the exact <c>manifest.json</c> bytes of <see cref="CurrentVersion"/>.</summary>
+    /// <summary>Lowercase hex SHA-256 of the exact <c>manifest.json.zst</c> bytes of <see cref="CurrentVersion"/>.</summary>
     public string CurrentManifestSha256 { get; }
 }
 

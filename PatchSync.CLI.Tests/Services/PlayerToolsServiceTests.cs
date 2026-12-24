@@ -106,7 +106,7 @@ public sealed class PlayerToolsServiceTests : IDisposable
     private static void SignPublished(string cdnRoot, SigningKey key)
     {
         ArtifactSigner.SignFile(Path.Combine(cdnRoot, "prod", "channel.json"), [key], add: false);
-        ArtifactSigner.SignFile(Path.Combine(cdnRoot, "prod", "versions", "1.0", "manifest.json"), [key], add: false);
+        ArtifactSigner.SignFile(Path.Combine(cdnRoot, "prod", "versions", "1.0", "manifest.json.zst"), [key], add: false);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public sealed class PlayerToolsServiceTests : IDisposable
         var result = await _service.PatchAsync(Request(cdn.Url, "1.0", [WriteTrustedKey(key, "k.pub.pem")]), null, Ct);
 
         AssertFailed(result, ExitCodes.VerificationFailed, "release.unsigned");
-        Assert.Contains("versions/1.0/manifest.json.sig missing", result.Error!.Message);
+        Assert.Contains("versions/1.0/manifest.json.zst.sig missing", result.Error!.Message);
         Assert.False(Directory.Exists(Install));
     }
 
@@ -619,7 +619,7 @@ public sealed class PlayerToolsServiceTests : IDisposable
     public void MapFailure_SignatureReasons_DistinctCodes()
     {
         static string Code(SignatureFailure reason) => PlayerToolsService.MapFailure(
-            new ManifestSignatureException(reason, "failed") { SignedPath = "versions/1.0/manifest.json" }, "patch", default).Error.Code;
+            new ManifestSignatureException(reason, "failed") { SignedPath = "versions/1.0/manifest.json.zst" }, "patch", default).Error.Code;
 
         Assert.Equal("release.unsigned", Code(SignatureFailure.Missing));
         Assert.Equal("release.signatureInvalid", Code(SignatureFailure.Invalid));

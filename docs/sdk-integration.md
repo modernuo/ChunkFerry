@@ -128,7 +128,7 @@ What it does:
 
 ## Trusted keys and signatures
 
-The shard owner signs every `manifest.json` and `channel.json`. Your launcher ships the owner's public key and refuses
+The shard owner signs every `manifest.json.zst` and `channel.json`. Your launcher ships the owner's public key and refuses
 anything not signed by it, so a compromised CDN or bucket cannot push files to players.
 
 - Ship the public key in the launcher (a constant, an embedded resource, a config file you install). Never download

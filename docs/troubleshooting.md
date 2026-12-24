@@ -60,7 +60,7 @@ Something did not verify, and nothing in the install was changed. Signature prob
 
 | Code | Cause | Fix |
 |---|---|---|
-| `release.chunkCorrupt`, `patch.verificationFailed` | Downloaded data did not match its SHA-256, even after downloading it again. | The files on the CDN are damaged or were changed after publishing. Build and publish a new version: that is the reliable fix. `publish --force` re-uploads the same version, but bundles, `chunks.bin` and `manifest.json` are cached as immutable for a year, so you must also purge that version's folder from the CDN cache, or players keep getting the damaged copy. |
+| `release.chunkCorrupt`, `patch.verificationFailed` | Downloaded data did not match its SHA-256, even after downloading it again. | The files on the CDN are damaged or were changed after publishing. Build and publish a new version: that is the reliable fix. `publish --force` re-uploads the same version, but bundles, `chunks.bin.zst` and `manifest.json.zst` are cached as immutable for a year, so you must also purge that version's folder from the CDN cache, or players keep getting the damaged copy. |
 | `release.invalid`, `release.rejected` | The manifest or its data is not a valid release. | Re-publish; check that nothing rewrites files on the CDN. |
 | `release.unsafePath` | The manifest names a path outside the install; nothing was written. | Check who can write to your bucket, then rebuild and re-publish the release. |
 | `channel.mismatch` | `channel.json` at `--url` names another channel than `--channel-id`. | Check `--url`: it points at another channel's folder, or someone copied that channel's `channel.json` here. |

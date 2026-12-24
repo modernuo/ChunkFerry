@@ -332,7 +332,7 @@ public sealed class WorkspaceManager
 
             # Large build artifacts (optional - remove if you want to version them)
             channels/*/versions/*/bundles/
-            channels/*/versions/*/chunks.bin
+            channels/*/versions/*/chunks.bin.zst
 
             # Temporary files
             *.tmp

@@ -28,10 +28,10 @@ public sealed class ChannelTests : IDisposable
     private string ChannelFile => Path.Combine(_fx.CdnRoot, "channel.json");
 
     internal static string Channel(string version, string manifestSha256 = Sha, long sequence = 1, string channelId = "prod") =>
-        $$"""{"schemaVersion":1,"channelId":"{{channelId}}","sequence":{{sequence}},"current":{"version":"{{version}}","manifestUrl":"versions/{{version}}/manifest.json","manifestSha256":"{{manifestSha256}}"},"available":[]}""";
+        $$"""{"schemaVersion":1,"channelId":"{{channelId}}","sequence":{{sequence}},"current":{"version":"{{version}}","manifestUrl":"versions/{{version}}/manifest.json.zst","manifestSha256":"{{manifestSha256}}"},"available":[]}""";
 
     internal static string ManifestSha(string versionDirectory) =>
-        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(versionDirectory, "manifest.json"))));
+        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(versionDirectory, "manifest.json.zst"))));
 
     private void WriteSigned(string path, string? content = null)
     {
@@ -52,7 +52,7 @@ public sealed class ChannelTests : IDisposable
         foreach (var version in versions)
         {
             await _fx.BuildAsync(version);
-            WriteSigned(Path.Combine(_fx.VersionDirectory(version), "manifest.json"));
+            WriteSigned(Path.Combine(_fx.VersionDirectory(version), "manifest.json.zst"));
         }
     }
 
@@ -114,7 +114,7 @@ public sealed class ChannelTests : IDisposable
         var ex = await Assert.ThrowsAsync<ChannelMismatchException>(() => client.GetChannelAsync(ct: Ct));
         Assert.Equal(("prod", "beta"), (ex.ExpectedChannelId, ex.ChannelId));
         await Assert.ThrowsAsync<ChannelMismatchException>(() => client.GetCurrentReleaseAsync(ct: Ct));
-        Assert.DoesNotContain(_fx.Cdn.Requests.Skip(before), r => r.Path.EndsWith("manifest.json", StringComparison.Ordinal));
+        Assert.DoesNotContain(_fx.Cdn.Requests.Skip(before), r => r.Path.EndsWith("manifest.json.zst", StringComparison.Ordinal));
     }
 
     [Fact]

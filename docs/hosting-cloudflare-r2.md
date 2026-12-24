@@ -9,9 +9,9 @@ What a published channel looks like in the bucket (one folder per channel):
 ```
 prod/channel.json                              current version pointer (signed)
 prod/channel.json.sig
-prod/versions/1.0.1/manifest.json              file list (signed)
-prod/versions/1.0.1/manifest.json.sig
-prod/versions/1.0.1/chunks.bin                 chunk table
+prod/versions/1.0.1/manifest.json.zst          file list (signed)
+prod/versions/1.0.1/manifest.json.zst.sig
+prod/versions/1.0.1/chunks.bin.zst             chunk table
 prod/versions/1.0.1/bundles/0000.psb           compressed chunks, read with range requests
 ```
 
@@ -55,8 +55,8 @@ CORS policy empty unless something else needs it.
 
 | Objects | `Cache-Control` | Why |
 |---|---|---|
-| `bundles/*.psb`, `chunks.bin`, `versions/<v>/manifest.json` | `public, max-age=31536000, immutable` (one year) | A published version never changes; a new build is a new version folder. |
-| `channel.json`, `channel.json.sig`, `manifest.json.sig` | `no-cache` | `channel.json` is the pointer that moves on every publish and rollback; signatures can be replaced when you rotate keys. |
+| `bundles/*.psb`, `chunks.bin.zst`, `versions/<v>/manifest.json.zst` | `public, max-age=31536000, immutable` (one year) | A published version never changes; a new build is a new version folder. |
+| `channel.json`, `channel.json.sig`, `manifest.json.zst.sig` | `no-cache` | `channel.json` is the pointer that moves on every publish and rollback; signatures can be replaced when you rotate keys. |
 
 Make sure your zone respects these headers for the custom domain: do not add a Cache Rule or Page Rule that forces a
 long edge TTL on `channel.json` or the `.sig` files, or players keep seeing the old version after a publish.
@@ -103,9 +103,9 @@ the patch still succeeds and reports `multirange-unsupported`; keep multi-range 
 ## 6. Never compress `bundles/`
 
 Do not enable on-the-fly compression or content optimisation (Compression Rules, Polish, minification, Workers that
-rewrite bodies) for `bundles/` or `chunks.bin`. Bundles are already zstd-compressed, and a compressed range response
+rewrite bodies) for `bundles/` or `chunks.bin.zst`. Bundles are already zstd-compressed, and a compressed range response
 no longer matches the byte offsets the manifest records, so PatchSync refuses it (`network.cdnError`). Do not let
-anything rewrite `channel.json`, `manifest.json` or the `.sig` files either: any byte change breaks the signature.
+anything rewrite `channel.json`, `manifest.json.zst` or the `.sig` files either: any byte change breaks the signature.
 
 ## 7. Cost notes
 

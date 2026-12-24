@@ -56,8 +56,8 @@ public sealed class BuildCommandTests : IDisposable
         var outcome = await ReleaseTestHelper.BuildAsync(workspace, "prod", "1.0.0", input);
 
         var versionDir = workspace.GetVersionPath("prod", "1.0.0");
-        Assert.True(File.Exists(Path.Combine(versionDir, "manifest.json")));
-        Assert.True(File.Exists(Path.Combine(versionDir, "chunks.bin")));
+        Assert.True(File.Exists(Path.Combine(versionDir, "manifest.json.zst")));
+        Assert.True(File.Exists(Path.Combine(versionDir, "chunks.bin.zst")));
         Assert.True(File.Exists(Path.Combine(versionDir, "version.json")));
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(versionDir, "bundles"), "*.psb"));
         Assert.Empty(Directory.GetFiles(versionDir, "*.sig", SearchOption.AllDirectories));
@@ -244,8 +244,8 @@ public sealed class BuildCommandTests : IDisposable
         Dictionary<string, byte[]> Snapshot() => Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
             .ToDictionary(f => Path.GetRelativePath(dir, f), File.ReadAllBytes);
         var before = Snapshot();
-        Assert.Contains("manifest.json", before.Keys);
-        Assert.Contains("chunks.bin", before.Keys);
+        Assert.Contains("manifest.json.zst", before.Keys);
+        Assert.Contains("chunks.bin.zst", before.Keys);
         Assert.Contains(before.Keys, k => k.StartsWith("bundles"));
 
         var bad = ReleaseTestHelper.WriteTree(Path.Combine(_root, "bad"), ("ok.bin", [1]), ("bad#name.bin", [2]));

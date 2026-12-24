@@ -45,8 +45,8 @@ public interface IUploadTarget
 public sealed class VersionConflictException(string message) : InvalidOperationException(message);
 
 /// <summary>
-/// The ordered, resumable upload of one version directory, shared by CLI and TUI. Order: bundles, chunks.bin,
-/// manifest.json, manifest.json.sig (signed releases); the caller then writes channel.json.sig and channel.json last.
+/// The ordered, resumable upload of one version directory, shared by CLI and TUI. Order: bundles, chunks.bin.zst,
+/// manifest.json.zst, manifest.json.zst.sig (signed releases); the caller then writes channel.json.sig and channel.json last.
 /// </summary>
 public static class ReleaseUploadPlan
 {
@@ -62,12 +62,12 @@ public static class ReleaseUploadPlan
     private const string Binary = "application/octet-stream";
     private const string Json = "application/json";
 
-    /// <summary>Largest manifest.json read or uploaded: the SDK client's limit (a test pins that they agree).</summary>
-    public const long MaxManifestSize = 64L * 1024 * 1024;
+    /// <summary>Largest manifest.json.zst read or uploaded: the SDK client's limit (a test pins that they agree).</summary>
+    public const long MaxManifestSize = ReleaseMetadata.MaxManifestSize;
 
     /// <summary>
     /// Lists the objects of <paramref name="versionDirectory"/> in upload order. Only release files are listed
-    /// (version.json and other workspace metadata never are). <c>manifest.json.sig</c> is listed only with
+    /// (version.json and other workspace metadata never are). <c>manifest.json.zst.sig</c> is listed only with
     /// <paramref name="includeSignature"/> (the caller produced or verified it in this run), so a leftover signature is
     /// never uploaded; it must then exist.
     /// </summary>
@@ -89,7 +89,7 @@ public static class ReleaseUploadPlan
 
         var manifest = Path.Combine(versionDirectory, ReleaseLayout.ManifestFileName);
         if (File.Exists(manifest))
-            items.Add(new UploadItem(manifest, $"{prefix}/{ReleaseLayout.ManifestFileName}", Json, ImmutableCacheControl, SkipIfSameSize: false));
+            items.Add(new UploadItem(manifest, $"{prefix}/{ReleaseLayout.ManifestFileName}", Binary, ImmutableCacheControl, SkipIfSameSize: false));
 
         if (includeSignature)
         {
@@ -108,7 +108,7 @@ public static class ReleaseUploadPlan
     /// Validates the release in <paramref name="versionDirectory"/>, then returns the plan. Throws before anything is
     /// uploaded. Checks: every referenced bundle present with the recorded size; the last segment of
     /// <paramref name="remoteVersionPrefix"/> equals the manifest's version; and the full client-side load
-    /// (<see cref="PatchSyncClient.GetReleaseAsync"/> without signature checks: manifest validation, chunks.bin size and
+    /// (<see cref="PatchSyncClient.GetReleaseAsync"/> without signature checks: manifest validation, chunks.bin.zst size and
     /// SHA-256, chunk table validation).
     /// </summary>
     public static Task<IReadOnlyList<UploadItem>> CreateValidatedAsync(
@@ -117,7 +117,7 @@ public static class ReleaseUploadPlan
 
     /// <summary>
     /// As <see cref="CreateValidatedAsync(string, string, CancellationToken)"/>; with <paramref name="trustedKeys"/>,
-    /// also requires <c>manifest.json.sig</c> to verify over the exact manifest bytes against those keys, and lists it.
+    /// also requires <c>manifest.json.zst.sig</c> to verify over the exact manifest bytes against those keys, and lists it.
     /// </summary>
     public static async Task<IReadOnlyList<UploadItem>> CreateValidatedAsync(
         string versionDirectory, string remoteVersionPrefix, IReadOnlyCollection<TrustedKey>? trustedKeys, CancellationToken ct = default)
@@ -127,34 +127,28 @@ public static class ReleaseUploadPlan
 
         var manifestPath = Path.Combine(versionDirectory, ReleaseLayout.ManifestFileName);
         if (!File.Exists(manifestPath))
-            throw new InvalidReleaseException($"manifest.json not found: {manifestPath}");
+            throw new InvalidReleaseException($"manifest.json.zst not found: {manifestPath}");
         if (new FileInfo(manifestPath).Length > MaxManifestSize)
-            throw new InvalidReleaseException("manifest.json is too large.");
+            throw new InvalidReleaseException("manifest.json.zst is too large.");
 
         var manifestBytes = File.ReadAllBytes(manifestPath);
         if (trustedKeys is not null)
             VerifySignature(manifestPath, manifestBytes, trustedKeys);
 
-        ReleaseManifest? manifest;
-        try
-        {
-            manifest = JsonSerializer.Deserialize(manifestBytes, ReleaseManifestJson.TypeInfo);
-        }
-        catch (JsonException e)
-        {
-            throw new InvalidReleaseException($"manifest.json is not valid: {e.Message}");
-        }
-        if (manifest is null) throw new InvalidReleaseException("manifest.json is empty.");
+        var manifest = ReleaseMetadata.DecodeManifest(manifestBytes);
         ReleaseValidator.Validate(manifest);
 
         var chunkTable = Path.Combine(versionDirectory, ReleaseLayout.ChunkTableFileName);
         if (!File.Exists(chunkTable))
-            throw new InvalidReleaseException($"chunks.bin is missing: {chunkTable}");
+            throw new InvalidReleaseException($"chunks.bin.zst is missing: {chunkTable}");
         if (new FileInfo(chunkTable).Length != manifest.ChunkTable.Size)
-            throw new InvalidReleaseException("chunks.bin size does not match the manifest.");
+            throw new InvalidReleaseException("chunks.bin.zst size does not match the manifest.");
 
         foreach (var bundle in manifest.Bundles)
         {
+            if (bundle.Version is not null)
+                throw new InvalidReleaseException(
+                    $"Bundle {bundle.Path} belongs to version '{bundle.Version}': this version of the tool cannot publish a release that shares bundles.");
             var path = Path.Combine(versionDirectory, bundle.Path.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(path))
                 throw new InvalidReleaseException($"Bundle {bundle.Path} referenced by the manifest is missing: {path}");
@@ -167,7 +161,7 @@ public static class ReleaseUploadPlan
         var remoteVersion = prefix[(prefix.LastIndexOf('/') + 1)..];
         if (!string.Equals(remoteVersion, manifest.Version, StringComparison.Ordinal))
             throw new InvalidReleaseException(
-                $"Remote path '{prefix}' is for version '{remoteVersion}', but manifest.json is for version '{manifest.Version}'.");
+                $"Remote path '{prefix}' is for version '{remoteVersion}', but manifest.json.zst is for version '{manifest.Version}'.");
 
         // Exactly what a client will do with these bytes, so a release that clients would reject is never published.
         // Signatures are checked separately (the plan signs or verifies them); this is the structural load.
@@ -184,7 +178,7 @@ public static class ReleaseUploadPlan
 
     /// <summary>
     /// The publish entry point shared by CLI and TUI. Signed (<paramref name="signing"/> has keys): signs the local
-    /// manifest.json bytes now, replacing any earlier <c>.sig</c>, then validates with the signature checked against
+    /// manifest.json.zst bytes now, replacing any earlier <c>.sig</c>, then validates with the signature checked against
     /// <see cref="SigningKeySet.TrustedKeys"/>. Unsigned: validates without a signature and never lists a local
     /// <c>.sig</c>.
     /// </summary>
@@ -197,7 +191,7 @@ public static class ReleaseUploadPlan
 
         var manifestPath = Path.Combine(versionDirectory, ReleaseLayout.ManifestFileName);
         if (!File.Exists(manifestPath))
-            throw new InvalidReleaseException($"manifest.json not found: {manifestPath}");
+            throw new InvalidReleaseException($"manifest.json.zst not found: {manifestPath}");
         ArtifactSigner.SignFile(manifestPath, signing, add: false);
         return CreateValidatedAsync(versionDirectory, remoteVersionPrefix, signing.TrustedKeys, ct);
     }
@@ -223,15 +217,15 @@ public static class ReleaseUploadPlan
     /// <summary>
     /// Decides whether this publish may resume what is on the remote. Resume is only allowed for the SAME build:
     /// <list type="bullet">
-    /// <item>Remote manifest.json equals the local one: same build, equal-size objects can be skipped.</item>
-    /// <item>Remote manifest.json differs: another build occupies this version. Versioned objects are immutable at the CDN
+    /// <item>Remote manifest.json.zst equals the local one: same build, equal-size objects can be skipped.</item>
+    /// <item>Remote manifest.json.zst differs: another build occupies this version. Versioned objects are immutable at the CDN
     /// edge (cached up to a year), so re-publishing different content under one version can serve stale data.
     /// Refused with <see cref="VersionConflictException"/> unless <paramref name="force"/> (which re-uploads everything).</item>
-    /// <item>Remote manifest.json absent (an aborted upload): objects present may come from a different aborted build,
+    /// <item>Remote manifest.json.zst absent (an aborted upload): objects present may come from a different aborted build,
     /// and an equal size proves nothing (a stale same-size bundle would make every client fail closed, permanently,
     /// since bundles are immutable at the edge). Every object is re-uploaded: no size-skip.</item>
     /// </list>
-    /// <c>manifest.json.sig</c> is never compared: signatures may rotate, so a different remote envelope is not a
+    /// <c>manifest.json.zst.sig</c> is never compared: signatures may rotate, so a different remote envelope is not a
     /// conflict, and the item is always re-uploaded (it never size-skips).
     /// Returns the plan to execute. With <paramref name="force"/> the remote is not consulted.
     /// </summary>

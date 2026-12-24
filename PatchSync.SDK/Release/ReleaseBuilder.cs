@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 using PatchSync.Common.Chunking;
 using PatchSync.Common.Hashing;
@@ -10,7 +9,7 @@ using PatchSync.SDK.Formats;
 namespace PatchSync.SDK.Release;
 
 /// <summary>
-/// Turns a directory tree into a release: <c>manifest.json</c>, <c>chunks.bin</c> and
+/// Turns a directory tree into a release: <c>manifest.json.zst</c>, <c>chunks.bin.zst</c> and
 /// <c>bundles/NNNN.psb</c>, with chunks deduplicated across files and ordered by first use. Applies the managed set
 /// (<see cref="ReleaseBuildOptions.Managed"/>) and emits tombstones for paths dropped since
 /// <see cref="ReleaseBuildOptions.PreviousManifest"/>. A file that a registered <see cref="IFormatPlugin"/> detects
@@ -47,6 +46,7 @@ public sealed class ReleaseBuilder
         public UpdateStrategy Strategy;
         public bool IsOverride;
         public string? Format;
+        public bool Executable;
         public List<ChunkBoundary> Chunks = [];
         public ReleaseBuildWarning? Warning;
     }
@@ -205,19 +205,12 @@ public sealed class ReleaseBuilder
         }
         var stored = bundles.Sum(b => b.Size);
 
-        // chunks.bin, then manifest.json last (tmp + move).
+        // chunks.bin.zst, then manifest.json.zst last (tmp + move).
         progress?.Report(new(ReleaseBuildPhase.Writing, filesDone, files.Count, bytesDone, totalBytes, null));
         var tablePath = Path.Combine(outputDirectory, ReleaseLayout.ChunkTableFileName);
         var tableTmp = tablePath + ".tmp";
-        using (var fs = new FileStream(tableTmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
-            ChunkTableFormat.Write(fs, records, fileChunks);
-        string tableSha;
-        long tableSize;
-        using (var fs = new FileStream(tableTmp, FileMode.Open, FileAccess.Read, FileShare.Read))
-        {
-            tableSize = fs.Length;
-            tableSha = Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
-        }
+        var (tableFile, tablePin) = ReleaseMetadata.EncodeChunkTable(records, fileChunks);
+        await File.WriteAllBytesAsync(tableTmp, tableFile, ct);
         File.Move(tableTmp, tablePath, overwrite: true);
 
         var manifest = new ReleaseManifest
@@ -226,7 +219,7 @@ public sealed class ReleaseBuilder
             Version = version,
             BuildDate = options.BuildDate ?? DateTime.UtcNow,
             Chunking = ChunkingParameters.From(_chunker.AlgorithmId, options.Chunking),
-            ChunkTable = new ChunkTableRef(ReleaseLayout.ChunkTableFileName, tableSize, tableSha, records.Length),
+            ChunkTable = tablePin,
             Bundles = bundles,
             Files = files.Select(f => new ReleaseFile
             {
@@ -236,6 +229,7 @@ public sealed class ReleaseBuilder
                 Strategy = f.Strategy,
                 Format = f.Format,
                 IsStrategyOverride = f.IsOverride,
+                Executable = f.Executable,
             }).ToList(),
             Managed = options.Managed,
             Metadata = options.Metadata,
@@ -244,8 +238,7 @@ public sealed class ReleaseBuilder
 
         var manifestPath = Path.Combine(outputDirectory, ReleaseLayout.ManifestFileName);
         var manifestTmp = manifestPath + ".tmp";
-        await File.WriteAllBytesAsync(manifestTmp,
-            JsonSerializer.SerializeToUtf8Bytes(manifest, ReleaseManifestJson.TypeInfo), ct);
+        await File.WriteAllBytesAsync(manifestTmp, ReleaseMetadata.EncodeManifest(manifest), ct);
         File.Move(manifestTmp, manifestPath, overwrite: true);
 
         progress?.Report(new(ReleaseBuildPhase.Complete, files.Count, files.Count, totalBytes, totalBytes, null));
@@ -267,7 +260,7 @@ public sealed class ReleaseBuilder
         }
         long expected = 0;
         long length = 0;
-        var plugin = _formats.FormatIds.Count == 0 ? null : Detect(f);
+        var plugin = Detect(f);
         f.Format = plugin?.FormatId;
         if (plugin is not null)
         {
@@ -316,9 +309,10 @@ public sealed class ReleaseBuilder
         f.Size = length;
     }
 
+    /// <summary>Reads the file's head once, for its <see cref="FileWork.Executable"/> flag and its format plugin.</summary>
     private IFormatPlugin? Detect(FileWork f)
     {
-        Span<byte> head = stackalloc byte[FormatRegistry.HeadLength];
+        Span<byte> head = stackalloc byte[Math.Max(FormatRegistry.HeadLength, ExecutableDetector.HeadLength)];
         var read = 0;
         using (var handle = File.OpenHandle(f.FullPath!, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
@@ -326,7 +320,9 @@ public sealed class ReleaseBuilder
             while (read < head.Length && (n = RandomAccess.Read(handle, head[read..], read)) > 0)
                 read += n;
         }
-        return _formats.Detect(f.RelativePath, head[..read]);
+        f.Executable = ExecutableDetector.IsExecutable(head[..read]);
+        return _formats.FormatIds.Count == 0 ? null
+            : _formats.Detect(f.RelativePath, head[..Math.Min(read, FormatRegistry.HeadLength)]);
     }
 
     private static long CollectChunks(FileWork f, IEnumerable<ChunkBoundary> chunks, ReleaseBuildOptions options)

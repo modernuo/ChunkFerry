@@ -57,15 +57,15 @@ public sealed class WireFormatGoldenTests
             Version = "1.2.3",
             BuildDate = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
             Chunking = new ChunkingParameters("fastcdc-v1", 16384, 65536, 262144, 2),
-            ChunkTable = new ChunkTableRef("chunks.bin", 156, sha, 2),
-            Bundles = [new BundleRef("bundles/0000.psb", 1000)],
+            ChunkTable = new ChunkTableRef("chunks.bin.zst", 156, sha, 2, 212),
+            Bundles = [new BundleRef("bundles/0000.psb", 1000), new BundleRef("bundles/0002.psb", 500, "1.2.2")],
             Files =
             [
                 new ReleaseFile { Path = "a.bin", Size = 10, Sha256 = sha },
                 new ReleaseFile
                 {
                     Path = "Data/art.uop", Size = 20, Sha256 = sha, Strategy = UpdateStrategy.AlwaysCompressed,
-                    Format = "uop-v1", BaseHash = sha, IsStrategyOverride = true,
+                    Format = "uop-v1", BaseHash = sha, IsStrategyOverride = true, Executable = true,
                 },
                 new ReleaseFile { Path = "old.bin", Size = 0, Sha256 = sha, Strategy = UpdateStrategy.Delete },
             ],
@@ -85,15 +85,21 @@ public sealed class WireFormatGoldenTests
                 "normalization": 2
               },
               "chunkTable": {
-                "path": "chunks.bin",
+                "path": "chunks.bin.zst",
                 "size": 156,
                 "sha256": "{{sha}}",
-                "chunkCount": 2
+                "chunkCount": 2,
+                "rawSize": 212
               },
               "bundles": [
                 {
                   "path": "bundles/0000.psb",
                   "size": 1000
+                },
+                {
+                  "path": "bundles/0002.psb",
+                  "size": 500,
+                  "version": "1.2.2"
                 }
               ],
               "files": [
@@ -111,7 +117,8 @@ public sealed class WireFormatGoldenTests
                   "strategy": "AlwaysCompressed",
                   "format": "uop-v1",
                   "baseHash": "{{sha}}",
-                  "isStrategyOverride": true
+                  "isStrategyOverride": true,
+                  "executable": true
                 },
                 {
                   "path": "old.bin",
@@ -132,7 +139,7 @@ public sealed class WireFormatGoldenTests
             """;
 
         var json = JsonSerializer.Serialize(manifest, ReleaseManifestJsonContext.Default.ReleaseManifest);
-        Assert.Equal(golden.ReplaceLineEndings("\n"), json.ReplaceLineEndings("\n"));
+        Assert.Equal(System.Text.Json.Nodes.JsonNode.Parse(golden)!.ToJsonString(), json); // written compact
 
         var back = JsonSerializer.Deserialize(golden, ReleaseManifestJsonContext.Default.ReleaseManifest)!;
         ReleaseValidator.Validate(back);
@@ -151,7 +158,7 @@ public sealed class WireFormatGoldenTests
             Version = "2.0.0",
             BuildDate = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
             Chunking = new ChunkingParameters("fastcdc-v1", 16384, 65536, 262144, 2),
-            ChunkTable = new ChunkTableRef("chunks.bin", 56, sha, 1),
+            ChunkTable = new ChunkTableRef("chunks.bin.zst", 56, sha, 1, 84),
             Bundles = [new BundleRef("bundles/0000.psb", 100)],
             Files =
             [
@@ -183,10 +190,11 @@ public sealed class WireFormatGoldenTests
                 "normalization": 2
               },
               "chunkTable": {
-                "path": "chunks.bin",
+                "path": "chunks.bin.zst",
                 "size": 56,
                 "sha256": "{{sha}}",
-                "chunkCount": 1
+                "chunkCount": 1,
+                "rawSize": 84
               },
               "bundles": [
                 {
@@ -232,7 +240,7 @@ public sealed class WireFormatGoldenTests
             """;
 
         var json = JsonSerializer.Serialize(manifest, ReleaseManifestJsonContext.Default.ReleaseManifest);
-        Assert.Equal(golden.ReplaceLineEndings("\n"), json.ReplaceLineEndings("\n"));
+        Assert.Equal(System.Text.Json.Nodes.JsonNode.Parse(golden)!.ToJsonString(), json); // written compact
 
         var back = JsonSerializer.Deserialize(golden, ReleaseManifestJsonContext.Default.ReleaseManifest)!;
         ReleaseValidator.Validate(back);

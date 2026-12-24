@@ -38,8 +38,8 @@ public class PromoteCommandTests : IDisposable
         // Promotion copies the whole version directory.
         CopyDirectory(sourcePath, targetPath);
 
-        Assert.True(File.Exists(Path.Combine(targetPath, "chunks.bin")));
-        Assert.True(File.Exists(Path.Combine(targetPath, "manifest.json")));
+        Assert.True(File.Exists(Path.Combine(targetPath, "chunks.bin.zst")));
+        Assert.True(File.Exists(Path.Combine(targetPath, "manifest.json.zst")));
         var sourceBundles = Directory.GetFiles(_workspace.GetBundlesPath("beta", "1.0.0-beta.1"), "*.psb");
         Assert.NotEmpty(sourceBundles);
         foreach (var bundle in sourceBundles)
@@ -52,14 +52,14 @@ public class PromoteCommandTests : IDisposable
         await SetupSourceVersionAsync("beta", "1.0.0-beta.1");
         var targetPath = _workspace.GetVersionPath("prod", "1.0.0");
         CopyDirectory(_workspace.GetVersionPath("beta", "1.0.0-beta.1"), targetPath);
-        var chunksBefore = await File.ReadAllBytesAsync(Path.Combine(targetPath, "chunks.bin"), TestContext.Current.CancellationToken);
+        var chunksBefore = await File.ReadAllBytesAsync(Path.Combine(targetPath, "chunks.bin.zst"), TestContext.Current.CancellationToken);
 
         await ReleaseService.UpdateManifestVersionAsync(_workspace.GetManifestPath("prod", "1.0.0"), "1.0.0", TestContext.Current.CancellationToken);
 
-        // Version changed, chunks.bin byte-identical, and the loader's size/SHA-256 pin still holds
+        // Version changed, chunks.bin.zst byte-identical, and the loader's size/SHA-256 pin still holds
         var loaded = await ReleaseTestHelper.LoadAsync(targetPath);
         Assert.Equal("1.0.0", loaded.Manifest.Version);
-        Assert.Equal(chunksBefore, await File.ReadAllBytesAsync(Path.Combine(targetPath, "chunks.bin"), TestContext.Current.CancellationToken));
+        Assert.Equal(chunksBefore, await File.ReadAllBytesAsync(Path.Combine(targetPath, "chunks.bin.zst"), TestContext.Current.CancellationToken));
         Assert.Equal(3, loaded.Manifest.Files.Count);
     }
 

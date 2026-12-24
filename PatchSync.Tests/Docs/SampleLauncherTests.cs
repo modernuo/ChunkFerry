@@ -35,7 +35,7 @@ public sealed partial class SampleLauncherTests : IDisposable
 
     private string PublicKeyBase64 => Convert.ToBase64String(_key.PublicKey.Spki.Span);
 
-    private string ManifestFile => Path.Combine(_fx.VersionDirectory(Version), "manifest.json");
+    private string ManifestFile => Path.Combine(_fx.VersionDirectory(Version), "manifest.json.zst");
 
     private async Task PublishAsync(int files = 3, int size = 5000)
     {

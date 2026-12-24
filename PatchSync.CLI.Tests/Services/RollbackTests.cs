@@ -204,14 +204,14 @@ public sealed class RollbackTests : IDisposable
     {
         var workspace = await InitAsync();
         await PublishAsync("1.0.0", "1.0.1");
-        _remote.Remote.Remove("prod/versions/1.0.0/manifest.json");   // e.g. versions cleanup --remote
+        _remote.Remote.Remove("prod/versions/1.0.0/manifest.json.zst");   // e.g. versions cleanup --remote
         var uploads = _remote.Log.Count;
 
         var result = await RollbackAsync();
 
         Assert.Equal(ExitCodes.Failure, result.ExitCode);
         Assert.Equal("rollback.notOnRemote", result.Error!.Code);
-        Assert.Contains("prod/versions/1.0.0/manifest.json", result.Error.Message);
+        Assert.Contains("prod/versions/1.0.0/manifest.json.zst", result.Error.Message);
         Assert.Equal(uploads, _remote.Log.Count);
         Assert.Equal("1.0.1", (await workspace.LoadChannelStateAsync("prod", Ct))!.Current!.Version);
     }
@@ -382,7 +382,7 @@ public sealed class RollbackTests : IDisposable
         var uploads = _remote.Log.Count;
 
         var preview = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", null, PublishTarget.ChannelProfile, DryRun: true), Ct);
-        _remote.Remote.Remove("prod/versions/1.0.0/manifest.json");
+        _remote.Remote.Remove("prod/versions/1.0.0/manifest.json.zst");
         var missing = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", null, PublishTarget.ChannelProfile, DryRun: true), Ct);
 
         Assert.True(preview.Ok, preview.Error?.Message);

@@ -6,12 +6,12 @@ HTTP byte ranges works. All binary integers are little-endian.
 ## Layout
 
 ```
-{channel}/channel.json                        current version pointer (short cache TTL)
-{channel}/channel.json.sig                    signature envelope over channel.json
-{channel}/versions/{ver}/manifest.json        files, managed rules, chunking parameters, bundle list
-{channel}/versions/{ver}/manifest.json.sig    signature envelope over manifest.json
-{channel}/versions/{ver}/chunks.bin           chunk records and per-file chunk lists
-{channel}/versions/{ver}/bundles/0000.psb     concatenated independent zstd frames
+{channel}/channel.json                            current version pointer (short cache TTL)
+{channel}/channel.json.sig                        signature envelope over channel.json
+{channel}/versions/{ver}/manifest.json.zst        files, managed rules, chunking parameters, bundle list
+{channel}/versions/{ver}/manifest.json.zst.sig    signature envelope over manifest.json.zst
+{channel}/versions/{ver}/chunks.bin.zst           chunk records and per-file chunk lists
+{channel}/versions/{ver}/bundles/0000.psb         concatenated independent zstd frames
 ```
 
 Names come from `ReleaseLayout` (`PatchSync.Common/Release/ReleaseLayout.cs`). Everything under `versions/{ver}/`
@@ -28,31 +28,47 @@ everything else (`ChannelParser.Parse`), so the CLI may add fields freely:
 | `channelId` | 1 to 128 printable ASCII characters, no space, `/` or `\`. Compared with `ExpectedChannelId` when set. |
 | `sequence` | int64, at least 1. Each write uses max(the target's current value, the workspace's record) + 1. |
 | `current.version` | One valid path segment, so it can only address `versions/{version}/`. |
-| `current.manifestSha256` | 64 lowercase hex digits: SHA-256 of the exact `manifest.json` bytes of that version. |
+| `current.manifestSha256` | 64 lowercase hex digits: SHA-256 of the exact `manifest.json.zst` bytes of that version. |
 
 ```json
-{"schemaVersion":1,"channelId":"prod","sequence":3,"current":{"version":"1.2.0","manifestUrl":"versions/1.2.0/manifest.json",
+{"schemaVersion":1,"channelId":"prod","sequence":3,"current":{"version":"1.2.0","manifestUrl":"versions/1.2.0/manifest.json.zst",
  "manifestSha256":"<64 hex>","publishedAt":"...","size":123,"fileCount":4},"available":[...],"updatedAt":"..."}
 ```
 
-## `manifest.json`
+## Compressed metadata
 
-Source-generated JSON (`ReleaseManifest`, `PatchSync.Common/Release/ReleaseManifest.cs`):
+`manifest.json.zst` and `chunks.bin.zst` are each exactly one zstd frame (`ReleaseMetadata`,
+`PatchSync.Common/Release/ReleaseMetadata.cs`) with a window of at most 8 MiB. Sizes, SHA-256 pins and signatures cover
+the compressed bytes as served, so a client checks them before it decompresses anything. Decompression is bounded: 64 MiB
+for the manifest, `chunkTable.rawSize` for the chunk table. Truncated, trailing or concatenated data is rejected.
+
+To read a manifest by hand: `zstd -dc manifest.json.zst`.
+
+## `manifest.json.zst`
+
+Compact, source-generated JSON (`ReleaseManifest`, `PatchSync.Common/Release/ReleaseManifest.cs`):
 
 | Field | Meaning |
 |---|---|
 | `schemaVersion` | `1`. Readers reject any other value. |
 | `version`, `buildDate` | Release identity. |
 | `chunking` | Algorithm id (`fastcdc-v1`) and min / average / max size and normalization the client must index with. |
-| `chunkTable` | Path, size, SHA-256 and chunk count of `chunks.bin`. The client checks size and hash before parsing. |
-| `bundles` | Path and size of each bundle, in index order. |
-| `files` | Per file: `path`, `size`, `sha256`, `strategy`, optional `format` (plugin id) and strategy-override flag. Index *i* matches file list *i* in `chunks.bin`. |
+| `chunkTable` | `path`, `size`, `sha256`, `chunkCount` and `rawSize` of `chunks.bin.zst`. Size and hash are of the compressed file and are checked first; `rawSize` is the exact decompressed size. |
+| `bundles` | `path` and `size` of each bundle, in index order, and `version` when it belongs to an earlier release ([below](#bundles-of-earlier-releases)). |
+| `files` | Per file: `path`, `size`, `sha256`, `strategy`, optional `format` (plugin id), strategy-override flag, and `executable` ([below](#executable-files)). Index *i* matches file list *i* in `chunks.bin.zst`. |
 | `managed` | Required. The managed set: exact (only listed files) or glob `include`/`exclude` rules. |
 | `metadata` | Optional string map for the owner. |
 
-## `chunks.bin`
+### Executable files
 
-`ChunkTableFormat` (`PatchSync.Common/Release/ChunkTableFormat.cs`). Every count is checked against the manifest and
+`executable: true` marks a program; it is omitted otherwise. The builder decides from the file's first bytes (ELF, Mach-O,
+or a `#!/` script), never from the build machine's file permissions, so a release built on Windows is the same. On Linux
+and macOS the client gives a flagged file execute permission wherever it has read permission, on patch and on repair.
+Windows clients ignore the flag.
+
+## `chunks.bin.zst`
+
+The layout below is the decompressed content. `ChunkTableFormat` (`PatchSync.Common/Release/ChunkTableFormat.cs`). Every count is checked against the manifest and
 bounded by the bytes present before anything is allocated.
 
 ```
@@ -80,10 +96,20 @@ No trailing bytes are allowed.
 
 ## Bundles (`.psb`)
 
-A bundle is nothing but independent zstd frames back to back (`BundleWriter`); the index lives in `chunks.bin`. Each
+A bundle is nothing but independent zstd frames back to back (`BundleWriter`); the index lives in `chunks.bin.zst`. Each
 unique chunk is stored once per release, in order of first use, so a fresh install reads bundles sequentially and a
 delta coalesces neighbouring chunks into one range. A bundle rolls over at the target size (64 MiB by default). The
 client decompresses each frame, checks its length and SHA-256, and only then stages it.
+
+### Bundles of earlier releases
+
+A `bundles` entry may carry `version`: the bundle is then `versions/{version}/{path}` of the same channel, and chunks are
+read from it as usual. A release's own bundles (no `version`) are still numbered from `0000` without gaps. An entry must
+name another version, use a canonical `bundles/NNNN.psb` path and appear once; the release must be loaded from its own
+`versions/{ver}/` folder.
+
+Clients support this from 1.0 so that a later tool can stop uploading unchanged chunks again. **The 1.0 tool never writes
+such entries and refuses to publish them**: every version folder it makes is self-contained and can be deleted on its own.
 
 ## Signature envelopes
 
@@ -106,7 +132,7 @@ untrusted input too: an oversized, corrupt or unknown-version state or journal i
 
 ## Compatibility rules
 
-- `fastcdc-v1` boundaries, the `uop-v1` / `uopack-v1` tilings and Detect rules, and the `chunks.bin` v1 layout are
+- `fastcdc-v1` boundaries, the `uop-v1` / `uopack-v1` tilings and Detect rules, and the `chunks.bin.zst` v1 layout are
   frozen. A change ships under a new id or version, and readers reject what they don't know.
 - Readers reject unknown `schemaVersion`, chunk-table versions, non-zero flags and reserved bytes, rather than guess.
 - Unknown JSON fields in `channel.json` are ignored; the manifest has a fixed schema per `schemaVersion`.

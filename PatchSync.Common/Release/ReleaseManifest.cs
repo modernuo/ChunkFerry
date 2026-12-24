@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using PatchSync.Common.Chunking;
 using PatchSync.Common.Manifest;
 
@@ -9,7 +10,7 @@ public sealed class InvalidReleaseException : FormatException
     public InvalidReleaseException(string message) : base(message) { }
 }
 
-/// <summary>The release manifest (<c>manifest.json</c>).</summary>
+/// <summary>The release manifest (<c>manifest.json.zst</c>).</summary>
 public sealed record ReleaseManifest
 {
     public const int CurrentSchemaVersion = 1;
@@ -41,11 +42,18 @@ public sealed record ChunkingParameters(string Algorithm, int MinSize, int Avera
         new(algorithm, options.MinSize, options.AverageSize, options.MaxSize, options.Normalization);
 }
 
-/// <summary>Reference to <c>chunks.bin</c>, pinned by size and SHA-256.</summary>
-public sealed record ChunkTableRef(string Path, long Size, string Sha256, int ChunkCount);
+/// <summary>
+/// Reference to <c>chunks.bin.zst</c>, pinned by its size and SHA-256 as stored. <paramref name="RawSize"/> is its size
+/// decompressed, so a reader can bound it first.
+/// </summary>
+public sealed record ChunkTableRef(string Path, long Size, string Sha256, int ChunkCount, long RawSize);
 
-/// <summary>A bundle file: concatenated independent zstd frames.</summary>
-public sealed record BundleRef(string Path, long Size);
+/// <summary>
+/// A bundle file: concatenated independent zstd frames. <paramref name="Version"/> names the earlier release of the same
+/// channel that holds it (<c>versions/{Version}/{Path}</c>); null means this release.
+/// </summary>
+/// <remarks>Readers support both; the 1.0 builder only writes bundles of its own release.</remarks>
+public sealed record BundleRef(string Path, long Size, string? Version = null);
 
 /// <summary>A file in the release. Its chunk list is at the same index in the chunk table.</summary>
 public sealed record ReleaseFile
@@ -58,4 +66,7 @@ public sealed record ReleaseFile
     public string? Format { get; init; }
     public string? BaseHash { get; init; }
     public bool IsStrategyOverride { get; init; }
+    /// <summary>A program: Unix clients set its executable bits. The builder detects it from the file's content.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Executable { get; init; }
 }

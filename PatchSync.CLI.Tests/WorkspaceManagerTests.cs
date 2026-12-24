@@ -196,7 +196,7 @@ public class WorkspaceManagerTests : IDisposable
             {
                 Version = "1.0.0",
                 PublishedAt = DateTime.UtcNow,
-                ManifestUrl = "https://cdn.example.com/manifest.json"
+                ManifestUrl = "https://cdn.example.com/manifest.json.zst"
             },
             History =
             [

@@ -5,7 +5,7 @@ using PatchSync.SDK.Storage;
 
 namespace PatchSync.SDK.Signing;
 
-/// <summary>Verifies <c>manifest.json</c> against the <c>manifest.json.sig</c> envelope beside it and a set of trusted keys.</summary>
+/// <summary>Verifies <c>manifest.json.zst</c> against the <c>manifest.json.zst.sig</c> envelope beside it and a set of trusted keys.</summary>
 public sealed class SignatureManifestVerifier : IAuthenticatingManifestVerifier
 {
     private readonly TrustedKey[] _trusted;

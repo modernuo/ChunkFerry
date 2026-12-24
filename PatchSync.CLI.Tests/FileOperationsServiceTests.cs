@@ -112,15 +112,15 @@ public class FileOperationsServiceTests : IDisposable
             ("game.exe", 200000, "hash1", UpdateStrategy.Delta),
             ("config.ini", 100, "hash2", UpdateStrategy.HashCheck));
         var versionDir = _workspace.GetVersionPath("prod", "1.0.0");
-        var chunkTableBefore = await File.ReadAllBytesAsync(Path.Combine(versionDir, "chunks.bin"), TestContext.Current.CancellationToken);
+        var chunkTableBefore = await File.ReadAllBytesAsync(Path.Combine(versionDir, "chunks.bin.zst"), TestContext.Current.CancellationToken);
 
         var result = await _service.SetStrategyAsync("prod", "1.0.0", "game.exe", UpdateStrategy.AlwaysCompressed, cancellationToken: TestContext.Current.CancellationToken);
         var batch = await _service.SetStrategyBatchAsync("prod", "1.0.0", "*.ini", UpdateStrategy.CreateOnly, cancellationToken: TestContext.Current.CancellationToken);
 
-        // chunks.bin is untouched, and the edited release still loads and validates
+        // chunks.bin.zst is untouched, and the edited release still loads and validates
         Assert.True(result.Success);
         Assert.Equal(1, batch.SuccessCount);
-        Assert.Equal(chunkTableBefore, await File.ReadAllBytesAsync(Path.Combine(versionDir, "chunks.bin"), TestContext.Current.CancellationToken));
+        Assert.Equal(chunkTableBefore, await File.ReadAllBytesAsync(Path.Combine(versionDir, "chunks.bin.zst"), TestContext.Current.CancellationToken));
         var loaded = await ReleaseTestHelper.LoadAsync(versionDir);
         var exe = loaded.Manifest.Files.Single(f => f.Path == "game.exe");
         Assert.Equal(UpdateStrategy.AlwaysCompressed, exe.Strategy);

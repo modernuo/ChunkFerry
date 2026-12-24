@@ -84,7 +84,7 @@ public static class TuiForms
             ]),
             FormKind.Sign => new FormState(kind, "Sign manifests",
             [
-                new("path", "manifest.json, channel.json or folder", FieldKind.Text),
+                new("path", "manifest.json.zst, channel.json or folder", FieldKind.Text),
                 new("keys", "Private key files", FieldKind.Text, Hint: $"separate several with '{ListSeparator}'; empty: PATCHSYNC_SIGNING_KEY"),
                 new("add", "Keep existing signatures", FieldKind.Toggle),
             ]),

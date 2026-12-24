@@ -26,7 +26,7 @@ PatchSync.CLI ─────────────┐   owner tool: commands 
 | Folder | Contents |
 |---|---|
 | `Chunking/` | `FastCDCChunker` (`fastcdc-v1`, frozen), `IChunker`, chunker registry. |
-| `Release/` | `ReleaseManifest` (JSON), `ChunkTableFormat` (`chunks.bin`), `BundleWriter`, `ChunkCodec` (zstd frames), managed-set rules and globs. |
+| `Release/` | `ReleaseManifest` (JSON), `ChunkTableFormat` (`chunks.bin.zst`), `BundleWriter`, `ChunkCodec` (zstd frames), managed-set rules and globs. |
 | `Manifest/` | `ManifestPath`: the single gate every manifest path passes before any file I/O. |
 | `Signing/` | ECDSA P-256 keys, key ids, signature envelopes and their verifier. |
 | `Hashing/`, `Storage/` | `Hash256`, hashing streams; the `IStorageProvider` abstraction. |

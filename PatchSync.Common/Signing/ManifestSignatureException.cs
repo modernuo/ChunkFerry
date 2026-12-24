@@ -2,7 +2,7 @@ using PatchSync.Common.Release;
 
 namespace PatchSync.Common.Signing;
 
-/// <summary>Why a signed artifact (<c>manifest.json</c>, <c>channel.json</c>) was rejected.</summary>
+/// <summary>Why a signed artifact (<c>manifest.json.zst</c>, <c>channel.json</c>) was rejected.</summary>
 public enum SignatureFailure
 {
     /// <summary>The signature file does not exist.</summary>

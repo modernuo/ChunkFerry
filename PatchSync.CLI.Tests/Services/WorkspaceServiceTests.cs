@@ -512,7 +512,7 @@ public sealed class WorkspaceServiceTests : IDisposable
         await ReleaseTestHelper.BuildVersionAsync(manager, "prod", "1.0.0",
             ("a.bin", 300_000, UpdateStrategy.Delta), ("b.bin", 10, UpdateStrategy.AlwaysCompressed));
         var manifestPath = manager.GetManifestPath("prod", "1.0.0");
-        var manifest = JsonSerializer.Deserialize(File.ReadAllBytes(manifestPath), ReleaseManifestJsonContext.Default.ReleaseManifest)!;
+        var manifest = ReleaseMetadata.DecodeManifest(File.ReadAllBytes(manifestPath));
         using var key = SigningKey.Generate();
         ArtifactSigner.SignFile(manifestPath, [key], add: false);
 
@@ -554,7 +554,7 @@ public sealed class WorkspaceServiceTests : IDisposable
     [Fact]
     public async Task Status_ManifestPath_Missing_Fails()
     {
-        var result = await _service.StatusAsync(new StatusRequest(_root, ManifestPath: Path.Combine(_root, "[x]", "manifest.json")), Ct);
+        var result = await _service.StatusAsync(new StatusRequest(_root, ManifestPath: Path.Combine(_root, "[x]", "manifest.json.zst")), Ct);
 
         Assert.Equal(ExitCodes.Failure, result.ExitCode);
         Assert.Equal("manifest.notFound", result.Error!.Code);
@@ -563,7 +563,7 @@ public sealed class WorkspaceServiceTests : IDisposable
     [Fact]
     public async Task Status_ManifestPath_NotAManifest_ExitVerification()
     {
-        var path = Path.Combine(_root, "manifest.json");
+        var path = Path.Combine(_root, "manifest.json.zst");
         File.WriteAllText(path, "{\"hello\":1}");
 
         var result = await _service.StatusAsync(new StatusRequest(_root, ManifestPath: path), Ct);
@@ -673,9 +673,9 @@ public sealed class WorkspaceServiceTests : IDisposable
     public async Task Status_ManifestUrl_Forbidden_IsDistinctFromNotFound()
     {
         var forbidden = await HttpService(_ => HttpStatusCode.Forbidden, [])
-            .StatusAsync(new StatusRequest(_root, ManifestPath: "https://cdn.example.org/prod/versions/1.0.0/manifest.json"), Ct);
+            .StatusAsync(new StatusRequest(_root, ManifestPath: "https://cdn.example.org/prod/versions/1.0.0/manifest.json.zst"), Ct);
         var missing = await HttpService(_ => HttpStatusCode.NotFound, [])
-            .StatusAsync(new StatusRequest(_root, ManifestPath: "https://cdn.example.org/prod/versions/1.0.0/manifest.json"), Ct);
+            .StatusAsync(new StatusRequest(_root, ManifestPath: "https://cdn.example.org/prod/versions/1.0.0/manifest.json.zst"), Ct);
 
         Assert.Equal("manifest.forbidden", forbidden.Error!.Code);
         Assert.Equal(ExitCodes.Network, forbidden.ExitCode);

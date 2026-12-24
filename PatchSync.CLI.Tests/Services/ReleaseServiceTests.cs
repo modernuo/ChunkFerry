@@ -92,9 +92,9 @@ public sealed class ReleaseServiceTests : IDisposable
         Assert.True(data.Bundles >= 1);
         var dir = workspace.GetVersionPath("prod", "1.0.0");
         Assert.Equal(dir, data.VersionPath);
-        Assert.True(File.Exists(Path.Combine(dir, "manifest.json")));
-        Assert.True(File.Exists(Path.Combine(dir, "manifest.json.sig")));
-        Assert.True(File.Exists(Path.Combine(dir, "chunks.bin")));
+        Assert.True(File.Exists(Path.Combine(dir, "manifest.json.zst")));
+        Assert.True(File.Exists(Path.Combine(dir, "manifest.json.zst.sig")));
+        Assert.True(File.Exists(Path.Combine(dir, "chunks.bin.zst")));
         Assert.Equal(data.Bundles, Directory.GetFiles(Path.Combine(dir, "bundles"), "*.psb").Length);
         var loaded = await ReleaseTestHelper.LoadAsync(dir);
         Assert.Equal("1.0.0", loaded.Manifest.Version);
@@ -196,12 +196,12 @@ public sealed class ReleaseServiceTests : IDisposable
         Assert.True(result.Ok, result.Error?.Message);
         Assert.Empty(result.Warnings);
         Assert.Equal([keyId], result.Data!.KeyIds);
-        // Upload order: bundles → chunks.bin → manifest.json → manifest.json.sig → channel.json.sig → channel.json.
+        // Upload order: bundles → chunks.bin.zst → manifest.json.zst → manifest.json.zst.sig → channel.json.sig → channel.json.
         var paths = _remote.Log.Select(e => e.Path).ToList();
         var bundles = paths.TakeWhile(p => p.StartsWith("prod/versions/1.0.0/bundles/", StringComparison.Ordinal)).Count();
         Assert.True(bundles >= 1);
         Assert.Equal(
-            ["prod/versions/1.0.0/chunks.bin", "prod/versions/1.0.0/manifest.json", "prod/versions/1.0.0/manifest.json.sig",
+            ["prod/versions/1.0.0/chunks.bin.zst", "prod/versions/1.0.0/manifest.json.zst", "prod/versions/1.0.0/manifest.json.zst.sig",
                 "prod/channel.json.sig", "prod/channel.json"],
             paths.Skip(bundles));
         using var keys = WorkspaceSigning.ResolveKeys(workspace.Config!, workspace.WorkspacePath);
@@ -296,7 +296,7 @@ public sealed class ReleaseServiceTests : IDisposable
         Assert.True(first.Ok, first.Error?.Message);
         Assert.True(second.Ok, second.Error?.Message);
         Assert.Equal(0, first.Data!.SkippedObjects);
-        // Same build: bundles and chunks.bin are skipped; manifest.json is always rewritten.
+        // Same build: bundles and chunks.bin.zst are skipped; manifest.json.zst is always rewritten.
         Assert.Equal(first.Data.UploadedObjects - 1, second.Data!.SkippedObjects);
         Assert.Equal(1, second.Data.UploadedObjects);
     }
@@ -332,9 +332,9 @@ public sealed class ReleaseServiceTests : IDisposable
 
         Assert.True(result.Ok, result.Error?.Message);
         Assert.All(_remote.Log, e => Assert.DoesNotContain("//", e.Path));
-        Assert.Contains(_remote.Log, e => e.Path == "beta/versions/1.0.0-beta.1/manifest.json");
+        Assert.Contains(_remote.Log, e => e.Path == "beta/versions/1.0.0-beta.1/manifest.json.zst");
         Assert.Equal("beta/channel.json", _remote.Log[^1].Path);
-        Assert.Equal("https://beta.cdn.example.com/beta/versions/1.0.0-beta.1/manifest.json", result.Data!.ManifestUrl);
+        Assert.Equal("https://beta.cdn.example.com/beta/versions/1.0.0-beta.1/manifest.json.zst", result.Data!.ManifestUrl);
     }
 
     [Fact]
@@ -347,7 +347,7 @@ public sealed class ReleaseServiceTests : IDisposable
 
         Assert.True(result.Ok, result.Error?.Message);
         Assert.False(result.Data!.ChannelJsonUpdated);
-        Assert.Contains(_remote.Log, e => e.Path == "prod/versions/1.0.0/manifest.json");
+        Assert.Contains(_remote.Log, e => e.Path == "prod/versions/1.0.0/manifest.json.zst");
         Assert.DoesNotContain(_remote.Log, e => e.Path.Contains("channel.json", StringComparison.Ordinal));
         Assert.Null((await workspace.LoadChannelStateAsync("prod", Ct))?.Current);
         Assert.Equal(VersionStatus.Staged, (await workspace.LoadVersionMetadataAsync("prod", "1.0.0", Ct))!.Status);
@@ -420,7 +420,7 @@ public sealed class ReleaseServiceTests : IDisposable
         Assert.NotNull(concurrent);
         Assert.Equal("release.locked", concurrent.Error!.Code);
         // The published build is the one that was validated.
-        Assert.Equal(_remote.Last("prod/versions/1.0.0/manifest.json"), File.ReadAllBytes(Path.Combine(Workspace, "channels", "prod", "versions", "1.0.0", "manifest.json")));
+        Assert.Equal(_remote.Last("prod/versions/1.0.0/manifest.json.zst"), File.ReadAllBytes(Path.Combine(Workspace, "channels", "prod", "versions", "1.0.0", "manifest.json.zst")));
     }
 
     [Fact]
@@ -429,7 +429,7 @@ public sealed class ReleaseServiceTests : IDisposable
         var workspace = await InitAsync();
         await BuildOkAsync("1.1.0");
         await BuildOkAsync("1.2.0", source: Source("src2", seed: 5));
-        _remote.FailOn = path => path.EndsWith("/manifest.json", StringComparison.Ordinal) ? new HttpRequestException("503 Slow Down") : null;
+        _remote.FailOn = path => path.EndsWith("/manifest.json.zst", StringComparison.Ordinal) ? new HttpRequestException("503 Slow Down") : null;
 
         var failed = await PublishAsync(Publish("1.2.0"));
 
@@ -578,8 +578,8 @@ public sealed class ReleaseServiceTests : IDisposable
 
         Assert.True(publish.Ok, publish.Error?.Message);
         using var keys = WorkspaceSigning.ResolveKeys(workspace.Config!, workspace.WorkspacePath);
-        SignatureEnvelopeVerifier.Verify(_remote.Last("prod/versions/1.0.0/manifest.json"),
-            _remote.Last("prod/versions/1.0.0/manifest.json.sig"), keys.TrustedKeys);
+        SignatureEnvelopeVerifier.Verify(_remote.Last("prod/versions/1.0.0/manifest.json.zst"),
+            _remote.Last("prod/versions/1.0.0/manifest.json.zst.sig"), keys.TrustedKeys);
     }
 
     [Fact]
@@ -643,13 +643,13 @@ public sealed class ReleaseServiceTests : IDisposable
             var staging = Path.Combine(root, ".promote-staging");
             Directory.CreateDirectory(Path.Combine(target, "bundles"));
             File.WriteAllText(Path.Combine(target, ".build.lock"), "");
-            File.WriteAllText(Path.Combine(target, "manifest.json"), "old manifest");
+            File.WriteAllText(Path.Combine(target, "manifest.json.zst"), "old manifest");
             File.WriteAllText(Path.Combine(target, "stale.bundle"), "old bundle");
             File.WriteAllText(Path.Combine(target, "bundles", "a.bin"), "old a");
             Directory.CreateDirectory(Path.Combine(target, "empty"));
             Directory.CreateDirectory(Path.Combine(staging, "bundles"));
-            File.WriteAllText(Path.Combine(staging, "manifest.json"), "new manifest");
-            File.WriteAllText(Path.Combine(staging, "chunks.bin"), "new chunks");
+            File.WriteAllText(Path.Combine(staging, "manifest.json.zst"), "new manifest");
+            File.WriteAllText(Path.Combine(staging, "chunks.bin.zst"), "new chunks");
             File.WriteAllText(Path.Combine(staging, "bundles", "b.bin"), "new b");
             var before = SwapSnapshot(target);
 
@@ -667,12 +667,12 @@ public sealed class ReleaseServiceTests : IDisposable
 
             // The failed swap removed what had moved in (promote discards its staging either way); stage again.
             Directory.CreateDirectory(Path.Combine(staging, "bundles"));
-            File.WriteAllText(Path.Combine(staging, "manifest.json"), "new manifest");
+            File.WriteAllText(Path.Combine(staging, "manifest.json.zst"), "new manifest");
             File.WriteAllText(Path.Combine(staging, "bundles", "b.bin"), "new b");
             ReleaseService.ReplaceVersionContents(staging, target);
             var swapped = SwapSnapshot(target);
             Assert.Equal("", swapped[".build.lock"]);
-            Assert.Equal("new manifest", swapped["manifest.json"]);
+            Assert.Equal("new manifest", swapped["manifest.json.zst"]);
             Assert.Equal("new b", swapped[Path.Combine("bundles", "b.bin")]);
             Assert.False(swapped.ContainsKey("stale.bundle"));
             Assert.False(swapped.ContainsKey(Path.Combine("bundles", "a.bin")));
@@ -697,11 +697,11 @@ public sealed class ReleaseServiceTests : IDisposable
             Directory.CreateDirectory(Path.Combine(target, "bundles"));
             Directory.CreateDirectory(Path.Combine(target, "empty"));
             File.WriteAllText(Path.Combine(target, ".build.lock"), "");
-            File.WriteAllText(Path.Combine(target, "manifest.json"), "old manifest");
+            File.WriteAllText(Path.Combine(target, "manifest.json.zst"), "old manifest");
             File.WriteAllText(Path.Combine(target, "stale.bundle"), "old bundle");
             File.WriteAllText(Path.Combine(target, "bundles", "a.bin"), "old a");
             Directory.CreateDirectory(staging);
-            File.WriteAllText(Path.Combine(staging, "manifest.json"), "new manifest");
+            File.WriteAllText(Path.Combine(staging, "manifest.json.zst"), "new manifest");
             var before = SwapSnapshot(target);
 
             var moves = 0;
@@ -715,7 +715,7 @@ public sealed class ReleaseServiceTests : IDisposable
             Assert.Equal("file locked", ex.Message);
             Assert.Equal(before, SwapSnapshot(target));
             Assert.Empty(Directory.GetDirectories(root, ".promote-backup-*"));
-            Assert.True(File.Exists(Path.Combine(staging, "manifest.json"))); // nothing moved in
+            Assert.True(File.Exists(Path.Combine(staging, "manifest.json.zst"))); // nothing moved in
         }
         finally
         {

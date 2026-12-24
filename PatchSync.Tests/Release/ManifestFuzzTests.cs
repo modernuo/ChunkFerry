@@ -49,6 +49,7 @@ public sealed class ManifestFuzzTests : IDisposable
     public async Task Fuzz_ManifestLoad_OnlyThrowsInvalidRelease()
     {
         var (manifest, table) = await Sample();
+        var json = System.Text.Encoding.UTF8.GetBytes(ManifestFile.ToJson(manifest));
         var storage = new MemoryStorage();
         storage.Files["versions/1.0.0/" + ReleaseLayout.ChunkTableFileName] = table;
         var rng = new Random(5101);
@@ -57,13 +58,14 @@ public sealed class ManifestFuzzTests : IDisposable
 
         for (var i = 0; i < 2500; i++)
         {
-            var mutated = Mutator.Json(manifest, rng);
+            // Mutating the compressed bytes would only test the zstd checks, so the JSON inside is mutated.
+            var mutated = ReleaseMetadata.Compress(Mutator.Json(json, rng));
             storage.Files["versions/1.0.0/" + ReleaseLayout.ManifestFileName] = mutated;
             var ex = await Mutator.CatchAsync(() => ManifestLoader.LoadAsync(
                 storage, "versions/1.0.0/", "1.0.0", UnsignedManifestVerifier.Instance, CancellationToken.None));
             Mutator.AssertOnly(ex, i, typeof(InvalidReleaseException));
             if (ex is null) loaded++;
-            else if (!ex.Message.StartsWith("manifest.json is not valid", StringComparison.Ordinal)) semantic++;
+            else if (!ex.Message.StartsWith("manifest.json.zst is not valid", StringComparison.Ordinal)) semantic++;
         }
 
         // Most mutations must parse and reach validation, not just break the JSON.
@@ -76,8 +78,9 @@ public sealed class ManifestFuzzTests : IDisposable
     [Fact]
     public async Task Fuzz_ChunkTableRead_OnlyThrowsInvalidRelease_AllocationBounded()
     {
-        var (manifestBytes, table) = await Sample();
-        var manifest = System.Text.Json.JsonSerializer.Deserialize(manifestBytes, ReleaseManifestJson.TypeInfo)!;
+        var (manifestBytes, tableFile) = await Sample();
+        var manifest = ReleaseMetadata.DecodeManifest(manifestBytes);
+        var table = ReleaseMetadata.Decompress(tableFile, manifest.ChunkTable.RawSize, "chunks");
         var chunks = manifest.ChunkTable.ChunkCount;
         var files = manifest.Files.Count;
         var rng = new Random(5102);
@@ -105,6 +108,24 @@ public sealed class ManifestFuzzTests : IDisposable
         }
 
         Assert.InRange(parsed, 1, 3999);
+    }
+
+    [Fact]
+    public async Task Fuzz_CompressedMetadata_OnlyThrowsInvalidRelease()
+    {
+        var (manifest, table) = await Sample();
+        var pin = ReleaseMetadata.DecodeManifest(manifest).ChunkTable;
+        var rng = new Random(5103);
+        var rejected = 0;
+        for (var i = 0; i < 4000; i++)
+        {
+            var ex = i % 2 == 0
+                ? Mutator.Catch(() => ReleaseMetadata.DecodeManifest(Mutator.Bytes(manifest, rng, hotBytes: 16)))
+                : Mutator.Catch(() => ReleaseMetadata.DecodeChunkTable(Mutator.Bytes(table, rng, hotBytes: 16), pin, 3));
+            Mutator.AssertOnly(ex, i, typeof(InvalidReleaseException));
+            if (ex is not null) rejected++;
+        }
+        Assert.True(rejected > 3000, $"only {rejected} mutations were rejected");
     }
 
     [Fact]

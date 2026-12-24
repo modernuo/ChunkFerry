@@ -152,10 +152,10 @@ manifest summary.
 | `--channel`, `-c` | Only this channel (`--files`: default channel). |
 | `--versions` | List built versions (newest first) with their status and sizes. |
 | `--files` | List the files of a built version with their update strategy (`*` = set by hand). |
-| `--manifest` | Summarize a `manifest.json` or version folder (path, `file://` or http(s) URL). Needs no workspace. |
+| `--manifest` | Summarize a `manifest.json.zst` or version folder (path, `file://` or http(s) URL). Needs no workspace. |
 
 ```json
-{"command":"status","ok":true,"exitCode":0,"data":{"workspace":{"path":"C:\\shard\\ws","projectName":"ws","projectId":"ws","defaultChannel":"prod"},"channels":[{"id":"prod","displayName":"Prod","isDefault":true,"currentVersion":"1.0.0","publishedAt":"2026-12-07T16:06:50.6512127Z","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json","pending":[]}],"versions":[{"channel":"prod","version":"1.0.0","status":"live","builtAt":"2026-12-07T16:06:50.2766629Z","publishedAt":"2026-12-07T16:06:50.6512127Z","fileCount":3,"totalSize":250004,"uniqueChunks":5,"storedBytes":250057}],"files":null,"manifestInfo":null},"error":null,"warnings":[]}
+{"command":"status","ok":true,"exitCode":0,"data":{"workspace":{"path":"C:\\shard\\ws","projectName":"ws","projectId":"ws","defaultChannel":"prod"},"channels":[{"id":"prod","displayName":"Prod","isDefault":true,"currentVersion":"1.0.0","publishedAt":"2026-12-07T16:06:50.6512127Z","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json.zst","pending":[]}],"versions":[{"channel":"prod","version":"1.0.0","status":"live","builtAt":"2026-12-07T16:06:50.2766629Z","publishedAt":"2026-12-07T16:06:50.6512127Z","fileCount":3,"totalSize":250004,"uniqueChunks":5,"storedBytes":250057}],"files":null,"manifestInfo":null},"error":null,"warnings":[]}
 ```
 
 Outside a workspace (exit 3):
@@ -178,7 +178,7 @@ one is exit 2 `files.invalidPattern`. Strategies: `Delta`, `AlwaysCompressed`, `
 only from `build`).
 
 - `set-strategy` changes the strategy of every matching file in one **built** version (default: the default channel's
-  most recently built version). It rewrites that version's `manifest.json` and drops its stale signature: `publish`
+  most recently built version). It rewrites that version's `manifest.json.zst` and drops its stale signature: `publish`
   signs and uploads it (warning `files.republish`). A rebuild resets these overrides; for a lasting change use
   `files add <pattern> --strategy <s>`. No match is exit 1 `files.noMatch`.
 - `add` and `remove` edit the workspace's [managed rules](#managed-rules) (`defaults.managed`), from the next build on.
@@ -239,7 +239,7 @@ patchsync build --version <v> [--source <folder>] [--channel <id>] [--key <file>
                 [--algorithm <name>] [--min-chunk <n>] [--avg-chunk <n>] [--max-chunk <n>]
 ```
 
-Chunks (FastCDC) and bundles the game files into a staged version of the channel. Signs `manifest.json` when a key is
+Chunks (FastCDC) and bundles the game files into a staged version of the channel. Signs `manifest.json.zst` when a key is
 configured (`signing.keyPath`, `--key` or `PATCHSYNC_SIGNING_KEY`); without one the build is unsigned with warning
 `signing.unsigned`. The external pack converter, when used, runs before `build`.
 
@@ -277,7 +277,7 @@ built as a plain file with warning `build.formatFallback`; the build still succe
 patchsync publish [--version <v>] [--channel <id>] [--target <dir:path|profile>] [--force] [--key <file>] [--skip-channel-json]
 ```
 
-Uploads a built version (bundles, chunk table, `manifest.json`, then its `.sig`) and makes it current by writing
+Uploads a built version (bundles, chunk table, `manifest.json.zst`, then its `.sig`) and makes it current by writing
 `channel.json` (and its `.sig`) last, so players never see a version whose objects are not all uploaded. Credentials: see [credentials](#credentials). In a terminal, missing credentials are asked for
 once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses them for this run only.
 
@@ -291,7 +291,7 @@ once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses th
 | `--skip-channel-json` | Upload the version but leave `channel.json` alone (stage now, publish again later to flip). |
 
 ```json
-{"command":"publish","ok":true,"exitCode":0,"data":{"uploadedObjects":4,"skippedObjects":0,"uploadedBytes":251815,"channelJsonUrl":"https://cdn.example.com/prod/channel.json","channel":"prod","version":"1.0.0","remotePath":"prod/versions/1.0.0","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json","channelJsonUpdated":true,"signed":true,"keyIds":["a0a915ed933501c5"]},"error":null,"warnings":[]}
+{"command":"publish","ok":true,"exitCode":0,"data":{"uploadedObjects":4,"skippedObjects":0,"uploadedBytes":251815,"channelJsonUrl":"https://cdn.example.com/prod/channel.json","channel":"prod","version":"1.0.0","remotePath":"prod/versions/1.0.0","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json.zst","channelJsonUpdated":true,"signed":true,"keyIds":["a0a915ed933501c5"]},"error":null,"warnings":[]}
 ```
 
 ## `patchsync promote`
@@ -307,7 +307,7 @@ Copies a built version into another channel as a staged version (local only; `pu
 | `--version`, `-v` | The built version. Required. |
 | `--from` | Source channel. Required. |
 | `--to` | Target channel. Required. |
-| `--as` | Version name in the target channel. Default: the same. A rename rewrites `manifest.json` and drops its stale `.sig`. |
+| `--as` | Version name in the target channel. Default: the same. A rename rewrites `manifest.json.zst` and drops its stale `.sig`. |
 | `--force`, `-f` | Replace a target version that already exists (a terminal session asks instead). The target channel's live version is never replaced: exit 1 `promote.targetLive`, even with `--force`. |
 
 ```json
@@ -321,7 +321,7 @@ patchsync rollback --to <v> [--channel <id>] [--target <dir:path|profile>] [--ke
 ```
 
 Points a channel back at a version that was published to it before: only `channel.json` (and its `.sig`) is
-rebuilt, re-signed and uploaded; nothing remote is deleted. The target's `manifest.json` must still be on the remote.
+rebuilt, re-signed and uploaded; nothing remote is deleted. The target's `manifest.json.zst` must still be on the remote.
 In a terminal, missing credentials are asked for as for `publish` (saved only if you answer yes to `[Y/n]`).
 
 | Option | Meaning |
@@ -359,16 +359,16 @@ Generates an ECDSA P-256 signing key pair: the private key at `--out`, the publi
 patchsync sign <path> [--key <file>]... [--add]
 ```
 
-Signs `manifest.json` or `channel.json` (or every such file under a folder), writing `.sig` beside each.
+Signs `manifest.json.zst` or `channel.json` (or every such file under a folder), writing `.sig` beside each.
 
 | Option | Meaning |
 |---|---|
-| `path` | A `manifest.json`, a `channel.json`, or a folder holding them. |
+| `path` | A `manifest.json.zst`, a `channel.json`, or a folder holding them. |
 | `--key`, `-k` | Private key file; repeat for several keys. Default: `PATCHSYNC_SIGNING_KEY`. |
 | `--add` | Keep the existing signatures and add these (key rotation). |
 
 ```json
-{"command":"sign","ok":true,"exitCode":0,"data":{"signed":["ws/channels/prod/versions/1.0.0/manifest.json.sig"],"keyIds":["a0a915ed933501c5"]},"error":null,"warnings":[]}
+{"command":"sign","ok":true,"exitCode":0,"data":{"signed":["ws/channels/prod/versions/1.0.0/manifest.json.zst.sig"],"keyIds":["a0a915ed933501c5"]},"error":null,"warnings":[]}
 ```
 
 ## Player-side tools
@@ -522,7 +522,7 @@ the field to fix. Both are exit 3.
 | Code | Exit | Meaning |
 |---|---|---|
 | `build.baseInvalid` | 4 | The base version's manifest (`build --base`) is empty or not a valid manifest. |
-| `build.baseNotBuilt` | 1 | The base version has no `manifest.json` (an incomplete build). |
+| `build.baseNotBuilt` | 1 | The base version has no `manifest.json.zst` (an incomplete build). |
 | `build.baseNotFound` | 2 | The base version given with `--base` does not exist. |
 | `build.failed` | 1 | The build failed (the message says why); nothing was staged. |
 | `build.sourceMissing` | 2 | No source folder given and the workspace has no `defaults.inputPath`. |
@@ -576,7 +576,7 @@ the field to fix. Both are exit 3.
 | `patch.failed` | 1 | `patch` failed for a reason not listed here (the message says why). |
 | `patch.verificationFailed` | 4 | A staged file did not match its SHA-256 even after downloading it again; nothing was committed. |
 | `promote.io` | 1 | The promoted version could not be written. |
-| `promote.notBuilt` | 1 | The source version has no `manifest.json` or `version.json` (an incomplete build). |
+| `promote.notBuilt` | 1 | The source version has no `manifest.json.zst` or `version.json` (an incomplete build). |
 | `promote.sameVersion` | 2 | Source and target are the same channel and version. |
 | `promote.targetExists` | 1 | The target version exists; outside a terminal pass `--force` to replace it (a terminal asks). |
 | `promote.targetLive` | 1 | The target version is live in its channel and is never replaced; promote under a new version. |
@@ -625,7 +625,7 @@ the field to fix. Both are exit 3.
 | `scan.updatesPending` | 7 | `scan --fail-if-outdated`: the install is not up to date (the result is still in `data`). |
 | `sign.failed` | 4 | Signing failed (for example an unusable key). |
 | `sign.io` | 1 | A file could not be read or written while signing. |
-| `sign.noTargets` | 1 | No `manifest.json` or `channel.json` under the given folder. |
+| `sign.noTargets` | 1 | No `manifest.json.zst` or `channel.json` under the given folder. |
 | `sign.pathMissing` | 2 | No file or folder to sign given. |
 | `sign.pathNotFound` | 1 | The file or folder does not exist. |
 | `signing.keyUnavailable` | 3 | The configured signing key cannot be loaded (for example the private key file is missing). |
@@ -675,7 +675,7 @@ the field to fix. Both are exit 3.
 | `signing.keyBackup` | Back up the private key; never upload it. |
 | `signing.keyPermissions` | The private key file is readable by other users. |
 | `signing.publicKeyMissing` | `init --key`: the public key does not exist yet; builds fail until it does. |
-| `signing.staleSignatureIgnored` | A `manifest.json.sig` in the version folder was not made by this publish and was ignored. |
+| `signing.staleSignatureIgnored` | A `manifest.json.zst.sig` in the version folder was not made by this publish and was ignored. |
 | `signing.unsigned` | The workspace has no signing key: the release was published unsigned. |
 | `trust.unverified` | `--allow-unsigned`: the release was used without checking who published it. |
 | `workspace.invalidVersion` | A channel's state lists an invalid version name; it was skipped. |

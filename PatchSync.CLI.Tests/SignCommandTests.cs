@@ -16,7 +16,7 @@ public class SignCommandTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch { /* best effort */ }
     }
 
-    private string Manifest => Path.Combine(_dir, "v", "1.0", "manifest.json");
+    private string Manifest => Path.Combine(_dir, "v", "1.0", "manifest.json.zst");
     private string Channel => Path.Combine(_dir, "channel.json");
 
     private string WriteManifest(string text = "{\"a\":1}\r\n")
@@ -145,7 +145,7 @@ public class SignCommandTests : IDisposable
         SigningKeyStore.Save(keyFile, key, plaintext: true);
         var err = new StringWriter();
         Assert.Equal(1, await TestCli.RunAsync(["sign", _dir, "--key", keyFile], new StringWriter(), err, TestContext.Current.CancellationToken));
-        Assert.Contains("No manifest.json or channel.json", err.ToString());
+        Assert.Contains("No manifest.json.zst or channel.json", err.ToString());
     }
 
     [Fact]

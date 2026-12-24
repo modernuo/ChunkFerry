@@ -3,11 +3,11 @@ using PatchSync.Common.Storage;
 
 namespace PatchSync.SDK.Release;
 
-/// <summary>What a verifier sees: the exact bytes of <c>manifest.json</c> as served, before any parsing.</summary>
+/// <summary>What a verifier sees: the exact bytes of <c>manifest.json.zst</c> as served, before any parsing.</summary>
 public sealed record ManifestVerificationContext(string ManifestPath, ReadOnlyMemory<byte> ManifestBytes, IStorageProvider Storage);
 
 /// <summary>
-/// Checks the raw <c>manifest.json</c> bytes before they are deserialized. Throw
+/// Checks the raw <c>manifest.json.zst</c> bytes before they are deserialized. Throw
 /// <see cref="ManifestVerificationException"/> to reject the release.
 /// </summary>
 public interface IManifestVerifier

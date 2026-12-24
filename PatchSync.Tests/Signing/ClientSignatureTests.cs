@@ -28,7 +28,7 @@ public sealed class ClientSignatureTests : IDisposable
         _fx.Dispose();
     }
 
-    private string ManifestFile => Path.Combine(_fx.VersionDirectory(Version), "manifest.json");
+    private string ManifestFile => Path.Combine(_fx.VersionDirectory(Version), "manifest.json.zst");
     private string SigFile => ManifestFile + ".sig";
 
     private async Task BuildAsync(string version = Version, int seed = 1)
@@ -105,7 +105,7 @@ public sealed class ClientSignatureTests : IDisposable
         using var client = Client();
         var ex = await LoadFails(client);
         Assert.Equal(SignatureFailure.Missing, ex.Reason);
-        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin", StringComparison.Ordinal));
+        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin.zst", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public sealed class ClientSignatureTests : IDisposable
         SignFile(ManifestFile, _otherKey);
         using var client = Client();
         await LoadFails(client);
-        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin", StringComparison.Ordinal));
+        Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin.zst", StringComparison.Ordinal));
         Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.Contains("bundles/", StringComparison.Ordinal));
     }
 
@@ -277,13 +277,13 @@ public sealed class ClientSignatureTests : IDisposable
             other.Tree.Add("a.bin", TestTrees.Random(5000, 77));
             other.Tree.Add("b/c.bin", TestTrees.Random(3000, 177));
             await other.BuildAsync(Version);
-            File.Copy(Path.Combine(other.VersionDirectory(Version), "chunks.bin"),
-                Path.Combine(_fx.VersionDirectory(Version), "chunks.bin"), overwrite: true);
+            File.Copy(Path.Combine(other.VersionDirectory(Version), "chunks.bin.zst"),
+                Path.Combine(_fx.VersionDirectory(Version), "chunks.bin.zst"), overwrite: true);
         }
 
         using var client = Client();
         var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() => client.GetReleaseAsync(Version, ct: Ct));
-        Assert.Contains("chunks.bin", ex.Message);
+        Assert.Contains("chunks.bin.zst", ex.Message);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public sealed class ClientSignatureTests : IDisposable
 
         AssertOnlySentinel(root);
         Assert.Equal(
-            [$"versions/{Version}/manifest.json", $"versions/{Version}/manifest.json.sig"],
+            [$"versions/{Version}/manifest.json.zst", $"versions/{Version}/manifest.json.zst.sig"],
             _fx.Cdn.Requests.Select(r => r.Path));
     }
 

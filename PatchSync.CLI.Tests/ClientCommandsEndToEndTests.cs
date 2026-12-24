@@ -130,7 +130,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         Directory.CreateDirectory(install);
 
         Assert.Equal(1, await TestCli.RunAsync("scan", ["--allow-unsigned", "--url", url, "--install", install, "--version", "9.9"], _writer, ct));
-        Assert.Contains("no such release", TakeOutput()); // 404 for versions/9.9/manifest.json
+        Assert.Contains("no such release", TakeOutput()); // 404 for versions/9.9/manifest.json.zst
         Assert.Equal(2, await TestCli.RunAsync("patch", ["--allow-unsigned", "--url", url, "--install", install, "--version", "../1.0"], _writer, ct));
         Assert.Contains("Invalid version '../1.0'", TakeOutput());
         Assert.Equal(1, await TestCli.RunAsync("patch", ["--allow-unsigned", "--url", host.BaseUrl.ToString(), "--install", install], _writer, ct));
@@ -158,11 +158,11 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         AssertInstalled(install);
     }
 
-    /// <summary>Signs prod/channel.json and prod/versions/1.0/manifest.json under <paramref name="cdnRoot"/> with <paramref name="key"/>.</summary>
+    /// <summary>Signs prod/channel.json and prod/versions/1.0/manifest.json.zst under <paramref name="cdnRoot"/> with <paramref name="key"/>.</summary>
     private static void SignPublished(string cdnRoot, SigningKey key)
     {
         ArtifactSigner.SignFile(Path.Combine(cdnRoot, "prod", "channel.json"), [key], add: false);
-        ArtifactSigner.SignFile(Path.Combine(cdnRoot, "prod", "versions", "1.0", "manifest.json"), [key], add: false);
+        ArtifactSigner.SignFile(Path.Combine(cdnRoot, "prod", "versions", "1.0", "manifest.json.zst"), [key], add: false);
     }
 
     private string WriteTrustedKey(SigningKey key, string name)
@@ -190,7 +190,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         AssertInstalled(install);
         Assert.Contains($"Signature verified against trusted key(s) {key.KeyId}", Flat(TakeOutput()));
         Assert.Contains(cdn.Requests, r => r.Path == "prod/channel.json.sig");
-        Assert.Contains(cdn.Requests, r => r.Path == "prod/versions/1.0/manifest.json.sig");
+        Assert.Contains(cdn.Requests, r => r.Path == "prod/versions/1.0/manifest.json.zst.sig");
 
         Assert.Equal(0, await TestCli.RunAsync("scan", ["--url", url, "--install", install, "--trusted-key", trusted], _writer, ct));
         Assert.Equal(0, await TestCli.RunAsync("verify", ["--url", url, "--install", install, "--trusted-key", trusted], _writer, ct));
@@ -218,8 +218,8 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         // With --version, channel.json is not read: the manifest's own signature is required.
         Assert.Equal(4, await TestCli.RunAsync("patch", ["--url", url, "--install", install, "--version", "1.0", "--trusted-key", trusted], _writer, ct));
         var versionOutput = Flat(TakeOutput());
-        Assert.Contains("The release is not signed (versions/1.0/manifest.json.sig missing)", versionOutput);
-        Assert.Contains("Signature check of manifest.json failed (Missing); fetching again", versionOutput);
+        Assert.Contains("The release is not signed (versions/1.0/manifest.json.zst.sig missing)", versionOutput);
+        Assert.Contains("Signature check of manifest.json.zst failed (Missing); fetching again", versionOutput);
         Assert.False(Directory.Exists(install));
     }
 
@@ -243,7 +243,7 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         Assert.Contains(signer.KeyId, untrusted);
 
         // Tamper with the signed manifest after signing (same length, one byte changed).
-        var manifest = Path.Combine(cdnRoot, "prod", "versions", "1.0", "manifest.json");
+        var manifest = Path.Combine(cdnRoot, "prod", "versions", "1.0", "manifest.json.zst");
         var bytes = File.ReadAllBytes(manifest);
         bytes[^1] = bytes[^1] == (byte)'\n' ? (byte)' ' : (byte)'\n';
         File.WriteAllBytes(manifest, bytes);
@@ -260,8 +260,8 @@ public sealed class ClientCommandsEndToEndTests : IDisposable
         SignPublished(cdnRoot, key);
         var cdn = new FakeCdn(cdnRoot, CdnRangeMode.MultiRange);
         var sigRequests = 0;
-        // The publish window: manifest.json is up, its .sig is not yet.
-        cdn.Faults = (r, _) => r.Path == "prod/versions/1.0/manifest.json.sig" && Interlocked.Increment(ref sigRequests) == 1
+        // The publish window: manifest.json.zst is up, its .sig is not yet.
+        cdn.Faults = (r, _) => r.Path == "prod/versions/1.0/manifest.json.zst.sig" && Interlocked.Increment(ref sigRequests) == 1
             ? new CdnFault.Status(System.Net.HttpStatusCode.NotFound)
             : null;
         await using var host = new LoopbackCdnHost(cdn);

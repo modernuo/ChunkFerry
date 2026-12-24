@@ -71,20 +71,24 @@ format id the list was cut with. On real packs this cut a reshuffling upgrade fr
 
 ### Hosting: per-version chunk bundles
 
-A release is static files: `channel.json`, a signed `manifest.json`, a binary chunk table and bundles of
+A release is static files: `channel.json`, a signed `manifest.json.zst`, a binary chunk table (both zstd-compressed) and bundles of
 independent zstd frames, deduplicated across files and ordered by first use. Clients fetch HTTP ranges, coalescing
 neighbours (gap ≤ 64 KiB), with multipart multi-range requests only on hosts configured as capable. A range request
 must return 206 with a matching `Content-Range`; a 200 is an error. See [release format](release-format.md).
 
+Each version folder is self-contained, so any old version can be deleted. The format also lets a release read bundles of
+earlier versions; 1.0 clients support it, but the 1.0 tool does not write it, because publishing that way needs rules for
+which old versions may still be deleted.
+
 ### Signing
 
 ECDSA P-256 / SHA-256 (built into .NET on every OS, AOT-safe). Signatures are detached JSON envelopes
-(`manifest.json.sig`, `channel.json.sig`) that carry an algorithm id, so another algorithm can be added without a
+(`manifest.json.zst.sig`, `channel.json.sig`) that carry an algorithm id, so another algorithm can be added without a
 format break, and hold an array of signatures so an old key can endorse a new one during rotation. The SDK requires
 a valid signature by default (`RequireSignature = true`); the launcher supplies the trusted public keys.
 
 `channel.json` binds the channel to one manifest: it names its `channelId` (checked against
-`PatchClientOptions.ExpectedChannelId`), the SHA-256 of the current `manifest.json` (checked after the manifest's own
+`PatchClientOptions.ExpectedChannelId`), the SHA-256 of the current `manifest.json.zst` (checked after the manifest's own
 signature), and a `sequence` that every write raises. Each install records the highest sequence it was updated from
 and refuses a lower one of the same channel, so a replayed older `channel.json` cannot downgrade it; an owner
 rollback writes a higher sequence and is followed.
