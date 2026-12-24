@@ -5,6 +5,8 @@ using ChunkFerry.Common.Release;
 using ChunkFerry.SDK.Engine;
 using ChunkFerry.SDK.Formats;
 using ChunkFerry.SDK.Install;
+using ChunkFerry.SDK.Release;
+using System.Security.Cryptography;
 
 namespace ChunkFerry.SDK.Index;
 
@@ -47,6 +49,10 @@ internal sealed class LocalChunkIndex
     /// or a plugin that fails on the file, gives the plain chunker's list (the latter with a warning). Cache entries are
     /// keyed by the format id the list was actually cut with.
     /// </summary>
+    /// <param name="pieces">
+    /// The chunk lengths of a file with supplied boundaries, adding up to the given size, or null for any other file. Wrong
+    /// lengths only cost reuse: every chunk is hashed.
+    /// </param>
     public static async Task<LocalChunkIndex> BuildAsync(
         string installRoot,
         IReadOnlyList<IndexSource> sources,
@@ -57,7 +63,8 @@ internal sealed class LocalChunkIndex
         int maxConcurrency,
         IProgress<IndexProgress>? progress,
         CancellationToken ct,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        Func<IndexSource, long, int[]?>? pieces = null)
     {
         time ??= TimeProvider.System;
         ArgumentNullException.ThrowIfNull(sources);
@@ -73,7 +80,7 @@ internal sealed class LocalChunkIndex
         var candidates = sources.Where(s => s.Path is not null && ManifestPath.IsValid(s.Path, out _) && seen.Add(s.Path))
             .OrderBy(s => s.Path, StringComparer.Ordinal).ToArray();
         var results = new Result?[candidates.Length];
-        var context = new IndexContext(root, options, chunker, formats, cache, time);
+        var context = new IndexContext(root, options, chunker, formats, cache, time, pieces);
         int done = 0;
 
         void Report() => progress?.Report(new IndexProgress(
@@ -120,7 +127,7 @@ internal sealed class LocalChunkIndex
     private sealed record Result(LocalFile File, CachedChunk[] Chunks, PatchWarning? Warning = null);
 
     private sealed class IndexContext(string root, ChunkingOptions options, IChunker chunker, FormatRegistry formats,
-        ChunkCache cache, TimeProvider time)
+        ChunkCache cache, TimeProvider time, Func<IndexSource, long, int[]?>? pieces)
     {
         private long _bytesHashed;
         private int _cacheHits;
@@ -131,6 +138,7 @@ internal sealed class LocalChunkIndex
         public FormatRegistry Formats => formats;
         public ChunkCache Cache => cache;
         public TimeProvider Time => time;
+        public Func<IndexSource, long, int[]?>? Pieces => pieces;
         public long BytesHashed => Interlocked.Read(ref _bytesHashed);
         public int CacheHits => Volatile.Read(ref _cacheHits);
         public void AddHashed(long bytes) => Interlocked.Add(ref _bytesHashed, bytes);
@@ -153,6 +161,10 @@ internal sealed class LocalChunkIndex
             if (!info.Exists) return null;
             var size = info.Length;
             var ticks = info.LastWriteTimeUtc.Ticks;
+
+            // A file with supplied boundaries is cut where a release says: nothing in the file itself tells.
+            if (cx.Pieces?.Invoke(source, size) is { } lengths)
+                return Index(cx, path, full, size, ticks, observed, new KnownPieces(lengths), ct);
 
             PatchWarning? warning = null;
             IFormatPlugin? plugin;
@@ -191,6 +203,25 @@ internal sealed class LocalChunkIndex
 
     private static PatchWarning Failed(string path, PluginFailedException ex) =>
         new(path, $"{ex.Message} The file was indexed as a plain file.", PatchWarningCodes.FormatPluginFailed);
+
+    /// <summary>Cuts a file into chunks of known lengths, which add up to its size.</summary>
+    private sealed class KnownPieces(int[] lengths) : IFormatPlugin
+    {
+        public string FormatId => ContentBoundaries.FormatId;
+        public bool Detect(string relativePath, ReadOnlySpan<byte> head) => true;
+
+        public IEnumerable<ChunkBoundary> GetChunks(Stream file, ChunkingOptions options)
+        {
+            var buffer = new byte[lengths.Length == 0 ? 0 : lengths.Max()];
+            long offset = 0;
+            foreach (var length in lengths)
+            {
+                file.ReadExactly(buffer, 0, length);
+                yield return new ChunkBoundary(offset, length, SHA256.HashData(buffer.AsSpan(0, length)));
+                offset += length;
+            }
+        }
+    }
 
     /// <summary>
     /// The plugin that chunks this file: the given format if registered (else plain), or for a detect source the plugin

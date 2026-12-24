@@ -9,6 +9,7 @@ internal static class InstallLayout
     public static string LockPath(string root) => Path.Combine(StateDir(root), "lock");
     public static string StatePath(string root) => Path.Combine(StateDir(root), "state.json");
     public static string ChunkCachePath(string root) => Path.Combine(StateDir(root), "chunkcache.bin");
+    public static string InstalledReleasePath(string root) => Path.Combine(StateDir(root), "release.bin");
     public static string StagingDir(string root) => Path.Combine(StateDir(root), "staging");
     public static string JournalPath(string root) => Path.Combine(StateDir(root), "journal.json");
 }

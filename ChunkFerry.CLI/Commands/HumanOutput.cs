@@ -154,6 +154,8 @@ internal static class HumanOutput
     {
         output.WriteLine($"Published {result.Channel}/{result.Version}: {result.UploadedObjects} uploaded ({FormatBytes(result.UploadedBytes)}), {result.SkippedObjects} already there.");
         output.WriteLine(result.Signed ? $"Signed by: {string.Join(", ", result.KeyIds)}" : "Unsigned release.");
+        if (result.UpdatePacks.Count > 0)
+            output.WriteLine($"Update packs: {result.UpdatePacks.Count} (newest earlier version first: {string.Join(", ", result.UpdatePacks.Select(FormatBytes))})");
         if (result.ManifestUrl is not null) output.WriteLine($"Manifest:     {result.ManifestUrl}");
         if (result.ChannelJsonUpdated)
         {

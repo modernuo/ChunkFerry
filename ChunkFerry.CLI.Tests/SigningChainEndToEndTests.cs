@@ -145,6 +145,13 @@ public sealed class SigningChainEndToEndTests : IDisposable
         Assert.Contains(cdn.Requests, r => r.Path == "prod/channel.json.sig");
         Assert.Contains(cdn.Requests, r => r.Path == ManifestObject + ".sig");
 
+        // An install that is already current needs only the signed channel.json: it holds the verified release itself.
+        var manifestRequests = cdn.Requests.Count(r => r.Path == ManifestObject);
+        Assert.Equal(0, await TestCli.RunAsync("patch", PatchArgs(url, install, publicKeys[0]), _writer, ct));
+        Assert.Equal(manifestRequests, cdn.Requests.Count(r => r.Path == ManifestObject));
+        TakeOutput();
+        File.Delete(Path.Combine(install, ".chunkferry", "release.bin")); // from here it needs the manifest
+
         // One flipped byte in the uploaded manifest: refused before the install is touched.
         var before = Snapshot(install);
         var manifest = Path.Combine(cdnRoot, "prod", "versions", Version, "manifest.json.zst");

@@ -12,6 +12,7 @@ namespace ChunkFerry.CLI.Workspace;
 [JsonSerializable(typeof(BuildDefaults))]
 [JsonSerializable(typeof(ChunkingDefaults))]
 [JsonSerializable(typeof(ManagedConfig))]
+[JsonSerializable(typeof(BoundaryRuleConfig))]
 [JsonSerializable(typeof(ManagedRuleConfig))]
 [JsonSerializable(typeof(ChannelConfig))]
 [JsonSerializable(typeof(ChannelPublishConfig))]

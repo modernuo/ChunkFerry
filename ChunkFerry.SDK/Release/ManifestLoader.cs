@@ -47,7 +47,8 @@ internal static class ManifestLoader
         await verifier.VerifyAsync(new ManifestVerificationContext(manifestPath, manifestBytes, storage), ct);
         var authenticated = verifier is IAuthenticatingManifestVerifier;
 
-        var manifest = ReleaseMetadata.DecodeManifest(manifestBytes);
+        var manifestJson = ReleaseMetadata.DecodeManifestJson(manifestBytes);
+        var manifest = ReleaseMetadata.ParseManifest(manifestJson);
         ReleaseValidator.Validate(manifest);
         if (!string.Equals(manifest.Version, expectedVersion, StringComparison.Ordinal))
             throw new InvalidReleaseException(
@@ -64,6 +65,7 @@ internal static class ManifestLoader
 
         var release = new LoadedRelease(manifest, table, versionPrefix, Convert.ToHexStringLower(SHA256.HashData(manifestBytes)))
         {
+            ManifestJson = manifestJson,
             Authenticated = authenticated,
         };
         // Fails now, not mid-download, when the prefix cannot lead to an earlier release's bundles.

@@ -37,8 +37,8 @@ The client engine, organised by pipeline stage:
 
 | Folder | Role |
 |---|---|
-| `Client/` | `ChunkFerryClient`, the public entry point: `GetChannelAsync`, `GetCurrentReleaseAsync`, `GetReleaseAsync`, `PatchAsync`, `ScanAsync`, `VerifyAsync`, `RepairAsync`. |
-| `Release/` | `ManifestLoader` (fetch, verify, parse a release into `LoadedRelease`), `ReleaseBuilder` (owner side: chunk, deduplicate, bundle). |
+| `Client/` | `ChunkFerryClient`, the public entry point: `GetChannelAsync`, `GetUpdateAsync`, `GetCurrentReleaseAsync`, `GetReleaseAsync`, `PatchAsync`, `ScanAsync`, `VerifyAsync`, `RepairAsync`. |
+| `Release/` | `ManifestLoader` (fetch, verify, parse a release into `LoadedRelease`), `ReleaseBuilder` (owner side: chunk, deduplicate, bundle), `UpdatePackBuilder` and `UpdatePackLoader` (updates from an earlier release). |
 | `Signing/` | Signature verification of fetched blobs, and the release guard. |
 | `Install/` | Install lock, `state.json`, path guard (no link out of the root). |
 | `Commit/` | Commit journal and its replay after a crash; files-in-use probe. |

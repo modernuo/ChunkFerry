@@ -11,6 +11,7 @@ instead.
 | [Format plugins](format-plugins.md) | The plugin contract, unit tiling, the `uop-v1` and `uopack-v1` plugins, writing a new one. |
 | [Testing](testing.md) | Test projects and infrastructure, crash tests, real-data tests, benchmarks, CI. |
 | [Benchmarks](benchmarks.md) | Generated delta measurements on real UO data (release criterion 5). |
+| [Game updates](game-updates.md) | What update packs and content boundaries save on real updates of other games, and where they do not help. |
 
 ## Getting started
 

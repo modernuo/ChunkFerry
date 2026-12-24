@@ -418,3 +418,62 @@ static readonly ChunkFerry.Common.Hashing.Hash256.Empty -> ChunkFerry.Common.Has
 ~override ChunkFerry.Common.Storage.ByteRange.ToString() -> string
 ~override ChunkFerry.Common.Storage.RangePart.Equals(object obj) -> bool
 ~override ChunkFerry.Common.Storage.RangePart.ToString() -> string
+ChunkFerry.Common.Release.ChunkPatch
+ChunkFerry.Common.Release.ChunkPatch.<Clone>$() -> ChunkFerry.Common.Release.ChunkPatch!
+ChunkFerry.Common.Release.ChunkPatch.Chunk.get -> int
+ChunkFerry.Common.Release.ChunkPatch.Chunk.init -> void
+ChunkFerry.Common.Release.ChunkPatch.CompressedLength.get -> int
+ChunkFerry.Common.Release.ChunkPatch.CompressedLength.init -> void
+ChunkFerry.Common.Release.ChunkPatch.Equals(ChunkFerry.Common.Release.ChunkPatch? other) -> bool
+ChunkFerry.Common.Release.ChunkPatch.Offset.get -> long
+ChunkFerry.Common.Release.ChunkPatch.Offset.init -> void
+ChunkFerry.Common.Release.ChunkTable.WithRecords(ChunkFerry.Common.Release.ChunkRecord[]! chunks) -> ChunkFerry.Common.Release.ChunkTable!
+ChunkFerry.Common.Release.ReleaseSnapshot
+ChunkFerry.Common.Release.UpdatePackFormat
+const ChunkFerry.Common.Release.ChunkCodec.PatchTransform = 1 -> byte
+const ChunkFerry.Common.Release.ReleaseLayout.UpdatesDirectory = "updates" -> string!
+const ChunkFerry.Common.Release.ReleaseSnapshot.MaxSize = 805306368 -> int
+const ChunkFerry.Common.Release.UpdatePackFormat.MaxBaseBytes = 8388608 -> int
+const ChunkFerry.Common.Release.UpdatePackFormat.MaxFileSize = 268435456 -> long
+override ChunkFerry.Common.Release.ChunkPatch.Equals(object? obj) -> bool
+override ChunkFerry.Common.Release.ChunkPatch.GetHashCode() -> int
+override ChunkFerry.Common.Release.ChunkPatch.ToString() -> string!
+static ChunkFerry.Common.Release.ChunkCodec.CompressPatch(System.ReadOnlySpan<byte> raw, byte[]! prefix, int level) -> byte[]!
+static ChunkFerry.Common.Release.ChunkCodec.DecodePatchAndVerify(in ChunkFerry.Common.Release.ChunkRecord record, int chunkIndex, System.ReadOnlySpan<byte> frame, System.ReadOnlyMemory<byte> prefix, System.Span<byte> destination) -> void
+static ChunkFerry.Common.Release.ChunkPatch.operator !=(ChunkFerry.Common.Release.ChunkPatch? left, ChunkFerry.Common.Release.ChunkPatch? right) -> bool
+static ChunkFerry.Common.Release.ChunkPatch.operator ==(ChunkFerry.Common.Release.ChunkPatch? left, ChunkFerry.Common.Release.ChunkPatch? right) -> bool
+static ChunkFerry.Common.Release.ReleaseLayout.UpdateDataPath(string! fromManifestSha256) -> string!
+static ChunkFerry.Common.Release.ReleaseLayout.UpdatePackPath(string! fromManifestSha256) -> string!
+static ChunkFerry.Common.Release.ReleaseMetadata.DecodeManifestJson(System.ReadOnlySpan<byte> file) -> byte[]!
+static ChunkFerry.Common.Release.ReleaseMetadata.ParseManifest(System.ReadOnlySpan<byte> json) -> ChunkFerry.Common.Release.ReleaseManifest!
+static ChunkFerry.Common.Release.ReleaseSnapshot.Decode(System.ReadOnlySpan<byte> snapshot) -> (ChunkFerry.Common.Release.ReleaseManifest! Manifest, ChunkFerry.Common.Release.ChunkTable! Table)
+static ChunkFerry.Common.Release.ReleaseSnapshot.ManifestJson(System.ReadOnlySpan<byte> snapshot) -> System.ReadOnlySpan<byte>
+static ChunkFerry.Common.Release.ReleaseSnapshot.Sha256(System.ReadOnlySpan<byte> snapshot) -> string!
+static ChunkFerry.Common.Release.ReleaseSnapshot.TryEncode(System.ReadOnlySpan<byte> manifestJson, ChunkFerry.Common.Release.ChunkTable! table) -> byte[]?
+static ChunkFerry.Common.Release.UpdatePackFormat.ApplySnapshot(System.ReadOnlySpan<byte> file, byte[]! oldSnapshot) -> byte[]!
+static ChunkFerry.Common.Release.UpdatePackFormat.ReadPatches(System.ReadOnlySpan<byte> file, ChunkFerry.Common.Release.ChunkTable! oldTable, ChunkFerry.Common.Release.ChunkTable! newTable) -> (System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.ChunkPatch!>! Patches, long DataSize)
+static ChunkFerry.Common.Release.UpdatePackFormat.TryEncode(byte[]! oldSnapshot, System.ReadOnlySpan<byte> newSnapshot, System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.ChunkPatch!>! patches) -> byte[]?
+static ChunkFerry.Common.Release.ReleaseSnapshot.Compress(System.ReadOnlySpan<byte> snapshot) -> byte[]!
+static ChunkFerry.Common.Release.ReleaseSnapshot.Decompress(System.ReadOnlySpan<byte> file) -> byte[]!
+ChunkFerry.Common.Release.ChunkPatch.Base.get -> System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.PatchBase>!
+ChunkFerry.Common.Release.ChunkPatch.Base.init -> void
+ChunkFerry.Common.Release.ChunkPatch.ChunkPatch(int Chunk, long Offset, int CompressedLength, System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.PatchBase>! Base) -> void
+ChunkFerry.Common.Release.ChunkPatch.Deconstruct(out int Chunk, out long Offset, out int CompressedLength, out System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.PatchBase>! Base) -> void
+ChunkFerry.Common.Release.PatchBase
+ChunkFerry.Common.Release.PatchBase.Chunk.get -> int
+ChunkFerry.Common.Release.PatchBase.Chunk.init -> void
+ChunkFerry.Common.Release.PatchBase.Deconstruct(out int Chunk, out int Start, out int Length) -> void
+ChunkFerry.Common.Release.PatchBase.Equals(ChunkFerry.Common.Release.PatchBase other) -> bool
+ChunkFerry.Common.Release.PatchBase.Length.get -> int
+ChunkFerry.Common.Release.PatchBase.Length.init -> void
+ChunkFerry.Common.Release.PatchBase.PatchBase() -> void
+ChunkFerry.Common.Release.PatchBase.PatchBase(int Chunk, int Start, int Length) -> void
+ChunkFerry.Common.Release.PatchBase.Start.get -> int
+ChunkFerry.Common.Release.PatchBase.Start.init -> void
+const ChunkFerry.Common.Release.UpdatePackFormat.BaseUnit = 1024 -> int
+const ChunkFerry.Common.Release.UpdatePackFormat.MaxBaseParts = 1024 -> int
+override ChunkFerry.Common.Release.PatchBase.GetHashCode() -> int
+static ChunkFerry.Common.Release.PatchBase.operator !=(ChunkFerry.Common.Release.PatchBase left, ChunkFerry.Common.Release.PatchBase right) -> bool
+static ChunkFerry.Common.Release.PatchBase.operator ==(ChunkFerry.Common.Release.PatchBase left, ChunkFerry.Common.Release.PatchBase right) -> bool
+~override ChunkFerry.Common.Release.PatchBase.Equals(object obj) -> bool
+~override ChunkFerry.Common.Release.PatchBase.ToString() -> string

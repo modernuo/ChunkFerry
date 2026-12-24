@@ -525,3 +525,50 @@ ChunkFerry.SDK.Release.LoadedRelease.ChannelId.get -> string?
 ChunkFerry.SDK.Release.LoadedRelease.ChannelSequence.get -> long?
 
 ChunkFerry.SDK.Client.ChunkFerryClient.GetChannelReleaseAsync(ChunkFerry.SDK.Client.ChannelInfo! channel, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Release.LoadedRelease!>!
+ChunkFerry.SDK.Client.ChunkFerryClient.GetChannelUpdateAsync(ChunkFerry.SDK.Client.ChannelInfo! channel, string! installRoot, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Release.LoadedRelease!>!
+ChunkFerry.SDK.Client.ChunkFerryClient.GetUpdateAsync(string! installRoot, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Release.LoadedRelease!>!
+ChunkFerry.SDK.Release.ContentBoundaries
+ChunkFerry.SDK.Release.ReleaseBuildOptions.Boundaries.get -> System.Func<string!, long, System.Collections.Generic.IReadOnlyList<long>?>?
+ChunkFerry.SDK.Release.ReleaseBuildOptions.Boundaries.init -> void
+const ChunkFerry.SDK.Release.ContentBoundaries.FileExtension = ".boundaries" -> string!
+const ChunkFerry.SDK.Release.ContentBoundaries.FormatId = "pieces-v1" -> string!
+static ChunkFerry.SDK.Release.ContentBoundaries.FixedSize(long fileSize, int recordSize, long headerSize = 0) -> System.Collections.Generic.IReadOnlyList<long>!
+static ChunkFerry.SDK.Release.ContentBoundaries.ReadFile(string! path) -> System.Collections.Generic.IReadOnlyList<long>!
+ChunkFerry.SDK.Release.UpdatePack
+ChunkFerry.SDK.Release.UpdatePack.<Clone>$() -> ChunkFerry.SDK.Release.UpdatePack!
+ChunkFerry.SDK.Release.UpdatePack.DataPath.get -> string?
+ChunkFerry.SDK.Release.UpdatePack.DataPath.init -> void
+ChunkFerry.SDK.Release.UpdatePack.DataSize.get -> long
+ChunkFerry.SDK.Release.UpdatePack.DataSize.init -> void
+ChunkFerry.SDK.Release.UpdatePack.Deconstruct(out string! From, out string! IndexPath, out long IndexSize, out string! IndexSha256, out string? DataPath, out long DataSize, out int Patches, out bool Reused) -> void
+ChunkFerry.SDK.Release.UpdatePack.Equals(ChunkFerry.SDK.Release.UpdatePack? other) -> bool
+ChunkFerry.SDK.Release.UpdatePack.From.get -> string!
+ChunkFerry.SDK.Release.UpdatePack.From.init -> void
+ChunkFerry.SDK.Release.UpdatePack.IndexPath.get -> string!
+ChunkFerry.SDK.Release.UpdatePack.IndexPath.init -> void
+ChunkFerry.SDK.Release.UpdatePack.IndexSha256.get -> string!
+ChunkFerry.SDK.Release.UpdatePack.IndexSha256.init -> void
+ChunkFerry.SDK.Release.UpdatePack.IndexSize.get -> long
+ChunkFerry.SDK.Release.UpdatePack.IndexSize.init -> void
+ChunkFerry.SDK.Release.UpdatePack.Patches.get -> int
+ChunkFerry.SDK.Release.UpdatePack.Patches.init -> void
+ChunkFerry.SDK.Release.UpdatePack.Reused.get -> bool
+ChunkFerry.SDK.Release.UpdatePack.Reused.init -> void
+ChunkFerry.SDK.Release.UpdatePack.UpdatePack(string! From, string! IndexPath, long IndexSize, string! IndexSha256, string? DataPath, long DataSize, int Patches, bool Reused) -> void
+ChunkFerry.SDK.Release.UpdatePackBuilder
+ChunkFerry.SDK.Release.UpdatePackOptions
+ChunkFerry.SDK.Release.UpdatePackOptions.CompressionLevel.get -> int
+ChunkFerry.SDK.Release.UpdatePackOptions.CompressionLevel.init -> void
+ChunkFerry.SDK.Release.UpdatePackOptions.MaxParallelism.get -> int
+ChunkFerry.SDK.Release.UpdatePackOptions.MaxParallelism.init -> void
+ChunkFerry.SDK.Release.UpdatePackOptions.UpdatePackOptions() -> void
+override ChunkFerry.SDK.Release.UpdatePack.Equals(object? obj) -> bool
+override ChunkFerry.SDK.Release.UpdatePack.GetHashCode() -> int
+override ChunkFerry.SDK.Release.UpdatePack.ToString() -> string!
+static ChunkFerry.SDK.Release.UpdatePack.operator !=(ChunkFerry.SDK.Release.UpdatePack? left, ChunkFerry.SDK.Release.UpdatePack? right) -> bool
+static ChunkFerry.SDK.Release.UpdatePack.operator ==(ChunkFerry.SDK.Release.UpdatePack? left, ChunkFerry.SDK.Release.UpdatePack? right) -> bool
+static ChunkFerry.SDK.Release.UpdatePackBuilder.BuildAsync(string! oldReleaseDirectory, string! newReleaseDirectory, ChunkFerry.SDK.Release.UpdatePackOptions? options = null, System.IProgress<double>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Release.UpdatePack?>!
+static ChunkFerry.SDK.Release.UpdatePackBuilder.Find(string! releaseDirectory, System.Collections.Generic.IEnumerable<string!>! oldReleaseDirectories) -> System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Release.UpdatePack!>!
+static ChunkFerry.SDK.Release.UpdatePackBuilder.GetReleaseSha256(string! releaseDirectory) -> string?
+ChunkFerry.SDK.Release.DamagedReleaseException
+ChunkFerry.SDK.Release.DamagedReleaseException.ReleaseDirectory.get -> string!

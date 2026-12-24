@@ -222,6 +222,7 @@ public sealed class WorkspaceBuildService
         try { builder = CreateBuilder(algorithm, _formats); }
         catch (ArgumentException ex) { throw new WorkspaceException(ex.Message); }
 
+        var boundaries = new BoundaryRules(request.InputPath, config.Defaults?.Boundaries);
         var managed = request.Managed ?? config.Defaults?.Managed?.ToManagedSet() ?? ManagedSet.Exact;
         var previous = await LoadPreviousManifestAsync(request, ct);
 
@@ -253,7 +254,8 @@ public sealed class WorkspaceBuildService
             BuildDate = request.BuildDate,
             Managed = managed,
             PreviousManifest = previous?.Manifest,
-            ExcludePaths = excludePaths,
+            ExcludePaths = [.. excludePaths, .. boundaries.Sidecars],
+            Boundaries = boundaries.Lookup,
         };
 
         var stopwatch = Stopwatch.StartNew();

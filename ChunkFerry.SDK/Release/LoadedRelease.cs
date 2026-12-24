@@ -11,6 +11,18 @@ public sealed record LoadedRelease(ReleaseManifest Manifest, ChunkTable Chunks, 
     /// </summary>
     internal bool Authenticated { get; init; }
 
+    /// <summary>The decompressed manifest.json.zst, kept so the client can save the release as a base for update packs; empty for a release built by hand.</summary>
+    internal ReadOnlyMemory<byte> ManifestJson { get; init; }
+
+    /// <summary>True when it was read, and checked, from the install's own saved release.</summary>
+    internal bool IsInstalledSnapshot { get; init; }
+
+    /// <summary>Patches from the installed release, when it was loaded for an install with a matching update pack.</summary>
+    internal UpdatePatches? Patches { get; init; }
+
+    /// <summary>Set by <see cref="UpdatePatches.Apply"/>.</summary>
+    internal PatchedFetch? Patched { get; init; }
+
     /// <summary>
     /// The channel whose <c>channel.json</c> named this release (<see cref="Client.ChunkFerryClient.GetCurrentReleaseAsync"/>);
     /// null for a release loaded by version.

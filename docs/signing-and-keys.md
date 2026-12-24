@@ -253,7 +253,7 @@ using var client = new ChunkFerryClient(storage, options); // storage rooted at 
 
 // Reads channel.json (checked against channel.json.sig), then loads the current release (checked against
 // manifest.json.zst.sig and the manifest SHA-256 channel.json names). PatchAsync refuses a replayed older channel.json.
-var release = await client.GetCurrentReleaseAsync(ct);
+var release = await client.GetUpdateAsync(installDir, ct);
 await client.PatchAsync(installRoot, release, progress, ct);
 ```
 

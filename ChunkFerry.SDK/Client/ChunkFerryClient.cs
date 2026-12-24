@@ -126,7 +126,7 @@ public sealed class ChunkFerryClient : IDisposable
         var channel = ChannelParser.Parse(bytes.Span, ChannelFileName);
         if (_options.ExpectedChannelId is { } expected && !string.Equals(channel.ChannelId, expected, StringComparison.Ordinal))
             throw new ChannelMismatchException(expected, channel.ChannelId);
-        return channel;
+        return _options.RequireSignature ? channel.VerifiedWith(_signatureVerifier!) : channel;
     }
 
     /// <summary>
@@ -163,6 +163,50 @@ public sealed class ChunkFerryClient : IDisposable
                 $"The manifest of {channel.CurrentVersion} has SHA-256 {release.ManifestSha256}, but channel.json names " +
                 $"{channel.CurrentManifestSha256}.");
         return release with { ChannelId = channel.ChannelId, ChannelSequence = channel.Sequence };
+    }
+
+    /// <summary>
+    /// As <see cref="GetCurrentReleaseAsync"/>, for updating <paramref name="installRoot"/>: when the
+    /// channel has an update pack from the installed release, only the differences are downloaded, and
+    /// <see cref="PatchAsync"/> can fetch changed data as small patches. An install that is already current needs only channel.json.
+    /// </summary>
+    /// <inheritdoc cref="GetCurrentReleaseAsync" path="/exception"/>
+    public async Task<LoadedRelease> GetUpdateAsync(string installRoot, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(installRoot);
+        var channel = await GetChannelAsync(ct).ConfigureAwait(false);
+        return await GetChannelUpdateAsync(channel, installRoot, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// As <see cref="GetChannelReleaseAsync"/>, for updating <paramref name="installRoot"/>
+    /// (see <see cref="GetUpdateAsync(string, CancellationToken)"/>).
+    /// </summary>
+    /// <remarks>
+    /// Reads the install but changes nothing. Whenever the saved release or the update pack is missing or does not fit, the
+    /// whole manifest and chunk table are loaded instead. A custom <see cref="PatchClientOptions.ManifestVerifier"/> always
+    /// gets the whole manifest.
+    /// </remarks>
+    /// <inheritdoc cref="GetChannelReleaseAsync" path="/exception"/>
+    public async Task<LoadedRelease> GetChannelUpdateAsync(ChannelInfo channel, string installRoot, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+        ArgumentException.ThrowIfNullOrEmpty(installRoot);
+        // The channel's signature stands in for the manifest's, so it must be one this client checked.
+        if (channel.CurrentReleaseSha256 is not null && _options.ManifestVerifier is null
+            && (!_options.RequireSignature || ReferenceEquals(channel.VerifiedBy, _signatureVerifier)))
+        {
+            try
+            {
+                if (await UpdatePackLoader.TryLoadAsync(_storage, channel, Path.GetFullPath(installRoot), ct).ConfigureAwait(false) is { } release)
+                    return release with { Authenticated = _options.RequireSignature };
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+            {
+                // An optimisation: whatever is wrong with it, the release itself decides below.
+            }
+        }
+        return await GetChannelReleaseAsync(channel, ct).ConfigureAwait(false);
     }
 
     /// <summary>What <paramref name="installRoot"/> was last patched or repaired to; null when nothing is installed or the state is unreadable.</summary>

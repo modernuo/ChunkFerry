@@ -21,6 +21,29 @@ public static class ChunkCodec
         return buffer.AsSpan(0, written).ToArray();
     }
 
+    /// <summary>The <see cref="ChunkRecord.Transform"/> of a chunk fetched as a patch. Never stored in a chunk table.</summary>
+    public const byte PatchTransform = 1;
+
+    /// <summary>
+    /// A chunk as a patch: a zstd frame that decodes with <paramref name="prefix"/> (old data the client has) in front.
+    /// </summary>
+    public static byte[] CompressPatch(ReadOnlySpan<byte> raw, byte[] prefix, int level)
+    {
+        ArgumentNullException.ThrowIfNull(prefix);
+        return ZstdPrefix.Compress(raw, prefix, level, ZstdPrefix.WindowLog2((long)prefix.Length + raw.Length));
+    }
+
+    /// <summary>As <see cref="DecodeAndVerify"/>, for a frame made by <see cref="CompressPatch"/> with the same prefix.</summary>
+    /// <exception cref="InvalidReleaseException">The frame is invalid or decodes to another length.</exception>
+    /// <exception cref="ChunkIntegrityException">The result is not the chunk (for example, the prefix differs).</exception>
+    public static void DecodePatchAndVerify(in ChunkRecord record, int chunkIndex, ReadOnlySpan<byte> frame, ReadOnlyMemory<byte> prefix, Span<byte> destination)
+    {
+        if (destination.Length != record.Length)
+            throw new ArgumentException("Destination length must equal the chunk length.", nameof(destination));
+        ZstdPrefix.Decompress(frame, destination, prefix, ZstdPrefix.WindowLog2((long)prefix.Length + record.Length));
+        VerifyHash(record, chunkIndex, destination);
+    }
+
     /// <summary>
     /// Decodes <paramref name="frame"/> into <paramref name="destination"/> (length must equal
     /// <paramref name="record"/>.Length) and verifies its SHA-256. Frames that decode to more or fewer
@@ -62,6 +85,11 @@ public static class ChunkCodec
         if (written != destination.Length)
             throw new InvalidDataException($"Chunk {chunkIndex} frame decodes to {written} bytes, expected {record.Length}.");
 
+        VerifyHash(record, chunkIndex, destination);
+    }
+
+    private static void VerifyHash(in ChunkRecord record, int chunkIndex, ReadOnlySpan<byte> destination)
+    {
         Span<byte> hash = stackalloc byte[32];
         SHA256.HashData(destination, hash);
         if (!hash.SequenceEqual(record.Hash.ToByteArray()))

@@ -68,7 +68,7 @@ public sealed partial class LauncherSnippetCompileTests
         var match = Regex.Match(readme, "```csharp\n(?<code>.*?)```", RegexOptions.Singleline);
         Assert.True(match.Success, "ChunkFerry.SDK/README.md has no csharp block.");
         var snippet = match.Groups["code"].Value;
-        Assert.Contains("GetCurrentReleaseAsync", snippet);
+        Assert.Contains("GetUpdateAsync", snippet);
         Assert.Contains("RequireSignature = true", snippet);
         Assert.Contains("TrustedKeys", snippet);
 

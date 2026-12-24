@@ -339,6 +339,21 @@ public sealed class ReleaseService : IReleaseService
                 .Where(n => n.Warning)
                 .Select(n => new ServiceWarning(n.Code ?? ChannelPublisher.UnsignedCode, n.ToString())));
 
+            // Update packs from the versions players may have. This reads both versions, so it can take a while.
+            ReleaseUpdates updates;
+            try
+            {
+                updates = await UpdatePackPublisher.BuildAsync(manager, channel, version,
+                    config.Defaults?.UpdatePacks ?? BuildDefaults.DefaultUpdatePacks, warnings,
+                    p is null ? null : (from, done) => p.Report(new OwnerProgress("publish", "updates", (long)(done * 100), 100, $"from {from}")), ct);
+                plan = ReleaseUploadPlan.WithUpdatePacks(plan, versionPath, remotePath, updates.Packs);
+            }
+            catch (FormatException ex)
+            {
+                return ServiceResult<PublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
+                    $"{channel}/{version} cannot be published: {ex.Message}") with { Warnings = warnings };
+            }
+
             // Resume only the same build; a different build under this version is refused unless forced.
             try
             {
@@ -386,7 +401,7 @@ public sealed class ReleaseService : IReleaseService
                     var lastSequence = (await manager.LoadChannelStateAsync(channel, ct))?.ChannelJsonSequence ?? 0;
                     channelSequence = await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, version,
                         ChannelPublisher.ManifestSha256(manifestBytes), lastSequence, metadata.Input.TotalSize,
-                        metadata.Input.FileCount, signing, UtcNow, ct);
+                        metadata.Input.FileCount, signing, UtcNow, updates, ct);
                 }
             }
             catch (Exception ex)
@@ -426,7 +441,8 @@ public sealed class ReleaseService : IReleaseService
                 manifestUrl,
                 ChannelJsonUpdated: !r.SkipChannelJson,
                 signing.IsSigned,
-                [.. signing.KeyIds]), [.. warnings]);
+                [.. signing.KeyIds],
+                [.. updates.Packs.Select(u => u.IndexSize + u.DataSize)]), [.. warnings]);
         }
         finally
         {
@@ -890,6 +906,7 @@ public sealed class ReleaseService : IReleaseService
             var remotePath = ChannelPublisher.VersionPath(channelPrefix, to);
             var manifestPath = ChannelPublisher.Join(remotePath, ReleaseLayout.ManifestFileName);
             string manifestSha256;
+            var updates = ReleaseUpdates.None;
             try
             {
                 var checkError = await CheckRollbackTargetAsync(target, channel, to, manifestPath, signing, ct);
@@ -899,6 +916,8 @@ public sealed class ReleaseService : IReleaseService
                     return ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "rollback.notOnRemote",
                         $"{channel}/{to} is not on the remote any more ({manifestPath} is missing).") with { Warnings = warnings };
                 manifestSha256 = ChannelPublisher.ManifestSha256(remoteManifest);
+                if (hasLocalFolder)
+                    updates = await UpdatePackPublisher.FindPublishedAsync(manager, channel, to, manifestSha256, target, remotePath, ct);
             }
             catch (Exception ex) when (IsStorageFailure(ex, ct))
             {
@@ -917,7 +936,7 @@ public sealed class ReleaseService : IReleaseService
             {
                 channelSequence = await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, to, manifestSha256,
                     state.ChannelJsonSequence, metadata?.Input.TotalSize ?? entry.TotalSize,
-                    metadata?.Input.FileCount ?? entry.FileCount, signing, now, ct);
+                    metadata?.Input.FileCount ?? entry.FileCount, signing, now, updates, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

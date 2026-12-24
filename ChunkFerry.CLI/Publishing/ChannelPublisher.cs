@@ -71,11 +71,12 @@ public static class ChannelPublisher
     /// <param name="sequence">This write's sequence: higher than every earlier channel.json of the channel.</param>
     /// <param name="size">The release's total file size (informational).</param>
     /// <param name="fileCount">The release's file count (informational).</param>
+    /// <param name="updates">The release's update packs.</param>
     public static byte[] BuildChannelJsonBytes(string channelId, string version, string manifestSha256, long sequence,
-        long size, int fileCount, DateTime now)
+        long size, int fileCount, DateTime now, ReleaseUpdates? updates = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(sequence, 1);
-        var versionInfo = new ChannelVersionInfo
+        ChannelVersionInfo Info() => new()
         {
             Version = version,
             ManifestUrl = ReleaseLayout.VersionPrefix(version) + ReleaseLayout.ManifestFileName,
@@ -85,13 +86,18 @@ public static class ChannelPublisher
             FileCount = fileCount
         };
 
+        var current = Info();
+        current.ReleaseSha256 = updates?.ReleaseSha256;
+        if (updates is { Packs.Count: > 0 })
+            current.Updates = [.. updates.Packs.Select(p => new ChannelUpdatePack { From = p.From, Size = p.IndexSize, Sha256 = p.IndexSha256 })];
+
         var channelJson = new ChannelJson
         {
             ChannelId = channelId,
             Sequence = sequence,
-            Current = versionInfo,
+            Current = current,
             UpdatedAt = now,
-            Available = [versionInfo]
+            Available = [Info()]
         };
         return JsonSerializer.SerializeToUtf8Bytes(channelJson, WorkspaceJsonContext.Default.ChannelJson);
     }
@@ -139,11 +145,12 @@ public static class ChannelPublisher
         int fileCount,
         SigningKeySet signing,
         DateTime now,
+        ReleaseUpdates? updates = null,
         CancellationToken ct = default)
     {
         var path = Join(channelPrefix, ChannelJsonFileName);
         var sequence = Math.Max(await ReadRemoteSequenceAsync(target, path, ct), lastSequence) + 1;
-        var json = BuildChannelJsonBytes(channelId, version, manifestSha256, sequence, size, fileCount, now);
+        var json = BuildChannelJsonBytes(channelId, version, manifestSha256, sequence, size, fileCount, now, updates);
         var signature = signing.IsSigned ? ArtifactSigner.SignBytes(json, signing) : null;
         await ReleaseUploadPlan.PublishChannelJsonAsync(target, path, json, signature, ct);
         return sequence;

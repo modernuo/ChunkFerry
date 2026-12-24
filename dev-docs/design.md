@@ -5,16 +5,17 @@ code disagree, the code (and its tests) is the authority and this page is the bu
 
 ## Goals
 
-ChunkFerry lets a game shard owner ship client files to players from **any static CDN or bucket** (no self-hosted
+ChunkFerry lets a game or shard owner ship client files to players from **any static CDN or bucket** (no self-hosted
 web server), with players downloading only what changed, safely.
 
 Primary users in 1.0:
 
 1. ModernUO shard owners distributing the **vanilla Ultima Online client files** (UOP/MUL).
 2. ModernUO shard owners distributing the **ModernUO client pack** (ClassicUO pack format 1.x).
-3. Launcher authors integrating the SDK from NuGet.
+3. Owners of any other game, whose tools can say where the pieces of an asset file start.
+4. Launcher authors integrating the SDK from NuGet.
 
-Generic (non-UO) games are a later goal. Nothing in `ChunkFerry.Common` or `ChunkFerry.SDK` depends on UO or ClassicUO;
+Nothing in `ChunkFerry.Common` or `ChunkFerry.SDK` depends on UO or ClassicUO;
 UO knowledge lives only in the `ChunkFerry.Formats.*` plugins and the CLI's presets.
 
 ## Non-goals (1.0)
@@ -22,7 +23,8 @@ UO knowledge lives only in the `ChunkFerry.Formats.*` plugins and the CLI's pres
 - Protecting assets from players (the client holds any key). The chunk table reserves a per-chunk `transform` byte
   for a future deterministic per-chunk transform; 1.0 writes and accepts only `0`.
 - Launcher self-update, and a first-party player launcher.
-- Server-side delta computation, version-to-version patch files, or any dynamic server.
+- Server-side delta computation or any dynamic server. Version-to-version patches ([update packs](#update-packs)) are static
+  files, and never the only way to update.
 - Client-side byte-identical recompression of compressed content.
 - netstandard, Unity, or .NET versions below 11.
 
@@ -79,6 +81,25 @@ must return 206 with a matching `Content-Range`; a 200 is an error. See [release
 Each version folder is self-contained, so any old version can be deleted. The format also lets a release read bundles of
 earlier versions; 1.0 clients support it, but the 1.0 tool does not write it, because publishing that way needs rules for
 which old versions may still be deleted.
+
+### Update packs
+
+Chunks alone cost too much when a change is small and spread out: one changed byte per chunk downloads every chunk, and the
+chunk list of a large game is itself megabytes. So `publish` also makes [update packs](release-format.md#update-packs) from the last
+three published versions: the lists as a difference, and each changed chunk as a zstd patch against old chunks.
+
+- The builder finds the old data by content anywhere in the old version (`OldDataFinder`: sampled rolling hashes), so data that
+  moved, was renamed or was split between files still patches. That search is not part of the format.
+- Packs only add. Any problem on the client (a changed local file, a missing or stale pack) falls back to whole chunks, per
+  chunk where possible. A problem while publishing is a warning.
+- Decoding is plain zstd with old data as the prefix: no recompression on the player's machine.
+
+### Supplied boundaries
+
+The owner can say where the pieces of an uncompressed file start (`ReleaseBuildOptions.Boundaries`, `.boundaries` files,
+`defaults.boundaries`), for files whose pieces are moved around. The manifest format id is `pieces-v1`; clients take the cuts from the
+saved release or the new chunk table, so no plugin is needed and the owner's tool can change its layout freely. Pieces under 16 KiB are
+grouped, so moving those relies on update packs.
 
 ### Signing
 
