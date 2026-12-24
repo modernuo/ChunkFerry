@@ -9,6 +9,9 @@ namespace PatchSync.SDK.Net;
 /// </summary>
 public sealed class RetryPolicy
 {
+    /// <summary>
+    /// Tries of one request before giving up. A chunk download counts only rounds in a row that delivered nothing new.
+    /// </summary>
     public int MaxAttempts { get; init; } = 5;
     public TimeSpan BaseDelay { get; init; } = TimeSpan.FromMilliseconds(500);
     public TimeSpan MaxDelay { get; init; } = TimeSpan.FromSeconds(30);

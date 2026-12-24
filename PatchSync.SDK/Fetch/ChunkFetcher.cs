@@ -24,7 +24,8 @@ internal sealed class ChunkFetcherOptions
 
     /// <summary>
     /// The single retry owner. After a round of requests, chunks that failed transiently are re-planned (only those)
-    /// and fetched again until <see cref="RetryPolicy.MaxAttempts"/> rounds have run. Chunks still failing then stay in
+    /// and fetched again until <see cref="RetryPolicy.MaxAttempts"/> rounds in a row have delivered nothing new (the
+    /// last round that did counts as the first). Chunks still failing then stay in
     /// <see cref="FetchResult.Undelivered"/> with their last exception. Do not wrap <see cref="ChunkFetcher.FetchAsync"/> in
     /// <see cref="RetryPolicy.ExecuteAsync{T}"/>: sink exceptions (disk full) must abort, not retry.
     /// </summary>
@@ -114,11 +115,15 @@ internal sealed class ChunkFetcher
         var current = plan;
         for (int attempt = 1; ; attempt++)
         {
+            int before = session.Delivered.Count;
             await Parallel.ForEachAsync(
                 current.Requests,
                 new ParallelOptions { MaxDegreeOfParallelism = _maxConcurrentRequests, CancellationToken = ct },
                 (request, token) => new ValueTask(FetchRequestAsync(session, request, token)));
 
+            // A round that delivered something is a first attempt for what is left, so a link that keeps cutting long
+            // responses still finishes. Bounded: every such round leaves fewer chunks.
+            if (session.Delivered.Count > before) attempt = 1;
             if (attempt >= _retry.MaxAttempts) break;
             var retryable = session.TakeTransient(ct, out var retryAfter);
             if (retryable.Count == 0) break;
