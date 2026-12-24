@@ -173,12 +173,28 @@ public class ReleaseWorkflowTests
         foreach (var (name, yaml) in AllWorkflows())
             Assert.True(yaml.Contains("permissions:\n  contents: read\n"), $"{name} must set top-level permissions: contents: read");
 
-        // CodeQL is the only other workflow that writes, and only security events, from its job.
+        // CodeQL writes only security events, from its job.
         var analyze = Job(Workflow("codeql.yml"), "analyze");
         Assert.Contains("security-events: write", analyze);
         Assert.DoesNotContain("security-events", TopLevelSection(Workflow("codeql.yml"), "permissions"));
-        foreach (var (name, yaml) in AllWorkflows().Where(w => w.Name != "release.yml"))
+        // site.yml's publish job writes too: see Site_OnlyThePublishJobCanWrite_FromMain_WithoutRunningNpm.
+        foreach (var (name, yaml) in AllWorkflows().Where(w => w.Name is not ("release.yml" or "site.yml")))
             Assert.DoesNotContain("contents: write", yaml);
+    }
+
+    /// <summary>The job that may push gh-pages never runs for a pull request, and never runs npm packages.</summary>
+    [Fact]
+    public void Site_OnlyThePublishJobCanWrite_FromMain_WithoutRunningNpm()
+    {
+        var yaml = Workflow("site.yml");
+        var publish = Job(yaml, "publish");
+
+        Assert.Contains("contents: write", publish);
+        Assert.Single(Regex.Matches(yaml, "contents: write"));
+        Assert.Contains("if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'", publish);
+        Assert.Contains("HEAD:gh-pages", publish);
+        Assert.DoesNotContain("npm", publish);
+        Assert.DoesNotContain("npx", publish);
     }
 
     [Fact]
@@ -410,7 +426,7 @@ public class ReleaseWorkflowTests
     {
         var names = Directory.EnumerateFiles(Path.Combine(RepoRoot(), ".github", "workflows"), "*.yml")
             .Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(["ci.yml", "codeql.yml", "release.yml"], names);
+        Assert.Equal(["ci.yml", "codeql.yml", "release.yml", "site.yml"], names);
         return names.Select(n => (n!, Workflow(n!))).ToArray();
     }
 

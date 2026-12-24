@@ -62,6 +62,7 @@ jobs:
       - name: Check out gh-pages
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: gh-pages
           path: pages
 
@@ -81,6 +82,6 @@ jobs:
           if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Site from ${GITHUB_SHA}"
-          git push origin HEAD:gh-pages
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:gh-pages
           # A push made with the workflow token may not start a Pages build by itself.
           gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" || echo "::notice::GitHub Pages is not enabled yet."
