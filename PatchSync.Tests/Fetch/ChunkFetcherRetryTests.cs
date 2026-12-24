@@ -117,6 +117,50 @@ public sealed class ChunkFetcherRetryTests
     }
 
     [Fact]
+    public async Task Fetch_EveryResponseCutShort_KeepsGoingWhileRoundsDeliver()
+    {
+        using var fx = new ReleaseFixture(CdnRangeMode.SingleRange);
+        var release = await BuildAndLoadAsync(fx);
+        var plan = BundleRangePlanner.Plan(release, All(release), new FetchPlannerOptions());
+        Assert.Single(plan.Requests);
+        // Every response dies after one or two chunks, so the single span needs more rounds than MaxAttempts.
+        long cut = release.Chunks.Chunks.Max(c => c.CompressedLength);
+        fx.Cdn.Faults = (req, _) => IsBundle(req) ? new CdnFault.TruncateAfter(cut) : null;
+        var delays = new Delays();
+        var sink = new RecordingSink(release);
+
+        var result = await new ChunkFetcher(fx.Storage, new ChunkFetcherOptions { Retry = delays.Policy })
+            .FetchAsync(release, plan, sink, CancellationToken.None);
+
+        Assert.Empty(result.Undelivered);
+        Assert.Equal(All(release), result.Delivered.Order());
+        Assert.All(sink.Calls.Values, n => Assert.Equal(1, n));
+        Assert.True(fx.Cdn.Requests.Count(IsBundle) > new RetryPolicy().MaxAttempts);
+        Assert.All(delays.Recorded, d => Assert.Equal(TimeSpan.FromMilliseconds(500), d)); // no growing backoff
+    }
+
+    [Fact]
+    public async Task Fetch_ProgressThenNoneAtAll_StopsAfterMaxAttemptsWithoutProgress()
+    {
+        using var fx = new ReleaseFixture(CdnRangeMode.SingleRange);
+        var release = await BuildAndLoadAsync(fx);
+        var plan = BundleRangePlanner.Plan(release, All(release), new FetchPlannerOptions());
+        long cut = release.Chunks.Chunks.Max(c => c.CompressedLength);
+        int hits = 0;
+        fx.Cdn.Faults = (req, _) => !IsBundle(req) ? null
+            : Interlocked.Increment(ref hits) <= 3 ? new CdnFault.TruncateAfter(cut)
+            : new CdnFault.Status(HttpStatusCode.BadGateway);
+
+        var result = await new ChunkFetcher(fx.Storage, new ChunkFetcherOptions { Retry = new Delays().Policy })
+            .FetchAsync(release, plan, new RecordingSink(release), CancellationToken.None);
+
+        Assert.NotEmpty(result.Delivered);
+        Assert.NotEmpty(result.Undelivered);
+        // The last delivering round is attempt 1 for the chunks still missing; four more follow.
+        Assert.Equal(3 + 4, fx.Cdn.Requests.Count(IsBundle));
+    }
+
+    [Fact]
     public async Task Fetch_404_NotRetried()
     {
         using var fx = new ReleaseFixture(CdnRangeMode.SingleRange);
