@@ -48,6 +48,10 @@ public static class UpdatePackBuilder
     private const int MaxBaseBytes = 4 * 1024 * 1024;
     // Old data taken on each side of a shared sample, in base units: samples are 512 bytes apart on average.
     private const int UnitsAround = 2;
+    // An old chunk with this many shared samples is taken whole, up to this much old data: between its samples there is
+    // usually more in common.
+    private const int SamplesForWhole = 6;
+    private const int MaxWholeBytes = 1024 * 1024;
     // Old data on each side of where a changed chunk is expected, for changes too dense to share a sample.
     private const int NeighbourBytes = 128 * 1024;
 
@@ -183,7 +187,7 @@ public static class UpdatePackBuilder
 
     /// <summary>
     /// The old data for a patch, in the old release's order, so matches can run on from one part into the next: around every
-    /// shared sample, then around the expected place, while there is room.
+    /// shared sample, then around the expected place, then the rest of the chunks that share most, while there is room.
     /// </summary>
     private static PatchBase[] ChooseBase(ChunkTable old, List<long> shared, List<(int Chunk, int Start, int End)> expected)
     {
@@ -204,6 +208,12 @@ public static class UpdatePackBuilder
         foreach (var (chunk, start, end) in expected)
             if (!Add(chunk, start / unit, (end - 1) / unit))
                 break;
+
+        foreach (var group in shared.GroupBy(p => OldDataFinder.Split(p).Chunk).Where(g => g.Count() >= SamplesForWhole))
+        {
+            if (units.Count >= MaxWholeBytes / unit) break;
+            Add(group.Key, 0, int.MaxValue);
+        }
 
         var sorted = units.ToArray();
         Array.Sort(sorted);
