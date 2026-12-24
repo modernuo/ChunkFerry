@@ -5,16 +5,17 @@ code disagree, the code (and its tests) is the authority and this page is the bu
 
 ## Goals
 
-ChunkFerry lets a game shard owner ship client files to players from **any static CDN or bucket** (no self-hosted
+ChunkFerry lets a game or shard owner ship client files to players from **any static CDN or bucket** (no self-hosted
 web server), with players downloading only what changed, safely.
 
 Primary users in 1.0:
 
 1. ModernUO shard owners distributing the **vanilla Ultima Online client files** (UOP/MUL).
 2. ModernUO shard owners distributing the **ModernUO client pack** (ClassicUO pack format 1.x).
-3. Launcher authors integrating the SDK from NuGet.
+3. Owners of any other game, whose tools can say where the pieces of an asset file start.
+4. Launcher authors integrating the SDK from NuGet.
 
-Generic (non-UO) games are a later goal. Nothing in `ChunkFerry.Common` or `ChunkFerry.SDK` depends on UO or ClassicUO;
+Nothing in `ChunkFerry.Common` or `ChunkFerry.SDK` depends on UO or ClassicUO;
 UO knowledge lives only in the `ChunkFerry.Formats.*` plugins and the CLI's presets.
 
 ## Non-goals (1.0)
@@ -22,7 +23,8 @@ UO knowledge lives only in the `ChunkFerry.Formats.*` plugins and the CLI's pres
 - Protecting assets from players (the client holds any key). The chunk table reserves a per-chunk `transform` byte
   for a future deterministic per-chunk transform; 1.0 writes and accepts only `0`.
 - Launcher self-update, and a first-party player launcher.
-- Server-side delta computation, version-to-version patch files, or any dynamic server.
+- Server-side delta computation or any dynamic server. Version-to-version patches ([update packs](#update-packs)) are static
+  files, and never the only way to update.
 - Client-side byte-identical recompression of compressed content.
 - netstandard, Unity, or .NET versions below 11.
 

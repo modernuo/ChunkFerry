@@ -204,6 +204,29 @@ public sealed class UpdatePackTests : IDisposable
     }
 
     [Fact]
+    public async Task RenamedAndChangedFile_IsPatchedFromItsOldName()
+    {
+        var data = TestTrees.Random(200_000, 1);
+        _fx.Tree.Add("assets_1111.bundle", data);
+        var v1 = await _fx.BuildAsync(V1);
+        Publish(V1);
+        await PatchAsync();
+        File.Delete(Path.Combine(_fx.Tree.Source, "assets_1111.bundle"));
+        for (var i = 0; i < data.Length; i += 700) data[i]++; // every chunk changes
+        _fx.Tree.Add("assets_2222.bundle", data);
+        await _fx.BuildAsync(V2, previous: v1.Manifest);
+        var pack = await UpdatePackBuilder.BuildAsync(Dir(V1), Dir(V2), new UpdatePackOptions { MaxParallelism = 2, CompressionLevel = 3 }, ct: Ct);
+        Publish(V2, pack!);
+
+        var result = await PatchAsync();
+
+        Assert.Equal(pack!.DataSize, result.BytesDownloaded);
+        Assert.InRange(result.BytesDownloaded, 1, 60_000);
+        AssertInstalled();
+        Assert.False(File.Exists(Path.Combine(_install, "assets_1111.bundle")));
+    }
+
+    [Fact]
     public async Task DamagedSavedRelease_IsWrittenAgain()
     {
         await PrepareAsync();

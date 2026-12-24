@@ -2,10 +2,10 @@
 
 CDN-only delta patching for game clients: a .NET SDK for launchers and the `chunkferry` command-line tool (with a
 terminal UI) for publishing. Players download only the parts of files that changed, straight from a plain CDN or
-bucket; every release is signed with your key; an interrupted update resumes safely. Version 1 targets Ultima Online
-shards (vanilla UOP/MUL clients and ModernUO client packs).
+bucket; every release is signed with your key; an interrupted update resumes safely. It works with any
+game's files, and has extra support for Ultima Online (vanilla UOP/MUL clients and ModernUO client packs).
 
-- **Shard owners:** start with the [quickstart](docs/shard-owner-quickstart.md), then the hosting guide for your CDN.
+- **Game and shard owners:** start with the [quickstart](docs/shard-owner-quickstart.md), then the hosting guide for your CDN.
 - **Launcher developers:** read the [SDK integration guide](docs/sdk-integration.md) and the
   [MinimalLauncher sample](samples/MinimalLauncher/README.md).
 - **All documentation:** [docs/](docs/README.md), including [signing and keys](docs/signing-and-keys.md),

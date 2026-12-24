@@ -1,11 +1,12 @@
 # ChunkFerry documentation
 
 ChunkFerry delivers game client updates from a plain CDN or bucket: players download only the parts of files that
-changed, every release is signed with your key, and an interrupted update resumes safely. Version 1 targets Ultima
-Online shards (vanilla UOP/MUL clients and ModernUO client packs).
+changed, every release is signed with your key, and an interrupted update resumes safely. It works with any game's
+files, and has extra support for Ultima Online (vanilla UOP/MUL clients and ModernUO client packs).
 
 ## Start here
 
+- For a game with its own asset files, [content boundaries](cli-reference.md#content-boundaries) can make updates smaller.
 - [Shard owner quickstart](shard-owner-quickstart.md): download `chunkferry`, go from an empty folder to a published,
   signed channel, then publish, promote and roll back versions.
 - [SDK integration guide](sdk-integration.md): add ChunkFerry to a launcher: packages and format plugins, the
