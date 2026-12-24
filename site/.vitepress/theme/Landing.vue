@@ -4,17 +4,20 @@ import { withBase } from 'vitepress'
 const github = 'https://github.com/modernuo/ChunkFerry'
 
 /**
- * Downloads include the manifest and the chunk table. Packs: measured with 1.0.0-rc.2. Client: dev-docs/benchmarks.md
- * (wire + chunks.bin). `percent` is the download as a share of the changed files sent whole.
+ * Downloads include the manifest and the chunk lists. dev-docs/game-updates.md, except the Classic UO client:
+ * dev-docs/benchmarks.md (wire + chunks.bin). `percent` is the download as a share of the changed files' size.
  */
 const updates = [
-  { name: 'ModernUO client pack, small fix', download: '0.7 MB', percent: 24, note: '3 MB of files changed, in a 1.1 GB client.' },
-  { name: 'Classic UO client, old to new', download: '676 MB', percent: 40, note: '1.7 GB of files changed, in a 2.8 GB client.' },
-  { name: 'ModernUO client pack, new content', download: '3.3 MB', percent: 100, note: '3 MB of files changed, in a 1.1 GB client. Almost all of it was new, so there was little to reuse.' },
+  { name: 'YARG, one nightly build to the next', download: '0.2 MB', percent: 1, note: '37 MB of files changed. Made with Unity.' },
+  { name: 'OpenRA, one playtest build to the next', download: '4.7 MB', percent: 6, note: '83 MB of files changed.' },
+  { name: 'YARG, new version on a new engine', download: '32 MB', percent: 6, note: '499 MB of files changed, almost the whole game.' },
+  { name: 'ModernUO client pack, small fix', download: '0.06 MB', percent: 2, note: '3 MB of files changed, in a 1.1 GB client.' },
+  { name: 'Classic UO client, old to new', download: '676 MB', percent: 40, note: '1.7 GB of files changed, in a 2.8 GB client. Measured without update packs.' },
+  { name: 'Bomber, compressed Unreal archives', download: '361 MB', percent: 13, note: '2.8 GB of files changed. Compressed assets that changed are downloaded again, so patches help little here.' },
 ]
 
 const guides = [
-  { href: '/shard-owner-quickstart', title: 'You run a shard', text: 'Go from a folder of game files to a signed update channel, first on your own machine, then on your CDN.', cta: 'Read the quickstart' },
+  { href: '/shard-owner-quickstart', title: 'You run a game or shard', text: 'Go from a folder of game files to a signed update channel, first on your own machine, then on your CDN.', cta: 'Read the quickstart' },
   { href: '/sdk-integration', title: 'You build a launcher', text: 'Add the .NET SDK: patch, repair, verify, show progress, cancel and resume.', cta: 'Read the SDK guide' },
 ]
 const hosts = [
@@ -44,7 +47,8 @@ const chunks = [
         <h1>Players download only what changed</h1>
         <p class="lede">
           ChunkFerry updates game clients straight from a plain CDN or bucket. There is no patch server to run, and every
-          release is signed with your key. Version 1 is for Ultima Online shards.
+          release is signed with your key. It works with
+          any game's files, with extra support for Ultima Online.
         </p>
         <p class="actions">
           <a class="main" :href="withBase('/shard-owner-quickstart')">Start the quickstart</a>
@@ -83,7 +87,8 @@ const chunks = [
     <section class="wide">
       <h2>Small updates stay small</h2>
       <p>
-        A patch cuts files into chunks, checks what the player already has, and downloads the rest. These are real updates.
+        Files are cut into chunks. Players download small patches for the chunks that changed, or the whole chunk when a patch does
+        not fit. These are real updates.
         Each bar compares the download with sending every changed file whole.
       </p>
       <ul class="updates">
@@ -94,7 +99,7 @@ const chunks = [
           <p class="note">{{ u.note }}</p>
         </li>
       </ul>
-      <p class="source">Measured in December 2026 with real client files, including release metadata. <a :href="`${github}/blob/main/dev-docs/benchmarks.md`">Benchmark details</a></p>
+      <p class="source">Measured in December 2026 with real game files, including release metadata. <a :href="`${github}/blob/main/dev-docs/game-updates.md`">Game results</a>, <a :href="`${github}/blob/main/dev-docs/benchmarks.md`">Ultima Online results</a></p>
     </section>
 
     <section class="start">
