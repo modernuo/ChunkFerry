@@ -116,7 +116,8 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 - Per-file update strategies: `Delta`, `AlwaysCompressed` and `HashCheck`, plus `CreateOnly` and
   `UpdateIfNotModified` for files the player may edit.
 - Files removed from a release are deleted from players' installs, also when a player skips versions, and the
-  folders those deletes empty are removed.
+  folders those deletes empty are removed. Only files the client installed itself and that are unchanged since are
+  deleted; a file the player edited or added is kept.
 - `repair` (and `RepairAsync`) re-hashes every managed file, restores the ones that are missing or damaged, and
   leaves unmanaged files byte-for-byte unchanged. Player-edited files are kept unless the player asks to restore them
   (`--restore-modified`, `RepairOptions.RestoreModified`).

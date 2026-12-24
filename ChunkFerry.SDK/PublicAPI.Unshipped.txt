@@ -1,6 +1,7 @@
 #nullable enable
 const ChunkFerry.SDK.Client.ChunkFerryClient.ChannelFileName = "channel.json" -> string!
 const ChunkFerry.SDK.Engine.PatchWarningCodes.DeleteTargetIsDirectory = "delete-target-is-directory" -> string!
+const ChunkFerry.SDK.Engine.PatchWarningCodes.DroppedFileKept = "dropped-file-kept" -> string!
 const ChunkFerry.SDK.Engine.PatchWarningCodes.FormatNotRegistered = "format-not-registered" -> string!
 const ChunkFerry.SDK.Engine.PatchWarningCodes.FormatPluginFailed = "format-plugin-failed" -> string!
 const ChunkFerry.SDK.Engine.PatchWarningCodes.LinkInPath = "link-in-path" -> string!

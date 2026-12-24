@@ -44,8 +44,11 @@ internal static class PatchPlanner
     /// <summary>
     /// Decides every release file, in order:
     /// <list type="number">
-    /// <item><c>Delete</c> → <see cref="FileDecision.Delete"/> if the file exists, else <see cref="FileDecision.UpToDate"/>.
-    /// Delete tombstones match no other rule.</item>
+    /// <item><c>Delete</c> → only a file this client installed is deleted: one with a recorded hash in
+    /// <see cref="InstallState.OriginalHashes"/>. Local hash == recorded → <see cref="FileDecision.Delete"/>; local ≠
+    /// recorded (the player edited it) → <see cref="FileDecision.SkipLocallyModified"/> with a
+    /// <see cref="PatchWarningCodes.DroppedFileKept"/> warning, whatever the options. An absent file, or one with no recorded hash (the player's),
+    /// → <see cref="FileDecision.UpToDate"/>. Delete tombstones match no other rule.</item>
     /// <item>The file exists and its hash equals the manifest SHA-256 → <see cref="FileDecision.UpToDate"/>.</item>
     /// <item><c>CreateOnly</c> and the file exists → <see cref="FileDecision.SkipCreateOnly"/>.</item>
     /// <item><c>UpdateIfNotModified</c> and the file exists (so, by rule 2, it differs from the target): its base is
@@ -173,7 +176,14 @@ internal static class PatchPlanner
     {
         bool exists = local.TryGetFile(file.Path, out var fileId);
         if (file.Strategy == UpdateStrategy.Delete)
-            return exists ? FileDecision.Delete : FileDecision.UpToDate;
+        {
+            if (!exists || !state.OriginalHashes.TryGetValue(file.Path, out var installed)) return FileDecision.UpToDate;
+            if (TryParse(installed, out var hash) && hash == local.Files[fileId].FileHash) return FileDecision.Delete;
+            warnings.Add(new PatchWarning(file.Path,
+                $"Kept '{file.Path}': the release no longer has it, but it was modified locally.",
+                PatchWarningCodes.DroppedFileKept));
+            return FileDecision.SkipLocallyModified;
+        }
         if (!exists)
             return FileDecision.Stage;
 

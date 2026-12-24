@@ -49,30 +49,31 @@ These need the owner's accounts or credentials and are never run by automation:
       `<PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>` next to `EnablePackageValidation`
       in `Directory.Build.props`, so later builds fail on a breaking change to the 1.0 surface.
 
-## Pending owner sign-off
+## Owner sign-off
 
-Decisions taken during implementation that the owner has not yet confirmed. Each is built and tested as described.
+Decisions taken during implementation. Checked ones were approved by the owner on 2026-12-23.
 
-- [ ] **Signature algorithm: ECDSA P-256 vs Ed25519.** 1.0 signs with ECDSA P-256 / SHA-256, built into .NET
+- [x] **Signature algorithm: ECDSA P-256 vs Ed25519.** 1.0 signs with ECDSA P-256 / SHA-256, built into .NET
       on every OS and AOT-safe. .NET 11 has no built-in Ed25519, so switching needs a third-party library. The
       signature envelope carries an algorithm id, so another algorithm can be added later without a format break.
 - [ ] **F7: private key storage.** `keygen` DPAPI-protects the private key on Windows by default (`--plaintext` for
       a portable PEM), writes a `0600` PEM on Linux and macOS, and accepts PEM text in `CHUNKFERRY_SIGNING_KEY` for CI.
-- [ ] **F17: `channel.json` rollback by replay (mitigated).** `channel.json` carries a `sequence` raised on every
+- [x] **F17: `channel.json` rollback by replay (mitigated).** `channel.json` carries a `sequence` raised on every
       write, and each install refuses a lower sequence of the channel it was last updated from
       (`StaleChannelException`, CLI `channel.replayed`). It also names its channel (refused against
       `ExpectedChannelId` / `--channel-id`) and its manifest's SHA-256. Remaining limit: a fresh install, with no
       recorded sequence, can still be served an older signed `channel.json` (see the
-      [threat model](signing-and-keys.md#threat-model)). Owner sign-off on this residual risk.
-- [ ] **Spec amendments** (in the maintainers' internal spec), each pending owner sign-off: D7 (what the client may delete:
-      tombstones in scope, carried forward, and files blocking a new managed path), D13 (the `files` and `versions`
+      [threat model](signing-and-keys.md#threat-model)). The owner accepted this residual risk.
+- [x] **Spec amendments** (in the maintainers' internal spec): D7 (what the client may delete:
+      tombstones in scope, carried forward, and files blocking a new managed path, each only while it is what
+      the client installed), D13 (the `files` and `versions`
       subcommands, `init --quickstart` and `--clear-credentials`) and D8 (the
       `IFormatPlugin` contract, stored-bytes unit identity, format chunks up to 4 MiB, frozen tiling).
-- [ ] **Short-piece cap factor 4.** A file with more than `4 × (length / MinSize) + 1` short pieces is chunked as a
+- [x] **Short-piece cap factor 4.** A file with more than `4 × (length / MinSize) + 1` short pieces is chunked as a
       plain file. A factor of 1 would reject the real `tileart.uop` (446 short pieces against a strict cap of 348).
       The cap is part of the frozen `uop-v1`/`uopack-v1` tiling.
-- [ ] **`RequireSignature` default.** Decided: default `true` (secure by default; a client without trusted keys
-      throws, and unsigned development use sets `RequireSignature = false`); owner may revisit.
+- [x] **`RequireSignature` default.** Default `true` (secure by default; a client without trusted keys
+      throws, and unsigned development use sets `RequireSignature = false`).
 
 ## Known limitations
 
@@ -95,7 +96,7 @@ Known behaviour of 1.0, recorded so it is not mistaken for a release blocker. Th
   files aside to `versions/.promote-backup-<id>/` while it swaps in the promoted copy; after a crash in between, the
   backup stays and nothing restores it. Recovery is manual: [troubleshooting](troubleshooting.md#promote-interrupted).
 - **Tombstones never expire.** Delete entries are carried into every later release of a channel, so the list only
-  grows, and a player file later placed at a once-shipped path is deleted again by the next patch.
+  grows.
 - **Files in use are detected on Windows only.** `InstallFilesInUseException` relies on Windows sharing modes. On
   Linux and macOS an open file does not block the check, so the commit proceeds while the game runs.
 - **The sample's exit code on a `403` for `channel.json`.** `samples/MinimalLauncher` exits 5 (network), while the

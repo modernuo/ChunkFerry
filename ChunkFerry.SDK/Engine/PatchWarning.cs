@@ -22,6 +22,12 @@ public static class PatchWarningCodes
     public const string NoBaseHash = "no-base-hash";
 
     /// <summary>
+    /// The release no longer has this file, but it differs from what was installed, so it was kept as the player's. Later
+    /// updates leave it alone.
+    /// </summary>
+    public const string DroppedFileKept = "dropped-file-kept";
+
+    /// <summary>
     /// The release uses a format plugin this client has not registered: its files were indexed as plain files, so
     /// fewer local bytes are reused, but the patch is still exact. Emitted once per format id, with an empty path.
     /// </summary>
