@@ -331,10 +331,12 @@ check applies to that volume.
 update, at every start. Whatever you use must check the update independently of the bucket; read
 [Protect the launcher](signing-and-keys.md#6-protect-the-launcher) before choosing.
 
-**An installer tool**, such as [Velopack](https://velopack.io), installs and updates the launcher in its own app folder
-(for example `%LOCALAPPDATA%\YourShardLauncher`) from its own release feed. Its updater compares packages with a checksum
-from that same feed, so check the code signature yourself before applying an update, or host the feed on a separate
-account.
+ChunkFerry does not recommend a particular tool for this yet. Two ways to do it:
+
+**An installer or updater tool** installs and updates the launcher in its own app folder (for example
+`%LOCALAPPDATA%\YourShardLauncher`) from its own release feed. Find out what the tool checks before it applies an update: a
+checksum from that same feed is not enough. If it checks nothing more, check the code signature yourself first, or
+host the feed on a separate account.
 
 **A ChunkFerry channel for the launcher** needs no other tool. Sign it with a separate launcher key:
 

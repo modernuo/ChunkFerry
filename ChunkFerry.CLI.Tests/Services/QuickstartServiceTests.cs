@@ -86,6 +86,28 @@ public sealed class QuickstartServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Quickstart_KeyGivenButMissing_Refused_CreatesNothing()
+    {
+        var result = await _service.RunAsync(Request() with { KeyPath = "release.key" }, null, Ct);
+
+        Assert.Equal(ExitCodes.Usage, result.ExitCode);
+        Assert.Equal("quickstart.keyNotFound", result.Error!.Code);
+        // Names the place it looked: relative paths start at the workspace folder.
+        Assert.Contains(Path.Combine(Workspace, "release.key"), result.Error.Message);
+        Assert.False(Directory.Exists(Workspace));
+    }
+
+    [Fact]
+    public async Task Quickstart_KeyGivenAndThere_IsUsed()
+    {
+        var key = new KeyService().Keygen(new KeygenRequest(Path.Combine(_root, "keys", "release.key"))).Data!;
+
+        var qs = await RunOkAsync(Request() with { KeyPath = key.PrivatePath });
+
+        Assert.Equal((key.KeyId, true), (qs.KeyId, qs.KeyReused));
+    }
+
+    [Fact]
     public async Task Quickstart_EmptyWorkspace_ProducesSignedChannelAndLoadsWithChunkFerryClient()
     {
         var progress = new List<OwnerEvent>();

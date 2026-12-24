@@ -23,6 +23,22 @@ public sealed class QuickstartService(IWorkspaceService workspace, IKeyService k
 
     public QuickstartService() : this(new WorkspaceService(), new KeyService(), new ReleaseService()) { }
 
+    /// <summary>
+    /// The failure for a key file that was asked for but is not there; null when it is there or none was given. A new key
+    /// must never stand in for the one the owner named: launchers would be built to trust the wrong key.
+    /// </summary>
+    public static ServiceResult<QuickstartResult>? MissingKey(string workspaceFolder, string? keyPath)
+    {
+        if (string.IsNullOrWhiteSpace(keyPath)) return null;
+        var expected = Path.GetFullPath(Path.Combine(workspaceFolder, keyPath));
+        if (File.Exists(expected)) return null;
+        var fromCurrentFolder = Path.GetFullPath(keyPath);
+        return ServiceResult<QuickstartResult>.Fail(ExitCodes.Usage, "quickstart.keyNotFound", $"Signing key file not found: {expected}",
+            File.Exists(fromCurrentFolder)
+                ? $"a relative --key starts at the workspace folder; to use the file in the current folder, pass --key \"{fromCurrentFolder}\""
+                : "check the path (a relative one starts at the workspace folder), or leave --key out to create a new key");
+    }
+
     public async Task<ServiceResult<QuickstartResult>> RunAsync(QuickstartRequest r, IProgress<OwnerEvent>? p, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(r);
@@ -49,6 +65,8 @@ public sealed class QuickstartService(IWorkspaceService workspace, IKeyService k
         // Before anything is created: a typo in --source must not leave a half-made workspace behind.
         if (!Directory.Exists(sourcePath))
             return ServiceResult<QuickstartResult>.Fail(ExitCodes.Usage, "quickstart.sourceNotFound", $"Source folder not found: {sourcePath}");
+
+        if (MissingKey(workspacePath, r.KeyPath) is { } missingKey) return missingKey;
 
         var publicPath = keyPath + KeyService.PublicKeySuffix;
         var keyExisted = File.Exists(keyPath) || File.Exists(publicPath);

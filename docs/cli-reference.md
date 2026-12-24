@@ -107,7 +107,7 @@ without overwriting it. Never stores secrets: credentials go to the credential s
 | `--name`, `-n` | Project name. |
 | `--channels` | Comma-separated channels of a new workspace. Default `prod,beta,dev`. |
 | `--channel`, `-c` | The default channel. Default: the first of `--channels` (quickstart: `prod`). |
-| `--key` | Private signing key file to record as `signing.keyPath`; its `.pub.pem` becomes a trusted key. |
+| `--key` | Private signing key file to record as `signing.keyPath`; its `.pub.pem` becomes a trusted key. A relative path starts at the workspace folder. With `--quickstart` the file must exist; leave `--key` out to create a new key. |
 | `--endpoint` | S3 endpoint URL (http/https). Storage applies to every channel's publish profile. |
 | `--bucket` | S3 bucket. |
 | `--region` | S3 region. Default `auto` (Cloudflare R2). |
@@ -640,6 +640,7 @@ the field to fix. Both are exit 3.
 | `quickstart.channelLive` | 1 | The channel is already live; quickstart only publishes a channel's first version. |
 | `quickstart.folderMissing` | 2 | No workspace folder given. |
 | `quickstart.pathInvalid` | 2 | A path given to quickstart is invalid. |
+| `quickstart.keyNotFound` | 2 | The file given with `--key` does not exist (a relative path starts at the workspace folder); nothing was created. |
 | `quickstart.sourceMissing` | 2 | No `--source` given. |
 | `quickstart.sourceNotFound` | 2 | The source folder does not exist. |
 | `quickstart.stepFailed` | the step's | A quickstart step failed; `inner` holds that step's code, and the exit code is the step's. Run quickstart again to resume. |

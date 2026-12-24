@@ -209,6 +209,10 @@ public static class CliBuilder
                 return writer.Write("init", await cli.Services.Workspace.InitAsync(init, writer.Progress, ct), HumanOutput.Init);
             }
 
+            // Before the settings are applied: a wrong --key must not leave a half-made workspace behind.
+            if (QuickstartService.MissingKey(workspaceFolder, p.GetValue(key)) is { } missingKey)
+                return writer.Write("init", missingKey, HumanOutput.Quickstart);
+
             // Workspace settings given with --quickstart are applied first; quickstart then reuses the workspace.
             if (storage is not null || init.Name is not null || init.Channels is not null || init.Reconfigure)
             {

@@ -324,15 +324,15 @@ The launcher must check each update of itself before running it, with something 
 
 | Check | What it needs | Notes |
 |---|---|---|
-| **Code-signing certificate** (recommended) | A certificate from a CA. | Check before running that the signature is valid **and that the signer is you**; any valid signature is not enough. It also helps with the first download: Windows can show your name as the publisher. |
+| **Code-signing certificate** | A certificate from a CA. | Check before running that the signature is valid **and that the signer is you**; any valid signature is not enough. It also helps with the first download: Windows can show your name as the publisher. |
 | **Separate launcher key** (free) | A second ChunkFerry key pair, never used for the game. | The public half is compiled into the launcher. The private half stays offline and is used only to release a launcher. |
 
 With either check, launcher updates can be hosted anywhere, even in the game bucket. Do not reuse the game key for the
 launcher: it is used at every publish, often in CI, and one stolen key would then give away both.
 
 **Signing the program is not enough if nothing checks the signature.** An updater that compares a download only
-with a checksum from the same server accepts whatever that server offers. Velopack worked that way in December
-2026: its `UpdateManager` checks the package against the checksum in its release feed. Add your own check before
+with a checksum from the same server accepts whatever that server offers. Find out what your
+updater checks. If it is only a checksum, add your own check before
 applying the update, or keep the feed on a separate account.
 
 [Updating the launcher itself](sdk-integration.md#updating-the-launcher-itself) shows a launcher that updates from its own

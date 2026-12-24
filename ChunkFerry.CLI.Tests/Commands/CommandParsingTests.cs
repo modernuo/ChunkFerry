@@ -567,6 +567,19 @@ public sealed class CommandParsingTests
         Assert.Equal(["a.key", "b.key"], sign.KeyPaths);
     }
 
+    [Fact]
+    public async Task Init_Quickstart_MissingKey_RefusedBeforeStorageSettingsAreApplied()
+    {
+        var cli = new CliHarness();
+
+        var code = await cli.RunAsync("init", "ws", "--quickstart", "--source", "game", "--key", "release.key", "--endpoint", "https://s3",
+            "--bucket", "b", "--public-url", "https://cdn");
+
+        Assert.Equal(ExitCodes.Usage, code);
+        Assert.Empty(cli.Services.Requests);
+        Assert.Contains("release.key", cli.Stderr.ToString());
+    }
+
     private const string BackupPassword = "correct horse battery";
 
     [Fact]
