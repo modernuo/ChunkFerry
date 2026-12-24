@@ -14,10 +14,16 @@ public static class SigningKeyStore
 {
     public const string EnvVar = "CHUNKFERRY_SIGNING_KEY";
 
+    /// <summary>Holds the password of <c>key export</c> and <c>key import</c> when nobody can be asked.</summary>
+    public const string PasswordEnvVar = "CHUNKFERRY_KEY_PASSWORD";
+
     /// <summary>Marks a DPAPI-protected key file (followed by the protected PEM bytes).</summary>
     public static ReadOnlySpan<byte> DpapiHeader => "PSDPAPI1\n"u8;
 
     private const int MaxKeyFileBytes = 64 * 1024;
+
+    // Never suggests a new key first: launchers already shipped would not trust it.
+    private const string RestoreHint = "Restore your backup with 'chunkferry key import'.";
 
     /// <summary>
     /// Writes the private key to <paramref name="path"/>. Refuses to replace an existing file unless
@@ -25,19 +31,28 @@ public static class SigningKeyStore
     /// </summary>
     public static void Save(string path, SigningKey key, bool plaintext, bool overwrite = false)
     {
+        var pem = Encoding.UTF8.GetBytes(key.ExportPrivateKeyPem());
+        try
+        {
+            WriteOwnerOnly(path, !plaintext && OperatingSystem.IsWindows() ? Protect(pem) : pem, overwrite);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pem);
+        }
+    }
+
+    /// <summary>Writes a file in one step (0600 on Unix), creating its folder. Throws when it exists, unless <paramref name="overwrite"/>.</summary>
+    internal static void WriteOwnerOnly(string path, byte[] bytes, bool overwrite)
+    {
         var full = Path.GetFullPath(path);
         var dir = Path.GetDirectoryName(full)!;
         Directory.CreateDirectory(dir);
         if (!overwrite && File.Exists(full)) throw new IOException($"The file '{path}' already exists.");
 
-        var pem = Encoding.UTF8.GetBytes(key.ExportPrivateKeyPem());
         string? temp = null;
         try
         {
-            var bytes = pem;
-            if (!plaintext && OperatingSystem.IsWindows())
-                bytes = Protect(pem);
-
             // Write beside the target and move into place, so a failure never loses the old key or leaves a partial file.
             temp = Path.Combine(dir, $".{Path.GetFileName(full)}.{Guid.NewGuid():N}.tmp");
             var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
@@ -53,17 +68,23 @@ public static class SigningKeyStore
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(pem);
             if (temp is not null) try { File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>The bytes of a key or key backup file, refusing one too large to be either.</summary>
+    internal static byte[] ReadBounded(string path)
+    {
+        if (!File.Exists(path)) throw new FileNotFoundException($"Signing key file not found: {path}", path);
+        if (new FileInfo(path).Length > MaxKeyFileBytes)
+            throw new InvalidDataException($"Signing key file is over {MaxKeyFileBytes} bytes: {path}");
+        return File.ReadAllBytes(path);
     }
 
     /// <summary>Loads a key file (DPAPI or PEM). On Unix, warns on <paramref name="warn"/> when the mode is wider than 0600.</summary>
     public static SigningKey Load(string path, TextWriter? warn = null)
     {
-        if (!File.Exists(path)) throw new FileNotFoundException($"Signing key file not found: {path}", path);
-        if (new FileInfo(path).Length > MaxKeyFileBytes)
-            throw new InvalidDataException($"Signing key file is over {MaxKeyFileBytes} bytes: {path}");
+        var bytes = ReadBounded(path);
 
         if (!OperatingSystem.IsWindows())
         {
@@ -73,14 +94,13 @@ public static class SigningKeyStore
                     $"warning: signing key {path} has mode {Convert.ToString((int)mode, 8)}; it should be 600 (chmod 600 \"{path}\").");
         }
 
-        var bytes = File.ReadAllBytes(path);
         byte[]? pem = null;
         try
         {
             if (bytes.AsSpan().StartsWith(DpapiHeader))
             {
                 if (!OperatingSystem.IsWindows())
-                    throw new PlatformNotSupportedException("This key file is DPAPI-protected and can only be read on Windows by the user who created it. Regenerate it with --plaintext for portable use.");
+                    throw new PlatformNotSupportedException($"This key file is DPAPI-protected and can only be read on Windows by the user who created it. {RestoreHint}");
                 try
                 {
                     pem = Unprotect(bytes.AsSpan(DpapiHeader.Length).ToArray());
@@ -88,17 +108,20 @@ public static class SigningKeyStore
                 catch (CryptographicException ex)
                 {
                     throw new InvalidDataException(
-                        $"The signing key file '{path}' could not be decrypted by this Windows user. Regenerate it with keygen, or use a --plaintext PEM key.", ex);
+                        $"The signing key file '{path}' could not be decrypted by this Windows user. {RestoreHint}", ex);
                 }
             }
             else pem = bytes;
+            var text = Encoding.UTF8.GetString(pem);
+            if (KeyBackup.IsBackup(text))
+                throw new InvalidDataException($"'{path}' is a password-protected key backup. Restore it first with 'chunkferry key import'.");
             try
             {
-                return SigningKey.FromPem(Encoding.UTF8.GetString(pem));
+                return SigningKey.FromPem(text);
             }
             catch (ArgumentException ex)
             {
-                throw new InvalidDataException($"The signing key file '{path}' is not a valid key. Regenerate it with keygen.", ex);
+                throw new InvalidDataException($"The signing key file '{path}' is not a valid key. {RestoreHint}", ex);
             }
         }
         finally

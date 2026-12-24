@@ -31,5 +31,6 @@ internal sealed class CliHarness
         IsTerminal = true,
         Confirm = (q, _, _) => (confirm ?? (x => throw new InvalidOperationException($"Unexpected prompt: {x}")))(q),
         PromptCredentials = _ => throw new InvalidOperationException("Unexpected credentials prompt"),
+        PromptSecret = (q, _) => throw new InvalidOperationException($"Unexpected secret prompt: {q}"),
     };
 }

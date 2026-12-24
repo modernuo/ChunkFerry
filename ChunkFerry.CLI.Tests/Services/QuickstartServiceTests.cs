@@ -86,6 +86,28 @@ public sealed class QuickstartServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Quickstart_KeyGivenButMissing_Refused_CreatesNothing()
+    {
+        var result = await _service.RunAsync(Request() with { KeyPath = "release.key" }, null, Ct);
+
+        Assert.Equal(ExitCodes.Usage, result.ExitCode);
+        Assert.Equal("quickstart.keyNotFound", result.Error!.Code);
+        // Names the place it looked: relative paths start at the workspace folder.
+        Assert.Contains(Path.Combine(Workspace, "release.key"), result.Error.Message);
+        Assert.False(Directory.Exists(Workspace));
+    }
+
+    [Fact]
+    public async Task Quickstart_KeyGivenAndThere_IsUsed()
+    {
+        var key = new KeyService().Keygen(new KeygenRequest(Path.Combine(_root, "keys", "release.key"))).Data!;
+
+        var qs = await RunOkAsync(Request() with { KeyPath = key.PrivatePath });
+
+        Assert.Equal((key.KeyId, true), (qs.KeyId, qs.KeyReused));
+    }
+
+    [Fact]
     public async Task Quickstart_EmptyWorkspace_ProducesSignedChannelAndLoadsWithChunkFerryClient()
     {
         var progress = new List<OwnerEvent>();
@@ -106,7 +128,8 @@ public sealed class QuickstartServiceTests : IDisposable
             progress.OfType<OwnerNotice>().Where(n => n.Operation == "quickstart").Select(n => n.Message["quickstart: ".Length..]));
 
         // The owner is told to back the key up, and (DPAPI on Windows) how to sign in CI; the key itself is never in the result.
-        Assert.Contains(result.Warnings, w => w.Code == "signing.keyBackup" && w.Path == qs.KeyPath);
+        Assert.Contains(result.Warnings, w => w.Code == "signing.keyBackup" && w.Path == qs.KeyPath
+                                                 && w.Message.Contains("chunkferry key export --out"));
         Assert.Equal(OperatingSystem.IsWindows(), result.Warnings.Any(w => w.Code == "signing.ciKey"));
         Assert.DoesNotContain(result.Warnings, w => w.Code is "signing.unsigned" or "signing.publicKeyMissing");
         // The source is outside the workspace and holds no configured key: nothing is left out.

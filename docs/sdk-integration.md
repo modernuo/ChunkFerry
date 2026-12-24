@@ -327,17 +327,45 @@ check applies to that volume.
 
 ## Updating the launcher itself
 
-ChunkFerry updates game files, not the launcher: it has no self-update. Use a dedicated installer/updater for the
-launcher, such as [Velopack](https://velopack.io), and let each tool own its own folder:
+`PatchAsync` cannot replace the running launcher, so the launcher needs its own update step. Run it first, before the game
+update, at every start. Whatever you use must check the update independently of the bucket; read
+[Protect the launcher](signing-and-keys.md#6-protect-the-launcher) before choosing.
 
-- **Launcher:** Velopack installs and updates the launcher executable in its own app folder (for example
-  `%LOCALAPPDATA%\YourShardLauncher`), from its own release feed.
-- **Game files:** ChunkFerry patches a separate install folder (for example `%LOCALAPPDATA%\YourShard`) from the
-  shard's channel.
+ChunkFerry does not recommend a particular tool for this yet. Two ways to do it:
 
-Never point ChunkFerry's install folder at the launcher's app folder, or the other way round: each tool replaces files
-in its folder and would undo the other's changes. On start, let Velopack check for and apply a launcher update first
-(it restarts the launcher), then run the ChunkFerry patch.
+**An installer or updater tool** installs and updates the launcher in its own app folder (for example
+`%LOCALAPPDATA%\YourShardLauncher`) from its own release feed. Find out what the tool checks before it applies an update: a
+checksum from that same feed is not enough. If it checks nothing more, check the code signature yourself first, or
+host the feed on a separate account.
+
+**A ChunkFerry channel for the launcher** needs no other tool. Sign it with a separate launcher key:
+
+1. Create a workspace whose source folder is the launcher, with its own key and the channel id `launcher`:
+   `chunkferry init launcher-ws --quickstart --source ./launcher --target dir:./cdn --channel launcher`. Back up its key and
+   keep it offline.
+2. Compile the launcher's public key into the launcher, next to the game's.
+3. Update with [`LauncherUpdate.cs`](../samples/MinimalLauncher/LauncherUpdate.cs) from the sample. A running program
+   cannot be replaced on Windows, so two folders take turns: `UpdateAsync` installs into the one that is not running and
+   returns it, and the launcher starts the program there and exits.
+4. Point the player's shortcut at a small program that calls `GetCurrentFolderAsync` and starts the launcher in that
+   folder. That program is not updated this way, so keep it minimal.
+
+Either way, keep the launcher and the game in separate folders. Never point ChunkFerry's install folder at the
+launcher's app folder of another tool: each replaces files in its folder and would undo the other's changes.
+
+### When an update fails
+
+A failed or refused update must not stop people playing. `GetInstalledAsync` reads the installed version without the
+network; offer Play when it returns one whose `HasPendingCommit` is false:
+
+```csharp
+var installed = await client.GetInstalledAsync(installDir);
+var canPlay = installed is { HasPendingCommit: false };
+```
+
+`HasPendingCommit` means a crash left an update half-applied, so the files may be a mix of two versions until the
+next patch or repair finishes it. After an `InstallLockedException` another update is running, so wait instead. The sample's
+`GetPlayableVersionAsync` does this. If you link to a download page, compile its address into the launcher.
 
 ## Threading and the install lock
 
@@ -418,7 +446,7 @@ difference: the CLI reports a 403 on `channel.json` as "no channel.json" (exit 1
 | `GetCurrentReleaseAsync` | `GetChannelAsync`, then `GetChannelReleaseAsync`. |
 | `GetChannelReleaseAsync` | Load and verify the release a `ChannelInfo` names; its manifest must have the SHA-256 `channel.json` names. |
 | `GetReleaseAsync` | Load and verify a given version from `versions/{version}/` (no channel, so no replay check). |
-| `GetInstalledAsync` | What an install was last patched or repaired to (`InstalledRelease`: `Version`, `ChannelId`, `ChannelSequence`, `InstalledAtUtc`), or null when nothing is installed or the state is unreadable. Read-only, no lock. |
+| `GetInstalledAsync` | What an install was last patched or repaired to (`InstalledRelease`: `Version`, `ChannelId`, `ChannelSequence`, `InstalledAtUtc`, `HasPendingCommit`), or null when nothing is installed or the state is unreadable. Read-only, no lock. |
 | `GetVerifiedChannelBytesAsync` | Raw bytes of a small signed file, signature checked. |
 | `PatchAsync` | Bring an install to a release. |
 | `ScanAsync` | What a patch would do and download, without doing it. |

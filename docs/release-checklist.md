@@ -56,8 +56,9 @@ Decisions taken during implementation. Checked ones were approved by the owner o
 - [x] **Signature algorithm: ECDSA P-256 vs Ed25519.** 1.0 signs with ECDSA P-256 / SHA-256, built into .NET
       on every OS and AOT-safe. .NET 11 has no built-in Ed25519, so switching needs a third-party library. The
       signature envelope carries an algorithm id, so another algorithm can be added later without a format break.
-- [ ] **F7: private key storage.** `keygen` DPAPI-protects the private key on Windows by default (`--plaintext` for
+- [x] **F7: private key storage.** `keygen` DPAPI-protects the private key on Windows by default (`--plaintext` for
       a portable PEM), writes a `0600` PEM on Linux and macOS, and accepts PEM text in `CHUNKFERRY_SIGNING_KEY` for CI.
+      `key export` and `key import` move it between PCs as a password-protected file.
 - [x] **F17: `channel.json` rollback by replay (mitigated).** `channel.json` carries a `sequence` raised on every
       write, and each install refuses a lower sequence of the channel it was last updated from
       (`StaleChannelException`, CLI `channel.replayed`). It also names its channel (refused against

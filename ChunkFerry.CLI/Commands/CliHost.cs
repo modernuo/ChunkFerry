@@ -14,12 +14,15 @@ namespace ChunkFerry.CLI.Commands;
 /// ends the prompt with <see cref="OperationCanceledException"/>, which the command reports as exit 130.</param>
 /// <param name="PromptCredentials">Asks for S3 credentials; null when the owner enters none. Observes the token like
 /// <paramref name="Confirm"/>.</param>
+/// <param name="PromptSecret">Asks for a password without echoing it; empty when nothing was entered. Observes the token
+/// like <paramref name="Confirm"/>.</param>
 /// <param name="LaunchTui">Runs the TUI over the services on a workspace path (null: the current folder); returns the exit code.</param>
 public sealed record CliHost(
     string CurrentDirectory,
     bool IsTerminal,
     Func<string, bool, CancellationToken, bool> Confirm,
     Func<CancellationToken, S3Credentials?> PromptCredentials,
+    Func<string, CancellationToken, string> PromptSecret,
     Func<Services.IOwnerServices, string?, CancellationToken, Task<int>> LaunchTui)
 {
     /// <summary>No terminal: nothing prompts and the TUI never starts.</summary>
@@ -28,6 +31,7 @@ public sealed record CliHost(
         IsTerminal: false,
         Confirm: (_, _, _) => false,
         PromptCredentials: _ => null,
+        PromptSecret: (_, _) => "",
         LaunchTui: (_, _, _) => Task.FromResult(Services.ExitCodes.Usage));
 
     /// <summary>The real console.</summary>
@@ -36,6 +40,7 @@ public sealed record CliHost(
         IsTerminal: !Console.IsInputRedirected && !Console.IsOutputRedirected,
         Confirm: (question, defaultYes, ct) => Show(new ConfirmationPrompt(Markup.Escape(question)) { DefaultValue = defaultYes }, ct),
         PromptCredentials: PromptS3Credentials,
+        PromptSecret: (question, ct) => Show(new TextPrompt<string>(Markup.Escape(question)).Secret(null).AllowEmpty(), ct),
         LaunchTui: TuiCommand.RunAsync);
 
     /// <summary>

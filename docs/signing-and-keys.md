@@ -5,8 +5,7 @@ could otherwise change what clients install. Signing closes that gap: the publis
 `channel.json` with a private key that never leaves the publishing machine, and clients refuse any release that is
 not signed by a key they were built to trust.
 
-- Algorithm: ECDSA P-256 with SHA-256 (`ecdsa-p256-sha256`), using .NET's built-in crypto only. This is what 1.0 is
-  built with; the algorithm choice is still pending the owner's sign-off before 1.0. The `.sig` format
+- Algorithm: ECDSA P-256 with SHA-256 (`ecdsa-p256-sha256`), using .NET's built-in crypto only. The `.sig` format
   carries an algorithm id, so another algorithm can be added later without breaking existing signatures.
 - A signature covers the exact bytes of the file as uploaded. There is no canonicalization, so any byte change,
   including whitespace, invalidates it.
@@ -53,7 +52,7 @@ derived from the public key, so the same key always has the same id, and you can
 without opening any file.
 
 `init --quickstart` runs `keygen` for you and writes `chunkferry-signing.key` and `chunkferry-signing.key.pub.pem` into
-the workspace folder (the workspace's `.gitignore` excludes `*.key`). The workspace records them as
+the workspace folder (the workspace's `.gitignore` excludes `*.key` and `*.keybackup`). The workspace records them as
 `signing.keyPath` and `signing.trustedKeyPaths`.
 
 - **Private key** (`<path>`): on Windows it is protected with DPAPI by default, so only the same Windows user on
@@ -69,18 +68,33 @@ you move the key, update `signing.keyPath` in `chunkferry.workspace.json`.
 
 Every launcher you ship trusts a fixed list of public keys. If you lose the private key, you cannot publish an update
 those launchers accept: you have to ship new launchers that trust a new key, and players must install them by hand.
-Back the key up as soon as you create it (the CLI reminds you with warning `signing.keyBackup`):
+**Back the key up before you ship a launcher.** The CLI reminds you with warning `signing.keyBackup`.
 
-- A DPAPI-protected key (the Windows default) can only be read by the same Windows user on the same machine, so a
-  copy of the file is not a backup once that machine or profile is gone. For an off-machine backup, create the key
-  with `chunkferry keygen --plaintext` and store the PEM in a password manager or an encrypted offline store.
-- Keep at least two copies in different places, and never in the bucket, the workspace's source control or a chat.
+```bash
+chunkferry key export --out E:/release.keybackup          # asks for a password; run it in the workspace
+chunkferry key import E:/release.keybackup                # on the new PC, in the workspace
+```
 
-Decide between a DPAPI and a plaintext key **before you ship launchers**, because the launchers trust the key itself.
-If you want a portable key (backups, CI, a second machine), create it first and give it to quickstart:
-`chunkferry keygen --out release.key --plaintext`, then `chunkferry init <folder> --quickstart --key release.key ...`.
-`chunkferry` has no command that exports a DPAPI key as a portable PEM; switching to a new key after launchers shipped is a
-[key rotation](#5-key-rotation).
+- **Copying the key file is not a backup on Windows.** Only the same Windows user on the same machine can read a
+  DPAPI-protected key. `key export` writes a password-protected file that works on any PC.
+- **Keep two copies in different places,** and the password somewhere else, such as a password manager. Never put a
+  backup in the bucket, the game folder, source control or a chat. Whoever has the file can try passwords without
+  limit, so use a long one (at least 12 characters; several random words work well).
+- **Moving the workspace to a new PC:** copy it, then run `key import` with `--force`, because the copied key file is there
+  but unreadable. A key is only ever replaced by itself: `key import` refuses if the `.pub.pem` is a different key.
+
+### Keep a spare key
+
+A spare key lets you keep publishing after you lose the main key, without a launcher update:
+
+1. Create it with `chunkferry keygen --out spare.key`, export it with `chunkferry key export --key spare.key --out ...`,
+   and delete `spare.key`. Keep `spare.key.pub.pem`.
+2. Trust both public keys in the first launcher you ship, and list both `.pub.pem` files in `trustedKeyPaths`.
+3. If you lose the main key, run `chunkferry key import <backup> --out spare.key` and set `signing.keyPath` to
+   `spare.key`.
+
+A spare helps with a **lost** key. A **stolen** key keeps working until players have a launcher that no longer trusts it, so
+[rotate](#5-key-rotation) at once.
 
 ### Why the private key is never uploaded
 
@@ -92,7 +106,8 @@ never uploaded. Clients only ever need the public key, which you ship inside the
 ### CI: the `CHUNKFERRY_SIGNING_KEY` environment variable
 
 In CI, store the private key as a secret and expose it as `CHUNKFERRY_SIGNING_KEY`. The variable holds the PEM
-**text** of the private key (generate it with `keygen --plaintext`), not a file path. Every command that signs
+**text** of the private key, not a file path. Make that PEM from your backup with
+`chunkferry key import <backup> --out ci.key --plaintext`, and delete `ci.key` once the secret is stored. Every command that signs
 reads it when no key file is configured.
 
 ## 2. Sign
@@ -292,6 +307,65 @@ Clients trust a fixed list of keys, so rotation goes through a period where both
 If a private key leaks, start this procedure at once and ship launchers that no longer trust the leaked key. Until
 those launchers are installed, anyone with the leaked key can sign releases that old launchers accept.
 
+## 6. Protect the launcher
+
+Signing protects game files only as well as the launcher that checks them. Whoever can replace the launcher can
+replace the trusted key inside it, so the launcher needs its own protection.
+
+### The public key is part of the launcher
+
+Compile the public key into the launcher. Never download it: whoever controls the bucket would then choose the key.
+You do not need to publish it either. Every signature names its key id, so a launcher that sees an unknown id knows a
+newer launcher may exist. That is only a hint to look for a launcher update, never a reason to trust the new key.
+
+### Launcher updates
+
+The launcher must check each update of itself before running it, with something the bucket cannot change:
+
+| Check | What it needs | Notes |
+|---|---|---|
+| **Code-signing certificate** | A certificate from a CA. | Check before running that the signature is valid **and that the signer is you**; any valid signature is not enough. It also helps with the first download: Windows can show your name as the publisher. |
+| **Separate launcher key** (free) | A second ChunkFerry key pair, never used for the game. | The public half is compiled into the launcher. The private half stays offline and is used only to release a launcher. |
+
+With either check, launcher updates can be hosted anywhere, even in the game bucket. Do not reuse the game key for the
+launcher: it is used at every publish, often in CI, and one stolen key would then give away both.
+
+**Signing the program is not enough if nothing checks the signature.** An updater that compares a download only
+with a checksum from the same server accepts whatever that server offers. Find out what your
+updater checks. If it is only a checksum, add your own check before
+applying the update, or keep the feed on a separate account.
+
+[Updating the launcher itself](sdk-integration.md#updating-the-launcher-itself) shows a launcher that updates from its own
+ChunkFerry channel.
+
+### The first download
+
+Nothing built into a launcher can protect the first download, because the player has no launcher yet.
+
+- **Host the installer away from the game bucket,** on a separate account with two-factor sign-in, such as GitHub
+  Releases. Do this even with a certificate.
+- **Protect the page that links to it** equally well: changing the link is as good as changing the file.
+- **Limit the bucket credentials** used to publish game files to that bucket.
+- A checksum on another site helps the few players who compare it.
+
+### When an update is refused
+
+Players whose launcher stops working download it again, and that is an unprotected first download. So someone who
+controls the bucket could break updates on purpose and offer "a fixed launcher". Do not help them:
+
+- **Keep the installed game playable.** A refused update changes nothing in the install, so say that the update is
+  unavailable and still offer Play.
+- **Send players only to an address compiled into the launcher,** never to one read from the bucket.
+
+At every start, the launcher should:
+
+1. Look for a launcher update, check it, and restart into it.
+2. Look for a game update, checked with the built-in game keys.
+3. If either is refused or unavailable, say so and still offer Play when a complete version is installed.
+
+Look for a launcher update at every start, not only when a signature fails: releases signed with a stolen key look
+valid, and only a new launcher stops trusting it. An expired or replaced key never needs a new download of the game.
+
 ## Threat model
 
 Signing protects against:
@@ -316,6 +390,7 @@ Signing does not protect against:
   channel.
 - **Withholding updates.** The attacker can serve nothing, or keep serving the current release.
 - **A stolen private key.** Protect the key (DPAPI, CI secrets) and rotate if it leaks.
-- **A compromised launcher or client machine.** Whoever can replace the launcher can replace the trusted keys.
+- **A compromised launcher or client machine.** Whoever can replace the launcher can replace the trusted keys. See
+  [Protect the launcher](#6-protect-the-launcher), which also covers the first download.
 
 `--allow-unsigned` and `RequireSignature = false` turn all of this off. Use them only in development.

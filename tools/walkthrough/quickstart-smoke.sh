@@ -62,5 +62,12 @@ player=(--url "$channel_url" --install "$tmp/install" --trusted-key "$key_path.p
 step patch patch "${player[@]}"
 step verify verify "${player[@]}"
 
+# Back up the key, restore it elsewhere, and check that players accept what the restored key signs.
+export CHUNKFERRY_KEY_PASSWORD="smoke test password"
+step "key export" key export --workspace "$tmp/workspace" --out "$tmp/backup/smoke.keybackup"
+step "key import" key import "$tmp/backup/smoke.keybackup" --out "$tmp/restored/smoke.key"
+step "sign with the restored key" sign "$tmp/cdn/prod" --key "$tmp/restored/smoke.key"
+step "verify the restored key's signature" verify "${player[@]}"
+
 [ "$(find "$tmp/install" -type f -not -path '*/.chunkferry*' | wc -l)" -eq 3 ] || { echo "FAIL: install does not hold 3 files" >&2; exit 1; }
 echo "quickstart smoke passed"

@@ -20,7 +20,8 @@ public interface IQuickstartService
 /// <param name="Channel">Null or empty: <see cref="QuickstartService.DefaultChannel"/>.</param>
 /// <param name="KeyPath">
 /// The private signing key file; relative paths are relative to the workspace folder. Null: <c>chunkferry-signing.key</c>
-/// in the workspace folder. An existing key is reused, never overwritten.
+/// in the workspace folder, created if missing. A key file named here must exist. An existing key is reused, never
+/// overwritten.
 /// </param>
 public sealed record QuickstartRequest(
     string WorkspaceFolder,

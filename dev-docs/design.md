@@ -136,7 +136,7 @@ Windows and environment variables or a `0600` file elsewhere.
 ### Owner tool
 
 The CLI is the API and the TUI is a thin shell over the same services. Commands: `init` (with `--quickstart`),
-`status`, `build`, `publish`, `promote`, `rollback`, `keygen`, `sign`, `files`, `versions cleanup`, and the
+`status`, `build`, `publish`, `promote`, `rollback`, `keygen`, `key export`, `key import`, `sign`, `files`, `versions cleanup`, and the
 player-side `patch`, `repair`, `scan` and `verify`. See the [CLI reference](../docs/cli-reference.md).
 
 ## Known limitations
