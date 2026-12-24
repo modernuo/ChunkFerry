@@ -27,7 +27,7 @@ dotnet run --project PatchSync.CLI -- --help
 - **Branches and pull requests.** Work on a branch and open a pull request against `main`; pull requests are
   squash-merged, so the PR title becomes the commit on `main`. Use [Conventional Commits](https://www.conventionalcommits.org/)
   for PR titles (`feat(sdk): ...`, `fix(cli): ...`, `docs: ...`), with `!` for breaking changes.
-- **CI must be green** on Windows, Linux and macOS, including the NativeAOT publish and the quickstart smoke test.
+- **CI must be green** on Windows and Linux (macOS is off for now), including the NativeAOT publish and the quickstart smoke test.
 - **Public API.** Every package records its public surface in `PublicAPI.Shipped.txt` / `PublicAPI.Unshipped.txt`.
   Adding or changing public API fails the build until the file is updated; keep the surface small, since it is
   frozen at 1.0.
