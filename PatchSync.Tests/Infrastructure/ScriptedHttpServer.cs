@@ -79,9 +79,10 @@ public sealed class ScriptedHttpServer : IAsyncDisposable
                 lock (_connections) _connections.Add(task);
             }
         }
-        catch (OperationCanceledException) { }
-        catch (ObjectDisposedException) { }
-        catch (SocketException) { }
+        // Closing the listener under a pending accept surfaces as a cancellation, a SocketException, an
+        // ObjectDisposedException or "not listening", whichever wins the race. Outside shutdown they are real errors.
+        catch (Exception e) when (_stop.IsCancellationRequested &&
+            e is (OperationCanceledException or SocketException or InvalidOperationException)) { }
     }
 
     private async Task ServeAsync(TcpClient client)
