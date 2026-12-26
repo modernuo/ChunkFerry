@@ -28,7 +28,7 @@ public static class CliBuilder
 
     /// <summary>The command table, in help order.</summary>
     public static IReadOnlyList<string> CommandNames { get; } =
-        ["init", "status", "files", "versions", "build", "publish", "promote", "rollback", "keygen", "key", "sign", "patch", "repair", "scan",
+        ["init", "status", "files", "versions", "analyze", "build", "publish", "promote", "rollback", "keygen", "key", "sign", "patch", "repair", "scan",
          "verify", "tui"];
 
     /// <summary>The command line with console streams and an explicit environment; see <see cref="Create(IOwnerServices, Func{bool, ResultWriter}, Func{string, string?}, CliHost?)"/>.</summary>
@@ -56,6 +56,7 @@ public static class CliBuilder
             BuildVersionsCommand(cli),
             BuildBuildCommand(cli),
             BuildPublishCommand(cli),
+            BuildAnalyzeCommand(cli),
             BuildPromoteCommand(cli),
             BuildRollbackCommand(cli),
             BuildKeygenCommand(cli),
@@ -422,6 +423,21 @@ public static class CliBuilder
             }
 
             return writer.Write("build", result, HumanOutput.Build);
+        });
+        return command;
+    }
+
+    private static Command BuildAnalyzeCommand(Cli cli)
+    {
+        var newFolder = new Argument<string>("new") { Description = "The game files of the new version" };
+        var oldFolder = new Argument<string?>("old") { Description = "The game files players have now", Arity = ArgumentArity.ZeroOrOne };
+        var top = new Option<int?>("--top") { Description = $"The most files to list (default: {AnalyzeRequest.DefaultTop})" };
+        var command = new Command("analyze", "Show which files make an update large, and why (writes nothing)") { newFolder, oldFolder, top };
+
+        cli.SetAction(command, async (p, writer, ct) =>
+        {
+            var request = new AnalyzeRequest(p.GetValue(newFolder)!, p.GetValue(oldFolder), p.GetValue(top) ?? AnalyzeRequest.DefaultTop);
+            return writer.Write("analyze", await cli.Services.Analyze.AnalyzeAsync(request, writer.Progress, ct), HumanOutput.Analyze);
         });
         return command;
     }

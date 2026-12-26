@@ -72,6 +72,9 @@ public sealed class BuildDefaults
     public int? UpdatePacks { get; set; }
 
     public const int DefaultUpdatePacks = 3;
+
+    /// <summary>Whether <c>build</c> warns about files packed in a way that makes updates large. Null: true.</summary>
+    public bool? PackagingWarnings { get; set; }
 }
 
 /// <summary>The files matching <see cref="Pattern"/> are a header followed by records of one size.</summary>

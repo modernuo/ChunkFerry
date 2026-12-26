@@ -46,6 +46,11 @@ itself, so uncompressed files do not make downloads bigger.
 
 ## Check your own game
 
-Build two versions of your game and [publish](cli-reference.md#chunkferry-publish) both to a local folder (`--target dir:<folder>`).
-Install the first, publish the second, and run [`chunkferry scan`](cli-reference.md#player-side-tools) to see what a player would download.
-If a small change gives a large download, look first for a file that is compressed as one stream.
+Compare two versions of your game files:
+
+```
+chunkferry analyze ./game-1.1 ./game-1.0
+```
+
+It lists the files that cost players most and marks those compressed as one stream ([reference](cli-reference.md#chunkferry-analyze)).
+`build` gives the same warnings.

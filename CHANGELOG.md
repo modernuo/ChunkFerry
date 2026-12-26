@@ -152,6 +152,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
 
 #### Owner tool (`chunkferry` CLI and TUI)
 
+- `chunkferry analyze <new> [<old>]` shows which files make an update large, and `build` warns about files compressed as one
+  stream or almost entirely changed.
 - Commands: `init` (with `--quickstart`: empty folder to a signed, published channel in one step, and
   `--clear-credentials`), `status`, `files` (`set-strategy`, `add`, `remove`), `versions cleanup`, `build`,
   `publish`, `promote`, `rollback`, `keygen`, `key export`, `key import`, `sign`, and the player-side tools `patch`, `repair`, `scan` and

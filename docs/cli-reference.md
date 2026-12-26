@@ -10,7 +10,7 @@ chunkferry <command> [options]
 | Group | Commands |
 |---|---|
 | Workspace | [`init`](#chunkferry-init), [`status`](#chunkferry-status), [`files`](#chunkferry-files), [`versions`](#chunkferry-versions-cleanup) |
-| Release | [`build`](#chunkferry-build), [`publish`](#chunkferry-publish), [`promote`](#chunkferry-promote), [`rollback`](#chunkferry-rollback) |
+| Release | [`analyze`](#chunkferry-analyze), [`build`](#chunkferry-build), [`publish`](#chunkferry-publish), [`promote`](#chunkferry-promote), [`rollback`](#chunkferry-rollback) |
 | Keys | [`keygen`](#chunkferry-keygen), [`key export`](#chunkferry-key-export), [`key import`](#chunkferry-key-import), [`sign`](#chunkferry-sign) |
 | Player-side tools | [`patch`](#chunkferry-patch), [`repair`](#chunkferry-repair), [`scan`](#chunkferry-scan), [`verify`](#chunkferry-verify) |
 | UI | [`tui`](#chunkferry-tui) |
@@ -231,6 +231,33 @@ is not part of v1.)
 {"command":"versions cleanup","ok":true,"exitCode":0,"data":{"channel":"prod","keep":2,"dryRun":true,"deleted":[{"version":"1.0.0","status":"superseded","bytes":250311}],"protected":[],"bytesFreed":250311},"error":null,"warnings":[]}
 ```
 
+## `chunkferry analyze`
+
+```
+chunkferry analyze <new> [<old>] [--top <n>]
+```
+
+Shows which files make an update large. `<new>` and `<old>` are folders with the game files of two versions; no workspace or key is
+needed, and nothing is written. It cuts both versions as `build` does with its default chunk sizes, and lists the files that cost players most.
+The download is an estimate, usually 10 to 20% too high because it compresses quickly. It leaves out the manifest and chunk list, and it does
+not count [update packs](release-format.md#update-packs), which often make the real download much smaller.
+
+`.boundaries` files are used; `defaults.boundaries` rules of a workspace are not. With only `<new>`, it lists the files that
+are certainly compressed as one stream: gzip, xz, 7z, a single zstd frame, or a Unity bundle with LZMA data.
+[Packaging game files](packaging-game-files.md) explains what to do about them.
+
+| Option | Meaning |
+|---|---|
+| `<new>` | The game files of the new version. Required. |
+| `<old>` | The game files players have now. |
+| `--top` | The most files to list. Default: 20. |
+
+Findings are warnings, with the same codes as in `build`; the exit code stays 0.
+
+```json
+{"command":"analyze","ok":true,"exitCode":0,"data":{"newFolder":"game-1.1","oldFolder":"game-1.0","files":2,"size":2272286,"estimatedDownload":1137691,"changedFiles":1,"addedFiles":0,"topFiles":[{"path":"data.gz","size":2272284,"download":1137691,"newShare":0.5006,"added":false,"cause":"compressed as one stream (gzip)"}]},"error":null,"warnings":[{"code":"build.compressedAsOne","message":"'data.gz' is compressed as one stream (gzip): a small change can make players download most of it again. Compress each asset on its own instead: https://chunkferry.dev/packaging-game-files","path":"data.gz"}]}
+```
+
 ## `chunkferry build`
 
 ```
@@ -249,6 +276,10 @@ its container's unit boundaries and records the format id in the manifest. The C
 record-store records). A recognised file whose structure the plugin cannot use (for example a pack file of an unknown kind) is
 chunked exactly like any other file. A recognised file the plugin cannot read (a truncated or corrupt container) is
 built as a plain file with warning `build.formatFallback`; the build still succeeds.
+
+After building, it warns about files packed in a way that makes updates large (`build.compressedAsOne`, `build.mostlyChanged`), at most
+five. These never fail a build; `"packagingWarnings": false` in the workspace's `defaults` turns them off.
+[`analyze`](#chunkferry-analyze) shows the details.
 
 | Option | Meaning |
 |---|---|
@@ -591,6 +622,9 @@ the field to fix. Both are exit 3.
 
 | Code | Exit | Meaning |
 |---|---|---|
+| `analyze.failed` | 1 | A file could not be read, or its `.boundaries` file does not fit it. |
+| `analyze.folderNotFound` | 1 | A given folder does not exist. |
+| `analyze.topInvalid` | 2 | `--top` is below 1. |
 | `build.baseInvalid` | 4 | The base version's manifest (`build --base`) is empty or not a valid manifest. |
 | `build.baseNotBuilt` | 1 | The base version has no `manifest.json.zst` (an incomplete build). |
 | `build.baseNotFound` | 2 | The base version given with `--base` does not exist. |
@@ -735,6 +769,8 @@ the field to fix. Both are exit 3.
 
 | Code | Meaning |
 |---|---|
+| `build.compressedAsOne` | A file of 1 MiB or more is compressed as one stream, so a small change can cost most of it ([packaging](packaging-game-files.md)). |
+| `build.mostlyChanged` | At least 90% of a file of 8 MiB or more is new compared with the previous version, and it hardly compresses. Often a sign of one compressed stream, encryption or a build that is not repeatable. |
 | `build.formatFallback` | A format plugin could not read a file it detected; the file was built as a plain file. |
 | `build.excludedWorkspacePaths` | The source folder contains the workspace's own files (config, state, keys); they were left out of the release. |
 | `cdn.purgeFailed` | The Cloudflare cache purge after publishing failed; players may see the old `channel.json` until it expires. |
