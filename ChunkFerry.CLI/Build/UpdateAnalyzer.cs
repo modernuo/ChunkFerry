@@ -13,7 +13,7 @@ namespace ChunkFerry.CLI.Build;
 /// </summary>
 internal sealed class UpdateAnalyzer(FormatRegistry formats)
 {
-    /// <summary>Fast instead of the builder's 19: the download is an estimate, usually 5 to 15% too high.</summary>
+    /// <summary>Fast instead of the builder's 19: the download is an estimate, usually 10 to 20% too high.</summary>
     private const int CompressionLevel = 3;
 
     private readonly FastCDCChunker _chunker = new();

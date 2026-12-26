@@ -239,7 +239,7 @@ chunkferry analyze <new> [<old>] [--top <n>]
 
 Shows which files make an update large. `<new>` and `<old>` are folders with the game files of two versions; no workspace or key is
 needed, and nothing is written. It cuts both versions as `build` does with its default chunk sizes, and lists the files that cost players most.
-The download is an estimate, usually 5 to 15% too high because it compresses quickly. It leaves out the manifest and chunk list, and it does
+The download is an estimate, usually 10 to 20% too high because it compresses quickly. It leaves out the manifest and chunk list, and it does
 not count [update packs](release-format.md#update-packs), which often make the real download much smaller.
 
 `.boundaries` files are used; `defaults.boundaries` rules of a workspace are not. With only `<new>`, it lists the files that
