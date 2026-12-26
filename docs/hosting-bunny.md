@@ -45,7 +45,7 @@ chunkferry init --endpoint https://<account-id>.r2.cloudflarestorage.com --bucke
 
 Setup B: `chunkferry publish --target dir:<folder>` writes the same tree into a local folder; there is no profile.
 Credentials for setup A: `CHUNKFERRY_S3_ACCESS_KEY` / `CHUNKFERRY_S3_SECRET_KEY`, or the prompt in `publish`
-([credentials](shard-owner-quickstart.md#credentials)). The launcher's channel URL is `<public-url>/prod/`.
+([credentials](quickstart.md#credentials)). The launcher's channel URL is `<public-url>/prod/`.
 
 ### Upload by hand
 

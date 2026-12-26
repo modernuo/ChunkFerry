@@ -1,6 +1,6 @@
 # ChunkFerry CLI reference
 
-`chunkferry` is the owner tool ([design](../dev-docs/design.md#owner-tool)): the command line is the API, and the TUI (`chunkferry tui`, or
+`chunkferry` is the owner tool ([design](contributing/design.md#owner-tool)): the command line is the API, and the TUI (`chunkferry tui`, or
 `chunkferry` with no arguments in a terminal) is a thin shell over the same services.
 
 ```
@@ -553,7 +553,7 @@ entries, "tombstones", carried forward across releases so a version jump still r
 installed managed file that blocks a new managed path. Either way it deletes a file only while its content is exactly
 what the client installed. A file the player edited or added is never deleted: an edited file you drop is kept with
 warning `dropped-file-kept`, and one in the way of a new folder stops the update until the player moves it. Files in a
-folder the client did not install (or whose `.chunkferry/state.json` was lost) are not deleted either. See [the managed set](../dev-docs/design.md#managed-set).
+folder the client did not install (or whose `.chunkferry/state.json` was lost) are not deleted either. See [the managed set](contributing/design.md#managed-set).
 
 ## Content boundaries
 

@@ -31,7 +31,7 @@ UO knowledge lives only in the `ChunkFerry.Formats.*` plugins and the CLI's pres
 ## Release criteria
 
 Every criterion must hold for 1.0, each proven by an automated test unless marked (manual). The
-[release checklist](../docs/release-checklist.md) maps each one to its evidence, and a test keeps the two in step.
+[release checklist](release-checklist.md) maps each one to its evidence, and a test keeps the two in step.
 
 1. **Resumable:** killing the process at any point during `patch`, then re-running, completes the patch
    without re-downloading bytes already verified, and leaves no file in a mixed state.
@@ -76,7 +76,7 @@ format id the list was cut with. On real packs this cut a reshuffling upgrade fr
 A release is static files: `channel.json`, a signed `manifest.json.zst`, a binary chunk table (both zstd-compressed) and bundles of
 independent zstd frames, deduplicated across files and ordered by first use. Clients fetch HTTP ranges, coalescing
 neighbours (gap ≤ 64 KiB), with multipart multi-range requests only on hosts configured as capable. A range request
-must return 206 with a matching `Content-Range`; a 200 is an error. See [release format](release-format.md).
+must return 206 with a matching `Content-Range`; a 200 is an error. See [release format](../release-format.md).
 
 Each version folder is self-contained, so any old version can be deleted. The format also lets a release read bundles of
 earlier versions; 1.0 clients support it, but the 1.0 tool does not write it, because publishing that way needs rules for
@@ -85,7 +85,7 @@ which old versions may still be deleted.
 ### Update packs
 
 Chunks alone cost too much when a change is small and spread out: one changed byte per chunk downloads every chunk, and the
-chunk list of a large game is itself megabytes. So `publish` also makes [update packs](release-format.md#update-packs) from the last
+chunk list of a large game is itself megabytes. So `publish` also makes [update packs](../release-format.md#update-packs) from the last
 three published versions: the lists as a difference, and each changed chunk as a zstd patch against old chunks.
 
 - The builder finds the old data by content anywhere in the old version (`OldDataFinder`: sampled rolling hashes), so data that
@@ -130,7 +130,7 @@ A plugin recognises one container format and cuts its files on unit boundaries (
 compressed records), so an unchanged unit is copied from the local file and a changed one is downloaded as the
 server's stored bytes. Fetch, staging and commit stay the plain engine's; the installed file is byte-identical to
 the published one and verified by its SHA-256. Format ids (`uop-v1`, `uopack-v1`) and their tiling are frozen
-like the chunker. See [format plugins](format-plugins.md).
+like the chunker. See [format plugins](../format-plugins.md).
 
 ### Converter requirements (ModernUO packs)
 
@@ -158,14 +158,8 @@ Windows and environment variables or a `0600` file elsewhere.
 
 The CLI is the API and the TUI is a thin shell over the same services. Commands: `init` (with `--quickstart`),
 `status`, `build`, `publish`, `promote`, `rollback`, `keygen`, `key export`, `key import`, `sign`, `files`, `versions cleanup`, and the
-player-side `patch`, `repair`, `scan` and `verify`. See the [CLI reference](../docs/cli-reference.md).
+player-side `patch`, `repair`, `scan` and `verify`. See the [CLI reference](../cli-reference.md).
 
 ## Known limitations
 
-- Old bundles on the CDN are never deleted; cleaning up retired versions is manual.
-- A launcher that does not set `ExpectedChannelId` accepts a correctly signed `channel.json` of another channel under
-  the same key.
-- Replay protection is per install: a new install (or one whose `state.json` was lost) has no recorded sequence, so
-  someone who controls the CDN can serve it an older, validly signed `channel.json`. See the
-  [threat model](../docs/signing-and-keys.md#threat-model).
-- Two owners publishing the same channel at once can write the same sequence; publish from one place.
+The full list is in [troubleshooting](../troubleshooting.md#known-limitations).

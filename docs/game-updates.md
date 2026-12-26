@@ -1,6 +1,6 @@
 # Game updates: what update packs and boundaries save
 
-Measured by hand on 2026-12-24 on public releases of several games and on ModernUO client packs, on Windows with zstd level 19. The generated numbers for Ultima Online data are in [benchmarks](benchmarks.md).
+Measured by hand on 2026-12-24 on public releases of several games and on ModernUO client packs, on Windows with zstd level 19. The generated numbers for Ultima Online data are in [benchmarks](contributing/benchmarks.md).
 
 ## Real updates
 
@@ -24,7 +24,7 @@ both include the manifest and chunk lists.
 ## Moved and changed assets
 
 A made-up 24 MB archive whose assets are put in a different order. With
-[content boundaries](../docs/cli-reference.md#content-boundaries) the build knows where each asset starts.
+[content boundaries](cli-reference.md#content-boundaries) the build knows where each asset starts.
 
 | Assets | Before | Before, with boundaries | Now | Now, with boundaries |
 |---|---|---|---|---|

@@ -10,11 +10,12 @@ const content = resolve(site, 'content')
 const github = 'https://github.com/modernuo/ChunkFerry'
 
 // Repository path -> page. The checklist is for maintainers; docs/README.md is the sidebar here.
-const unpublished = new Set(['docs/README.md', 'docs/release-checklist.md'])
+const unpublished = new Set(['docs/README.md', 'docs/contributing/release-checklist.md'])
 const pages = new Map(
-  readdirSync(resolve(repo, 'docs'))
+  readdirSync(resolve(repo, 'docs'), { recursive: true })
+    .map((f) => f.replaceAll('\\', '/'))
     .filter((f) => f.endsWith('.md') && !unpublished.has(`docs/${f}`))
-    .map((f) => [`docs/${f}`, f]),
+    .map((f) => [`docs/${f}`, f.replace(/README\.md$/, 'index.md')]),
 )
 pages.set('CHANGELOG.md', 'changelog.md')
 
@@ -23,7 +24,10 @@ function rewrite(link, from) {
   const [path, hash] = link.split('#')
   const target = posix.normalize(posix.join(posix.dirname(from), path))
   const anchor = hash === undefined ? '' : `#${hash}`
-  if (pages.has(target)) return `./${pages.get(target)}${anchor}`
+  if (pages.has(target)) {
+    const path = posix.relative(posix.dirname(pages.get(from)), pages.get(target))
+    return `${path.startsWith('.') ? '' : './'}${path}${anchor}`
+  }
   if (target === 'docs/README.md') return '/'
   const file = resolve(repo, target)
   if (!existsSync(file)) throw new Error(`${from}: link to missing file ${link}`)
@@ -42,6 +46,7 @@ for (const [source, page] of pages) {
       return fenced ? line : line.replace(/\]\(([^)\s]+)\)/g, (_, link) => `](${rewrite(link, source)})`)
     })
     .join('\n')
+  mkdirSync(dirname(resolve(content, page)), { recursive: true })
   writeFileSync(resolve(content, page), text)
 }
 cpSync(resolve(site, 'index.md'), resolve(content, 'index.md'))

@@ -7,15 +7,17 @@ Guidance for Claude Code in this repository.
 ChunkFerry is a .NET SDK + CLI for CDN-only delta patching of game client files. 1.0 works with any game's files
 (update packs, content boundaries) and has optional plugins for Ultima Online: vanilla UO client files (UOP/MUL) and
 the ModernUO client pack format. Common/SDK must never depend on UO or ClassicUO code. Judge general delta work on
-real non-UO games, not UO packs ([results](dev-docs/game-updates.md)).
+real non-UO games, not UO packs ([results](docs/game-updates.md)).
 
 ## Read first
 
-- **[dev-docs/](dev-docs/README.md)** (tracked, public): design and release criteria, architecture, release wire
-  format, format plugins, testing, benchmarks. Keep it accurate when code changes; the docs tests check its links.
+- **[docs/](docs/README.md)** (tracked, public, published on chunkferry.dev): user guides, plus the release wire format
+  and format plugins. **[docs/contributing/](docs/contributing/README.md)**: design and release criteria, architecture,
+  testing, benchmarks. Keep both accurate when code changes; the docs tests check their links. A new page also needs a
+  sidebar entry in `site/.vitepress/config.mts`.
 - **`internal-docs/`** (gitignored, local only, never push): the working spec and history.
   - `DECISIONS.md`: the v1 spec, decisions D1–D15 with amendments. It wins over every other doc; when it changes,
-    update `dev-docs/design.md` to match.
+    update `docs/contributing/design.md` to match.
   - `RULINGS.md`: decisions made on the owner's behalf during P1–P8 (later ones override earlier).
   - `IMPLEMENTATION_PLAN.md` and `plans/`: roadmap P1–P8 and phase plans. `GAP_ANALYSIS.md`: what is missing.
   - Background research (may be outdated): `ANALYSIS.md`, `SIMILAR_TOOLS_RESEARCH.md`, `BUNDLE_FORMAT_ANALYSIS.md`.

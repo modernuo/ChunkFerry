@@ -4,7 +4,9 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const dist = resolve(dirname(fileURLToPath(import.meta.url)), '../.vitepress/dist')
-const files = readdirSync(dist).filter((f) => f.endsWith('.html') && f !== '404.html')
+const files = readdirSync(dist, { recursive: true })
+  .map((f) => f.replaceAll('\\', '/'))
+  .filter((f) => f.endsWith('.html') && f !== '404.html')
 const html = new Map(files.map((f) => [f, readFileSync(join(dist, f), 'utf8')]))
 const ids = new Map([...html].map(([f, text]) => [f, new Set([...text.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))]))
 
@@ -15,7 +17,7 @@ for (const [file, text] of html) {
     const url = new URL(raw.replaceAll('&amp;', '&'), `https://chunkferry.dev/${file}`)
     if (url.host !== 'chunkferry.dev') continue
     checked++
-    const path = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
+    const path = url.pathname.replace(/\/$/, '/index.html').slice(1)
     const target = html.has(path) ? path : `${path}.html`
     if (!html.has(target)) {
       if (!existsSync(join(dist, path))) broken.push(`${file}: ${raw} (no such page)`)

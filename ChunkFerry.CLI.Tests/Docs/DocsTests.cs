@@ -8,18 +8,18 @@ using ChunkFerry.SDK.Client;
 namespace ChunkFerry.CLI.Tests.Docs;
 
 /// <summary>
-/// The shard-owner docs under <c>docs/</c>: the required pages exist, relative links resolve, every <c>chunkferry
+/// The docs under <c>docs/</c>, contributor pages in <c>docs/contributing/</c> included: the required pages exist, relative links resolve, every <c>chunkferry
 /// &lt;command&gt;</c> named is on the command surface (so the docs never name a command that does not exist), and every exit code
 /// has a troubleshooting entry. The SDK guide's patch-flow block is the sample's marked region, and the guide names
 /// every public <see cref="ChunkFerryClient"/> method. The release checklist has a row for every release criterion of
-/// dev-docs/design.md and names only tests (and scripts) that exist; the CHANGELOG has a section for the current version.
+/// docs/contributing/design.md and names only tests (and scripts) that exist; the CHANGELOG has a section for the current version.
 /// </summary>
 public sealed partial class DocsTests
 {
     private static readonly string[] RequiredDocs =
     [
         "README.md",
-        "shard-owner-quickstart.md",
+        "quickstart.md",
         "hosting-cloudflare-r2.md",
         "hosting-aws-s3-cloudfront.md",
         "hosting-bunny.md",
@@ -27,7 +27,15 @@ public sealed partial class DocsTests
         "troubleshooting.md",
         "cli-reference.md",
         "sdk-integration.md",
-        "release-checklist.md",
+        "release-format.md",
+        "format-plugins.md",
+        "game-updates.md",
+        "contributing/README.md",
+        "contributing/architecture.md",
+        "contributing/design.md",
+        "contributing/testing.md",
+        "contributing/benchmarks.md",
+        "contributing/release-checklist.md",
     ];
 
     /// <summary>A markdown link or image target: <c>](target)</c>, optionally with a <c>#fragment</c>.</summary>
@@ -40,12 +48,11 @@ public sealed partial class DocsTests
 
     private static string DocsRoot() => Path.Combine(CommandSurfaceTests.RepoRoot(), "docs");
 
-    private static string DevDocsRoot() => Path.Combine(CommandSurfaceTests.RepoRoot(), "dev-docs");
+    private static string ContributingRoot() => Path.Combine(DocsRoot(), "contributing");
 
-    /// <summary>Every markdown file under docs/ and dev-docs/, the root README and the CHANGELOG.</summary>
+    /// <summary>Every markdown file under docs/, the root README and the CHANGELOG.</summary>
     private static IEnumerable<string> MarkdownFiles() =>
         Directory.EnumerateFiles(DocsRoot(), "*.md", SearchOption.AllDirectories)
-            .Concat(Directory.EnumerateFiles(DevDocsRoot(), "*.md", SearchOption.AllDirectories))
             .Append(Path.Combine(CommandSurfaceTests.RepoRoot(), "README.md"))
             .Append(Path.Combine(CommandSurfaceTests.RepoRoot(), "CHANGELOG.md"));
 
@@ -209,7 +216,7 @@ public sealed partial class DocsTests
         Assert.Equal(SamplePatchFlow(), guide[start..close]);
     }
 
-    /// <summary>A numbered release criterion in dev-docs/design.md: <c>1. **Resumable:** ...</c>.</summary>
+    /// <summary>A numbered release criterion in docs/contributing/design.md: <c>1. **Resumable:** ...</c>.</summary>
     [GeneratedRegex(@"^(?<number>\d+)\. \*\*[^*]+:\*\*", RegexOptions.Multiline)]
     private static partial Regex ReleaseCriterion();
 
@@ -221,12 +228,12 @@ public sealed partial class DocsTests
     [GeneratedRegex(@"^(?<first>[A-Za-z_]\w*)(?:\.(?<second>[A-Za-z_]\w*))?$")]
     private static partial Regex TestName();
 
-    /// <summary>The criterion numbers of dev-docs/design.md's "Release criteria" section.</summary>
+    /// <summary>The criterion numbers of docs/contributing/design.md's "Release criteria" section.</summary>
     private static List<string> ReleaseCriteriaNumbers()
     {
-        var design = Read(Path.Combine(DevDocsRoot(), "design.md"));
+        var design = Read(Path.Combine(ContributingRoot(), "design.md"));
         var start = design.IndexOf("\n## Release criteria", StringComparison.Ordinal);
-        Assert.True(start >= 0, "dev-docs/design.md has no '## Release criteria' section");
+        Assert.True(start >= 0, "docs/contributing/design.md has no '## Release criteria' section");
         var end = design.IndexOf("\n## ", start + 1, StringComparison.Ordinal);
         var section = end < 0 ? design[start..] : design[start..end];
         var numbers = ReleaseCriterion().Matches(section).Select(m => m.Groups["number"].Value).ToList();
@@ -241,7 +248,7 @@ public sealed partial class DocsTests
     private static List<(string Number, string Kind, string Evidence, string Status)> ChecklistRows()
     {
         var rows = new List<(string, string, string, string)>();
-        foreach (var line in Read(Path.Combine(DocsRoot(), "release-checklist.md")).Split('\n'))
+        foreach (var line in Read(Path.Combine(ContributingRoot(), "release-checklist.md")).Split('\n'))
         {
             if (!line.StartsWith("| ", StringComparison.Ordinal)) continue;
             var cells = line.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray();

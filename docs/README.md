@@ -7,7 +7,7 @@ files, and has extra support for Ultima Online (vanilla UOP/MUL clients and Mode
 ## Start here
 
 - For a game with its own asset files, [content boundaries](cli-reference.md#content-boundaries) can make updates smaller.
-- [Shard owner quickstart](shard-owner-quickstart.md): download `chunkferry`, go from an empty folder to a published,
+- [Quickstart](quickstart.md): download `chunkferry`, go from an empty folder to a published,
   signed channel, then publish, promote and roll back versions.
 - [SDK integration guide](sdk-integration.md): add ChunkFerry to a launcher: packages and format plugins, the
   patch flow, trusted keys, progress, download size, cancel and resume, repair, errors.
@@ -27,6 +27,9 @@ requests, compression, cost notes.
   and the SDK, and the threat model.
 - [CLI reference](cli-reference.md): every command and option, JSON output, exit codes, error and warning codes,
   credentials, managed rules.
+- [Release format](release-format.md): every file on the CDN and in the client's own folder, for tools that read or check releases.
+- [Format plugins](format-plugins.md): how plugins make updates of container files smaller, and how to write one.
+- [Game updates](game-updates.md): measured download sizes on real games, and where update packs do not help.
 - [Troubleshooting](troubleshooting.md): what each exit code means, common problems and fixes, known limitations.
 
 ## Security
@@ -37,5 +40,7 @@ requests, compression, cost notes.
 ## Releases
 
 - [Changelog](../CHANGELOG.md): what each release added, changed and removed.
-- [Release checklist](release-checklist.md): each 1.0 release criterion and the test or manual step that proves it,
-  the owner-only release steps, decisions awaiting owner sign-off, and known limitations.
+
+## Contributing
+
+- [Contributing](contributing/README.md): building, pull requests, design, architecture, testing and the release checklist.

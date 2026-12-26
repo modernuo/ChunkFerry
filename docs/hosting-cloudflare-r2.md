@@ -39,9 +39,9 @@ prod/versions/1.0.1/bundles/0000.cfb           compressed chunks, read with rang
 chunkferry init --endpoint https://<account-id>.r2.cloudflarestorage.com --bucket my-shard --public-url https://patch.example.com
 ```
 
-(or the same options on `init --quickstart`, see the [quickstart](shard-owner-quickstart.md#publish-to-your-cdn)).
+(or the same options on `init --quickstart`, see the [quickstart](quickstart.md#publish-to-your-cdn)).
 Credentials: `CHUNKFERRY_S3_ACCESS_KEY` / `CHUNKFERRY_S3_SECRET_KEY`, or the prompt in `publish`
-([credentials](shard-owner-quickstart.md#credentials)). The launcher's channel URL is then
+([credentials](quickstart.md#credentials)). The launcher's channel URL is then
 `https://patch.example.com/prod/`.
 
 ## 3. CORS

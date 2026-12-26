@@ -18,7 +18,7 @@ types are not covered, and the `chunkferry` CLI's assemblies are an application,
 The first release. ChunkFerry ships game client updates from any static CDN or bucket: players download only
 the parts of files that changed, every release is signed with the owner's key, and an interrupted update
 resumes safely. It works with any game's files, and has extra support for Ultima Online: vanilla UO clients (UOP/MUL
-files) and ModernUO client packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) or the
+files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md) or the
 [SDK integration guide](docs/sdk-integration.md). Known limitations of 1.0 are listed in
 [troubleshooting](docs/troubleshooting.md#known-limitations).
 
@@ -41,7 +41,7 @@ files) and ModernUO client packs. Start with the [shard owner quickstart](docs/s
 - Update packs: `publish` makes patches from the last three published versions (`defaults.updatePacks`), so a player on
   one of them downloads only what changed inside each chunk, plus a small difference instead of the full file and chunk
   lists. When no pack fits, the client downloads whole chunks. Measurements on several games are in
-  [`dev-docs/game-updates.md`](dev-docs/game-updates.md).
+  [`docs/game-updates.md`](docs/game-updates.md).
 - Content boundaries: tell `build` where the pieces of a file start (a `.boundaries` file beside it,
   `defaults.boundaries`, or `ReleaseBuildOptions.Boundaries`), so moved pieces cost nothing.
 - The client reuses matching chunks from every managed file already on the player's disk, not only from the file
@@ -145,7 +145,7 @@ files) and ModernUO client packs. Start with the [shard owner quickstart](docs/s
   correct files and only downloads more (warning `format-not-registered`).
 - A pack file of a kind, version or record codec the plugin does not know is chunked as a plain file.
 - `IFormatPlugin` and `FormatRegistry` in the SDK for registering plugins.
-- Measurements on real client packs are in [`dev-docs/benchmarks.md`](dev-docs/benchmarks.md).
+- Measurements on real client packs are in [`docs/contributing/benchmarks.md`](docs/contributing/benchmarks.md).
 
 #### Owner tool (`chunkferry` CLI and TUI)
 
@@ -171,7 +171,7 @@ files) and ModernUO client packs. Start with the [shard owner quickstart](docs/s
 - Self-contained NativeAOT `chunkferry` binaries for win-x64, win-arm64, linux-x64 and linux-arm64, each
   with a separate `-symbols` archive, and `SHA256SUMS.txt` to verify the downloads. The Linux binaries need glibc
   2.35 or later (Ubuntu 22.04, Debian 12); musl (Alpine) is not supported.
-- There is no macOS binary yet: the CLI can be [built from source](docs/shard-owner-quickstart.md#macos) there, but this
+- There is no macOS binary yet: the CLI can be [built from source](docs/quickstart.md#macos) there, but this
   version has not been fully tested on macOS.
 
 [Unreleased]: https://github.com/modernuo/ChunkFerry/compare/v1.0.0...HEAD

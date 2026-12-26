@@ -34,7 +34,7 @@ export default defineConfig({
   themeConfig: {
     logo: '/favicon.svg',
     nav: [
-      { text: 'Quickstart', link: '/shard-owner-quickstart' },
+      { text: 'Quickstart', link: '/quickstart' },
       { text: 'SDK', link: '/sdk-integration' },
       { text: 'CLI', link: '/cli-reference' },
     ],
@@ -42,7 +42,7 @@ export default defineConfig({
       {
         text: 'Start here',
         items: [
-          { text: 'Shard owner quickstart', link: '/shard-owner-quickstart' },
+          { text: 'Quickstart', link: '/quickstart' },
           { text: 'SDK integration', link: '/sdk-integration' },
         ],
       },
@@ -60,7 +60,21 @@ export default defineConfig({
           { text: 'Signing and keys', link: '/signing-and-keys' },
           { text: 'CLI reference', link: '/cli-reference' },
           { text: 'Troubleshooting', link: '/troubleshooting' },
+          { text: 'Release format', link: '/release-format' },
+          { text: 'Format plugins', link: '/format-plugins' },
+          { text: 'Game updates', link: '/game-updates' },
           { text: 'Changelog', link: '/changelog' },
+        ],
+      },
+      {
+        text: 'Contributing',
+        collapsed: true,
+        items: [
+          { text: 'Getting started', link: '/contributing/' },
+          { text: 'Design', link: '/contributing/design' },
+          { text: 'Architecture', link: '/contributing/architecture' },
+          { text: 'Testing', link: '/contributing/testing' },
+          { text: 'Benchmarks', link: '/contributing/benchmarks' },
         ],
       },
     ],
@@ -71,7 +85,7 @@ export default defineConfig({
       // Runs in the browser from its source text, so it cannot use `github`.
       pattern: ({ relativePath }) =>
         'https://github.com/modernuo/ChunkFerry/edit/main/' +
-        (relativePath === 'changelog.md' ? 'CHANGELOG.md' : `docs/${relativePath}`),
+        (relativePath === 'changelog.md' ? 'CHANGELOG.md' : `docs/${relativePath.replace(/index\.md$/, 'README.md')}`),
       text: 'Edit this page on GitHub',
     },
   },

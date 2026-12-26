@@ -37,7 +37,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <!-- No baseline for 1.0.0; after the tag, PackageValidationBaselineVersion becomes 1.0.0 (docs/release-checklist.md). -->
+    <!-- No baseline for 1.0.0; after the tag, PackageValidationBaselineVersion becomes 1.0.0 (docs/contributing/release-checklist.md). -->
     <EnablePackageValidation>true</EnablePackageValidation>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
