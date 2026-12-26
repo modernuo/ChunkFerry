@@ -98,6 +98,9 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   `ChannelMismatchException` and `StaleChannelException`),
   `PatchDownloadException`, `InsufficientDiskSpaceException`, `InstallLockedException`,
   `InstallFilesInUseException` and `PendingCommitException`.
+- A release can name the features it needs (`requires`). A launcher that does not know one gets `ClientTooOldException`
+  (CLI: `client.tooOld`) before it downloads any game file, so it can update itself instead of reporting a damaged release. 1.0
+  itself defines no such features.
 - A minimal launcher sample in [`samples/MinimalLauncher`](samples/MinimalLauncher/README.md). It keeps the
   installed game playable when an update fails, and shows a launcher that updates itself from its own channel.
 

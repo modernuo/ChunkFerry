@@ -401,7 +401,7 @@ public sealed class ReleaseService : IReleaseService
                     var lastSequence = (await manager.LoadChannelStateAsync(channel, ct))?.ChannelJsonSequence ?? 0;
                     channelSequence = await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, version,
                         ChannelPublisher.ManifestSha256(manifestBytes), lastSequence, metadata.Input.TotalSize,
-                        metadata.Input.FileCount, signing, UtcNow, updates, ct);
+                        metadata.Input.FileCount, ReleaseMetadata.DecodeManifest(manifestBytes).Requires, signing, UtcNow, updates, ct);
                 }
             }
             catch (Exception ex)
@@ -906,6 +906,7 @@ public sealed class ReleaseService : IReleaseService
             var remotePath = ChannelPublisher.VersionPath(channelPrefix, to);
             var manifestPath = ChannelPublisher.Join(remotePath, ReleaseLayout.ManifestFileName);
             string manifestSha256;
+            IReadOnlyList<string>? requires;
             var updates = ReleaseUpdates.None;
             try
             {
@@ -916,6 +917,7 @@ public sealed class ReleaseService : IReleaseService
                     return ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "rollback.notOnRemote",
                         $"{channel}/{to} is not on the remote any more ({manifestPath} is missing).") with { Warnings = warnings };
                 manifestSha256 = ChannelPublisher.ManifestSha256(remoteManifest);
+                requires = ReleaseMetadata.DecodeManifest(remoteManifest).Requires;
                 if (hasLocalFolder)
                     updates = await UpdatePackPublisher.FindPublishedAsync(manager, channel, to, manifestSha256, target, remotePath, ct);
             }
@@ -923,6 +925,11 @@ public sealed class ReleaseService : IReleaseService
             {
                 return ServiceResult<RollbackResult>.Fail(ExitCodes.Network, "rollback.targetUnreachable",
                     $"Could not read the target: {ex.Message}") with { Warnings = warnings };
+            }
+            catch (InvalidReleaseException ex)
+            {
+                return ServiceResult<RollbackResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
+                    $"The release {channel}/{to} on the remote cannot be read: {ex.Message}", "channel.json was not changed") with { Warnings = warnings };
             }
 
             if (r.DryRun)
@@ -936,7 +943,7 @@ public sealed class ReleaseService : IReleaseService
             {
                 channelSequence = await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, to, manifestSha256,
                     state.ChannelJsonSequence, metadata?.Input.TotalSize ?? entry.TotalSize,
-                    metadata?.Input.FileCount ?? entry.FileCount, signing, now, updates, ct);
+                    metadata?.Input.FileCount ?? entry.FileCount, requires, signing, now, updates, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

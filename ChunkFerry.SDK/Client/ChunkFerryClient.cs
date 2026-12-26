@@ -78,6 +78,7 @@ public sealed class ChunkFerryClient : IDisposable
     /// <exception cref="ManifestVerificationException">
     /// The verifier rejected the release (<see cref="ManifestSignatureException.Reason"/> says why a signature failed).
     /// </exception>
+    /// <exception cref="ClientTooOldException">The release needs a newer client; nothing but signed metadata was read.</exception>
     public Task<LoadedRelease> GetReleaseAsync(string version, string? versionPrefix = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(version);
@@ -143,6 +144,7 @@ public sealed class ChunkFerryClient : IDisposable
     /// <exception cref="ManifestVerificationException">The manifest verifier rejected the release, or the manifest is not
     /// the one channel.json names (SHA-256 mismatch).</exception>
     /// <exception cref="InvalidReleaseException">channel.json or the release is malformed.</exception>
+    /// <exception cref="ClientTooOldException">The release needs a newer client; nothing but signed metadata was read.</exception>
     public async Task<LoadedRelease> GetCurrentReleaseAsync(CancellationToken ct = default)
     {
         var channel = await GetChannelAsync(ct).ConfigureAwait(false);
@@ -154,9 +156,11 @@ public sealed class ChunkFerryClient : IDisposable
     /// <exception cref="ManifestVerificationException">The manifest verifier rejected the release, or the manifest is not
     /// the one channel.json names (SHA-256 mismatch).</exception>
     /// <exception cref="InvalidReleaseException">The release is malformed.</exception>
+    /// <exception cref="ClientTooOldException">The release needs a newer client; nothing but signed metadata was read.</exception>
     public async Task<LoadedRelease> GetChannelReleaseAsync(ChannelInfo channel, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(channel);
+        channel.ThrowIfUnsupported();
         var release = await GetReleaseAsync(channel.CurrentVersion, ct: ct).ConfigureAwait(false);
         if (!string.Equals(release.ManifestSha256, channel.CurrentManifestSha256, StringComparison.OrdinalIgnoreCase))
             throw new ManifestVerificationException(
@@ -192,6 +196,7 @@ public sealed class ChunkFerryClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentException.ThrowIfNullOrEmpty(installRoot);
+        channel.ThrowIfUnsupported();
         // The channel's signature stands in for the manifest's, so it must be one this client checked.
         if (channel.CurrentReleaseSha256 is not null && _options.ManifestVerifier is null
             && (!_options.RequireSignature || ReferenceEquals(channel.VerifiedBy, _signatureVerifier)))

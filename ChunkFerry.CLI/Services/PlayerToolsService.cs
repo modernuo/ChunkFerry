@@ -360,6 +360,9 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
             StaleChannelException s =>
                 (ExitCodes.VerificationFailed, new ServiceError("channel.replayed", $"{s.Message} {nothingChanged}",
                     "The CDN is serving an older channel.json than this install already used. Purge channel.json from the CDN cache, or pass --version to choose a release explicitly.")),
+            ClientTooOldException t =>
+                (ExitCodes.Failure, new ServiceError("client.tooOld", $"{t.Message} {nothingChanged}",
+                    "Update chunkferry (or the launcher built on it) and run again.")),
             ManifestVerificationException m =>
                 (ExitCodes.VerificationFailed, new ServiceError("release.rejected",
                     $"The release manifest failed verification: {m.Message}", nothingChanged)),

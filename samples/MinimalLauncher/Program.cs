@@ -193,6 +193,9 @@ public static class Program
         // channel.json or manifest.json.zst is unsigned, signed by a key you do not trust, or tampered with.
         ManifestSignatureException s =>
             (VerificationFailed, $"update rejected: signature ({s.Reason}): {s.Message}"),
+        // The release is fine, but made for a newer ChunkFerry than this launcher has. Update the launcher (LauncherUpdate.cs).
+        ClientTooOldException =>
+            (Failure, $"this update needs a newer launcher: {ex.Message} Update the launcher, then run it again."),
         // A release (or channel.json) that fails its own checks. Nothing was changed.
         ManifestVerificationException or InvalidReleaseException or UnsafeManifestPathException =>
             (VerificationFailed, $"update rejected: invalid release: {ex.Message}"),

@@ -477,3 +477,15 @@ static ChunkFerry.Common.Release.PatchBase.operator !=(ChunkFerry.Common.Release
 static ChunkFerry.Common.Release.PatchBase.operator ==(ChunkFerry.Common.Release.PatchBase left, ChunkFerry.Common.Release.PatchBase right) -> bool
 ~override ChunkFerry.Common.Release.PatchBase.Equals(object obj) -> bool
 ~override ChunkFerry.Common.Release.PatchBase.ToString() -> string
+const ChunkFerry.Common.Release.ReleaseFeatures.MaxCount = 32 -> int
+const ChunkFerry.Common.Release.ReleaseFeatures.MaxNameLength = 64 -> int
+ChunkFerry.Common.Release.ReleaseFeatures
+static ChunkFerry.Common.Release.ReleaseFeatures.IsValid(System.Collections.Generic.IReadOnlyList<string?>? features) -> bool
+static ChunkFerry.Common.Release.ReleaseFeatures.Missing(System.Collections.Generic.IReadOnlyList<string!>? features) -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.Common.Release.ClientTooOldException
+ChunkFerry.Common.Release.ClientTooOldException.ClientTooOldException(string! version, System.Collections.Generic.IReadOnlyList<string!>! missingFeatures) -> void
+ChunkFerry.Common.Release.ClientTooOldException.Version.get -> string!
+ChunkFerry.Common.Release.ClientTooOldException.MissingFeatures.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.Common.Release.ReleaseManifest.Requires.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ChunkFerry.Common.Release.ReleaseManifest.Requires.init -> void
+static ChunkFerry.Common.Release.ReleaseMetadata.EnsureSupported(System.ReadOnlySpan<byte> json) -> void

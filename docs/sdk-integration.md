@@ -354,6 +354,17 @@ host the feed on a separate account.
 Either way, keep the launcher and the game in separate folders. Never point ChunkFerry's install folder at the
 launcher's app folder of another tool: each replaces files in its folder and would undo the other's changes.
 
+### When the game needs a newer launcher
+
+A later ChunkFerry may add features that older launchers cannot read. A release that uses one says so, and an older launcher gets
+`ClientTooOldException` before it downloads any game file. Ship the new launcher first, on a channel older launchers can
+still read, and use the new features for the game after that. To check without an exception:
+
+```csharp
+var channel = await client.GetChannelAsync();
+if (!channel.IsSupported) { /* update the launcher, then try again */ }
+```
+
 ### When an update fails
 
 A failed or refused update must not stop people playing. `GetInstalledAsync` reads the installed version without the
@@ -422,6 +433,7 @@ else as a generic failure.
 | `ChannelMismatchException` (`ExpectedChannelId`, `ChannelId`) | Update rejected: the URL serves another channel's `channel.json`. A launcher misconfiguration or a tampered CDN; do not offer to continue. | 4 (`channel.mismatch`) |
 | `StaleChannelException` (`ChannelId`, `Sequence`, `InstalledSequence`) | Update rejected: `channel.json` is older than the one this install already used (a replay or a stale CDN cache). Nothing was changed; retry later. | 4 (`channel.replayed`) |
 | `ManifestVerificationException` (base of the three above) | Update rejected: the release failed verification, or its manifest is not the one `channel.json` names. | 4 |
+| `ClientTooOldException` (`Version`, `MissingFeatures`) | This update needs a newer launcher: update the launcher first. The release is not damaged, nothing was changed, and the installed game still works. | 1 (`client.tooOld`) |
 | `InvalidReleaseException`, `UnsafeManifestPathException` | Update rejected: the release or `channel.json` is malformed. Nothing was changed. | 4 |
 | `PatchVerificationException` (`Path`), `ChunkIntegrityException` | Update rejected: downloaded data does not match the signed release (the release on the CDN may be damaged). Nothing was committed. | 4 |
 | `InstallLockedException` | Another launcher or the CLI is using this folder; close it and try again. | 1 |
