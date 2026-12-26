@@ -264,6 +264,33 @@ public sealed class UpdatePackPublishTests : IDisposable
         Assert.Equal("pieces-v1", manifest.Files[0].Format);
     }
 
+    [Fact]
+    public async Task Publish_FromAWorkspaceThatDoesNotKnowTheLiveVersion_Warns()
+    {
+        static bool Unknown(ServiceWarning w) => w.Code == "publish.unknownLiveVersion";
+        await InitAsync();
+        await BuildAsync("1.0.0", ("game.bin", Game(1)), ("old.map", Game(3)));
+        Assert.DoesNotContain((await PublishAsync("1.0.0")).Warnings, Unknown);
+        await BuildAsync("1.0.1", ("game.bin", Game(2)), ("old.map", Game(3)));
+        Assert.DoesNotContain((await PublishAsync("1.0.1")).Warnings, Unknown);
+        await PatchAsync();
+
+        // A build server that starts from a fresh copy each time: no channels/ folder.
+        Directory.Delete(Workspace, true);
+        await InitAsync();
+        File.Delete(Path.Combine(Source, "old.map"));
+        await BuildAsync("1.0.2", ("game.bin", Game(4)));
+        var publish = await PublishAsync("1.0.2");
+
+        var warning = Assert.Single(publish.Warnings, Unknown);
+        Assert.Contains("channels", warning.Message);
+        await PatchAsync();
+        Assert.True(File.Exists(Path.Combine(Install, "old.map"))); // what the warning is about
+
+        await BuildAsync("1.0.3", ("game.bin", Game(5)));
+        Assert.DoesNotContain((await PublishAsync("1.0.3")).Warnings, Unknown);
+    }
+
     private sealed class NoCredentials : ICredentialStore
     {
         public CredentialLoad Load() => CredentialLoad.Failed("unused");

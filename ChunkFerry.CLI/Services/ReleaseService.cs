@@ -402,6 +402,12 @@ public sealed class ReleaseService : IReleaseService
                     channelSequence = await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, version,
                         ChannelPublisher.ManifestSha256(manifestBytes), lastSequence, metadata.Input.TotalSize,
                         metadata.Input.FileCount, ReleaseMetadata.DecodeManifest(manifestBytes).Requires, signing, UtcNow, updates, ct);
+                    // The replaced channel.json has a higher sequence than this workspace ever wrote: it came from elsewhere.
+                    if (channelSequence > lastSequence + 1)
+                        warnings.Add(new ServiceWarning("publish.unknownLiveVersion",
+                            $"The release {channel}/{version} replaces was not published from this workspace, so files it dropped may stay on " +
+                            "players' PCs. Keep the workspace's channels folder between builds; to fix this release, restore that folder, " +
+                            "then build and publish a new version."));
                 }
             }
             catch (Exception ex)

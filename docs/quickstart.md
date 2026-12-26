@@ -126,8 +126,9 @@ key file works only for your user on this PC. In the workspace, with a USB stick
 C:\work\shard> chunkferry key export --out E:\shard.keybackup
 ```
 
-It asks for a password. Keep the file and the password in different places. On a new PC,
-`chunkferry key import E:\shard.keybackup` restores the key. [Signing and keys](signing-and-keys.md#back-up-the-private-key)
+It asks for a password (in a script, set `CHUNKFERRY_KEY_PASSWORD`). Keep the file and the password in different places.
+On a new PC, `chunkferry key import E:\shard.keybackup` in the workspace restores the key. If you copied the whole
+workspace there, the old key file came along but does not work: add `--force` to replace it. [Signing and keys](signing-and-keys.md#back-up-the-private-key)
 also covers a spare key and [protecting the launcher](signing-and-keys.md#6-protect-the-launcher).
 
 ## Publish to your CDN
@@ -264,7 +265,8 @@ channel.json: C:\work\cdn\prod\channel.json
 Players now receive this version.
 ```
 
-With a bucket configured, `chunkferry publish` needs no `--target`. Each channel has a version pattern in
+Without a bucket, add `--target dir:../cdn` to every `publish` and `rollback`. With a bucket configured, neither needs
+`--target`. Each channel has a version pattern in
 `chunkferry.workspace.json` (`versionPattern`); by default `prod` takes `1.2.3`, `beta` takes `1.2.3-beta.1` and `dev`
 takes any name. Only `build` checks the pattern: `promote` and `publish` take a built version as it is, so a promoted
 version keeps its name in the target channel unless you rename it with `--as` (the example below promotes `1.0.1` to
@@ -308,6 +310,8 @@ Promoted prod/1.0.1 -> beta/1.0.1 (staged).
 Next: chunkferry publish --channel beta --version 1.0.1
 ```
 
+(As above, add `--target dir:../cdn` to that `publish` if you have no bucket yet.)
+
 Use `--as <version>` to give it another name in the target channel.
 
 **Roll back** points a channel back at a version it published before. Only `channel.json` (and its signature) is
@@ -329,9 +333,15 @@ codes and their meanings are in the [exit-code table](cli-reference.md#exit-code
 [troubleshooting](troubleshooting.md). `--json`, `--non-interactive`, redirected input/output and `CI=true` all turn
 prompts off; a missing input is then exit 2 or 3 instead of a question.
 
+**Keep the workspace's `channels/` folder between CI runs**, for example in the build server's cache or on a disk that
+stays. It is how `build` knows which files you deleted, how `publish` makes update packs, and how `rollback` knows the
+earlier versions. In a fresh copy without it, deleted files stay on players' PCs, and `publish` warns with
+`publish.unknownLiveVersion`.
+
 In CI, pass the bucket credentials and the signing key as secrets through the environment. The signing key variable
 holds the PEM **text** of a portable key (`chunkferry key import <backup> --out ci.key --plaintext`), and it is used only when the workspace has
-no `signing.keyPath`, so remove `keyPath` from the CI copy of `chunkferry.workspace.json` (or pass `--key <file>`):
+no `signing.keyPath`, so remove `keyPath` from the CI copy of `chunkferry.workspace.json` (or pass `--key <file>`).
+Run this in the workspace folder, with your game files in `game` inside it (or change `--source`):
 
 ```bash
 export CHUNKFERRY_S3_ACCESS_KEY=...  CHUNKFERRY_S3_SECRET_KEY=...   # from CI secrets

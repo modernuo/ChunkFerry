@@ -256,7 +256,7 @@ built as a plain file with warning `build.formatFallback`; the build still succe
 | `--source` | The game files. Default: the workspace's `defaults.inputPath`. |
 | `--channel`, `-c` | Channel. Default: the workspace's default channel. |
 | `--key` | Sign with this private key file instead of the workspace's. |
-| `--base`, `-b` | Compare with this version (`version` or `channel:version`) in the report. |
+| `--base`, `-b` | Compare with this version (`version` or `channel:version`) in the report. When the channel has no earlier version in the workspace, deleted files are worked out against it too. |
 | `--managed` | Managed-set preset `uo-pack` or `vanilla-uo`; replaces the workspace's `defaults.managed` for this build. |
 | `--notes` | Release notes. |
 | `--tags` | Comma-separated tags. |
@@ -746,6 +746,7 @@ the field to fix. Both are exit 3.
 | `files.unmanaged` | `files remove`: matching files are no longer managed from the next build on; installed copies stay. |
 | `key.backupBesideKey` | `key export`: the backup is in the same folder as the key, so both can be lost together. |
 | `patch.warning` | A patch warning the SDK reported without a code. |
+| `publish.unknownLiveVersion` | The release being replaced was not published from this workspace, so `build` could not list the files that were deleted since; they may stay on players' PCs. Keep the workspace's `channels/` folder between builds. |
 | `publish.updatePackSkipped` | No update pack could be made from an earlier version (its folder is damaged or in use); players on it download more. |
 | `quickstart.buildReused` | The version was already built; quickstart reused it. |
 | `quickstart.keyReused` | The signing key already existed; quickstart reused it. |

@@ -157,6 +157,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   `publish`, `promote`, `rollback`, `keygen`, `key export`, `key import`, `sign`, and the player-side tools `patch`, `repair`, `scan` and
   `verify`, which run the SDK exactly as a launcher would. They fail closed: `--trusted-key` is required unless
   `--allow-unsigned` is given, and `--channel-id` pins the expected channel.
+- `publish` warns (`publish.unknownLiveVersion`) when the live release was not published from this workspace, for example on a
+  build server that starts from a fresh copy: files deleted since then would stay on players' PCs.
 - `tui` (or `chunkferry` with no arguments in a terminal) opens a terminal UI that calls the same services as the
   commands.
 - Publishes to S3-compatible storage (Cloudflare R2, AWS S3 and others) or to a local folder (`dir:<folder>`).
