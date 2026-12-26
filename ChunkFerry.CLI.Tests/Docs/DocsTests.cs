@@ -27,6 +27,7 @@ public sealed partial class DocsTests
         "troubleshooting.md",
         "cli-reference.md",
         "sdk-integration.md",
+        "packaging-game-files.md",
         "release-format.md",
         "format-plugins.md",
         "game-updates.md",
