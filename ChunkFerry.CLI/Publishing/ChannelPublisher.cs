@@ -72,8 +72,9 @@ public static class ChannelPublisher
     /// <param name="size">The release's total file size (informational).</param>
     /// <param name="fileCount">The release's file count (informational).</param>
     /// <param name="updates">The release's update packs.</param>
+    /// <param name="requires">The release manifest's <see cref="ReleaseManifest.Requires"/>.</param>
     public static byte[] BuildChannelJsonBytes(string channelId, string version, string manifestSha256, long sequence,
-        long size, int fileCount, DateTime now, ReleaseUpdates? updates = null)
+        long size, int fileCount, DateTime now, ReleaseUpdates? updates = null, IReadOnlyList<string>? requires = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(sequence, 1);
         ChannelVersionInfo Info() => new()
@@ -90,6 +91,8 @@ public static class ChannelPublisher
         current.ReleaseSha256 = updates?.ReleaseSha256;
         if (updates is { Packs.Count: > 0 })
             current.Updates = [.. updates.Packs.Select(p => new ChannelUpdatePack { From = p.From, Size = p.IndexSize, Sha256 = p.IndexSha256 })];
+
+        if (requires is { Count: > 0 }) current.Requires = [.. requires];
 
         var channelJson = new ChannelJson
         {
@@ -143,6 +146,7 @@ public static class ChannelPublisher
         long lastSequence,
         long size,
         int fileCount,
+        IReadOnlyList<string>? requires,
         SigningKeySet signing,
         DateTime now,
         ReleaseUpdates? updates = null,
@@ -150,7 +154,7 @@ public static class ChannelPublisher
     {
         var path = Join(channelPrefix, ChannelJsonFileName);
         var sequence = Math.Max(await ReadRemoteSequenceAsync(target, path, ct), lastSequence) + 1;
-        var json = BuildChannelJsonBytes(channelId, version, manifestSha256, sequence, size, fileCount, now, updates);
+        var json = BuildChannelJsonBytes(channelId, version, manifestSha256, sequence, size, fileCount, now, updates, requires);
         var signature = signing.IsSigned ? ArtifactSigner.SignBytes(json, signing) : null;
         await ReleaseUploadPlan.PublishChannelJsonAsync(target, path, json, signature, ct);
         return sequence;

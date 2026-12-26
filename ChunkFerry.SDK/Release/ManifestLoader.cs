@@ -25,6 +25,7 @@ internal static class ManifestLoader
     /// </param>
     /// <exception cref="InvalidReleaseException">The release is malformed, inconsistent or not the expected version.</exception>
     /// <exception cref="ManifestVerificationException">The verifier rejected manifest.json.zst.</exception>
+    /// <exception cref="ClientTooOldException">The release needs a newer client.</exception>
     public static async Task<LoadedRelease> LoadAsync(
         IStorageProvider storage, string versionPrefix, string expectedVersion, IManifestVerifier verifier, CancellationToken ct)
     {
@@ -48,6 +49,7 @@ internal static class ManifestLoader
         var authenticated = verifier is IAuthenticatingManifestVerifier;
 
         var manifestJson = ReleaseMetadata.DecodeManifestJson(manifestBytes);
+        ReleaseMetadata.EnsureSupported(manifestJson);
         var manifest = ReleaseMetadata.ParseManifest(manifestJson);
         ReleaseValidator.Validate(manifest);
         if (!string.Equals(manifest.Version, expectedVersion, StringComparison.Ordinal))

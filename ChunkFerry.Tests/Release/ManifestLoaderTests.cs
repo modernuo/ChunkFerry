@@ -78,8 +78,7 @@ public sealed class ManifestLoaderTests : IDisposable
         var node = JsonNode.Parse(ManifestFile.ReadJson(path))!;
         node["schemaVersion"] = 3;
         ManifestFile.WriteJson(path, node.ToJsonString());
-        var ex = await Assert.ThrowsAsync<InvalidReleaseException>(() => Load());
-        Assert.Contains("schemaVersion", ex.Message);
+        await Assert.ThrowsAsync<ClientTooOldException>(() => Load());
         Assert.DoesNotContain(_fx.Cdn.Requests, r => r.Path.EndsWith("chunks.bin.zst"));
     }
 

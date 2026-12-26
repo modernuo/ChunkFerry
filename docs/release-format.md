@@ -31,6 +31,7 @@ everything else (`ChannelParser.Parse`), so the CLI may add fields freely:
 | `current.manifestSha256` | 64 lowercase hex digits: SHA-256 of the exact `manifest.json.zst` bytes of that version. |
 | `current.releaseSha256` | Optional. SHA-256 of the version's [snapshot](#update-packs). |
 | `current.updates` | Optional. The version's [update packs](#update-packs): `[{"from": "<manifest SHA-256>", "size": n, "sha256": "<index file SHA-256>"}]`. |
+| `current.requires` | Optional. The manifest's `requires`, so a client can refuse the version before it requests anything else. |
 
 The first four are required; an invalid optional field makes the file invalid.
 
@@ -54,7 +55,7 @@ Compact, source-generated JSON (`ReleaseManifest`, `ChunkFerry.Common/Release/Re
 
 | Field | Meaning |
 |---|---|
-| `schemaVersion` | `1`. Readers reject any other value. |
+| `schemaVersion` | `1`. Readers reject any other value; a higher one means the client is too old. |
 | `version`, `buildDate` | Release identity. |
 | `chunking` | Algorithm id (`fastcdc-v1`) and min / average / max size and normalization the client must index with. |
 | `chunkTable` | `path`, `size`, `sha256`, `chunkCount` and `rawSize` of `chunks.bin.zst`. Size and hash are of the compressed file and are checked first; `rawSize` is the exact decompressed size. |
@@ -62,6 +63,7 @@ Compact, source-generated JSON (`ReleaseManifest`, `ChunkFerry.Common/Release/Re
 | `files` | Per file: `path`, `size`, `sha256`, `strategy`, optional `format` (plugin id), strategy-override flag, and `executable` ([below](#executable-files)). Index *i* matches file list *i* in `chunks.bin.zst`. |
 | `managed` | Required. The managed set: exact (only listed files) or glob `include`/`exclude` rules. |
 | `metadata` | Optional string map for the owner. |
+| `requires` | Optional. [Features](#required-features) a client must know to install the release. |
 
 ### Executable files
 
@@ -90,8 +92,8 @@ chunk record × chunkCount (56 bytes each)
  36  offset           u64  byte offset of the zstd frame in that bundle
  44  compressedLength u32
  48  length           u32  uncompressed length
- 52  transform        u8 = 0 (reserved for a future per-chunk transform)
- 53  reserved         3 bytes = 0
+ 52  transform        u8 = 0 (none; other values are reserved, see below)
+ 53  parameters       3 bytes = 0 (for the transform)
 file list × fileCount
   count u32, then count × u32 chunk indices, in file order
 ```
@@ -172,6 +174,18 @@ channel and highest `channel.json` sequence the install was updated from. Both a
 `channel.json` is installed, set together, and kept when a release loaded by version is installed. Patch and repair
 refuse a release of the same channel with a lower sequence. Any other `Format` is ignored (treated as absent). Every file there is
 untrusted input too: an oversized, corrupt or unknown-version state or journal is treated as absent, with a warning.
+
+## Required features
+
+`requires` lists what a client must know beyond this page: at most 32 different names of 1 to 64 characters out of
+`a-z 0-9 . -`. The builder writes what the release really uses, and `publish` and `rollback` copy the list to `channel.json`.
+A client that does not know a name refuses the release as too new (`ClientTooOldException`), which is not the same as a damaged one.
+It checks the list only after the file's signature, so nobody else can send players to a "new launcher". A malformed list
+makes the file invalid. **1.0 defines no features**, so it writes no list and refuses every name.
+
+Chunk transforms will be added this way. Each gets its own `transform` value and feature name, which never change meaning;
+the three parameter bytes belong to it. Value 1 is never valid in a file (the SDK uses it in memory). A chunk's SHA-256 is always
+of its original bytes, so installed files stay exactly what was published.
 
 ## Compatibility rules
 

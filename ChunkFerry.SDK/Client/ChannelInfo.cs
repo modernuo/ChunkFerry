@@ -8,8 +8,10 @@ namespace ChunkFerry.SDK.Client;
 public sealed class ChannelInfo
 {
     internal ChannelInfo(string channelId, long sequence, string currentVersion, string currentManifestSha256,
-        string? currentReleaseSha256 = null, IReadOnlyList<UpdatePackRef>? updates = null)
+        string? currentReleaseSha256 = null, IReadOnlyList<UpdatePackRef>? updates = null,
+        IReadOnlyList<string>? requiredFeatures = null)
     {
+        RequiredFeatures = requiredFeatures ?? [];
         CurrentReleaseSha256 = currentReleaseSha256;
         Updates = updates ?? [];
         ChannelId = channelId;
@@ -33,6 +35,21 @@ public sealed class ChannelInfo
     /// <summary>Lowercase hex SHA-256 of the exact <c>manifest.json.zst</c> bytes of <see cref="CurrentVersion"/>.</summary>
     public string CurrentManifestSha256 { get; }
 
+    /// <summary>The features a client must know to install <see cref="CurrentVersion"/>; normally empty.</summary>
+    public IReadOnlyList<string> RequiredFeatures { get; }
+
+    /// <summary>
+    /// Whether this client knows every one of <see cref="RequiredFeatures"/>. When false, loading the release throws
+    /// <see cref="ClientTooOldException"/>: update the launcher first.
+    /// </summary>
+    public bool IsSupported => ReleaseFeatures.Missing(RequiredFeatures).Count == 0;
+
+    /// <exception cref="ClientTooOldException"><see cref="IsSupported"/> is false.</exception>
+    internal void ThrowIfUnsupported()
+    {
+        if (ReleaseFeatures.Missing(RequiredFeatures) is { Count: > 0 } missing) throw new ClientTooOldException(CurrentVersion, missing);
+    }
+
     /// <summary>SHA-256 of the current release's <see cref="ReleaseSnapshot"/>; null when the publisher wrote none.</summary>
     internal string? CurrentReleaseSha256 { get; }
 
@@ -46,7 +63,7 @@ public sealed class ChannelInfo
     internal object? VerifiedBy { get; private init; }
 
     internal ChannelInfo VerifiedWith(object verifier) =>
-        new(ChannelId, Sequence, CurrentVersion, CurrentManifestSha256, CurrentReleaseSha256, Updates) { VerifiedBy = verifier };
+        new(ChannelId, Sequence, CurrentVersion, CurrentManifestSha256, CurrentReleaseSha256, Updates, RequiredFeatures) { VerifiedBy = verifier };
 }
 
 /// <summary>An update pack channel.json lists: its index file, pinned by size and hash.</summary>
@@ -108,7 +125,11 @@ internal static class ChannelParser
             updates.Add(new UpdatePackRef(u.From!, u.Size, u.Sha256!));
         }
 
-        return new ChannelInfo(channelId, sequence, current, manifestSha256, releaseSha256, updates);
+        var requires = channel.Current.Requires;
+        if (!ReleaseFeatures.IsValid(requires))
+            throw new InvalidReleaseException($"{path} has an invalid current.requires.");
+
+        return new ChannelInfo(channelId, sequence, current, manifestSha256, releaseSha256, updates, requires?.ConvertAll(f => f!));
     }
 
     /// <summary>Printable ASCII without spaces or path separators, at most 128 characters.</summary>
@@ -154,6 +175,9 @@ internal sealed class ChannelCurrent
 
     [JsonPropertyName("updates")]
     public List<ChannelUpdate?>? Updates { get; set; }
+
+    [JsonPropertyName("requires")]
+    public List<string?>? Requires { get; set; }
 }
 
 internal sealed class ChannelUpdate

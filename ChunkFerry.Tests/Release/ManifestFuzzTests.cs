@@ -63,7 +63,8 @@ public sealed class ManifestFuzzTests : IDisposable
             storage.Files["versions/1.0.0/" + ReleaseLayout.ManifestFileName] = mutated;
             var ex = await Mutator.CatchAsync(() => ManifestLoader.LoadAsync(
                 storage, "versions/1.0.0/", "1.0.0", UnsignedManifestVerifier.Instance, CancellationToken.None));
-            Mutator.AssertOnly(ex, i, typeof(InvalidReleaseException));
+            // Unsigned here, so a mutation may raise schemaVersion: that is a newer release, not a damaged one.
+            Mutator.AssertOnly(ex, i, typeof(InvalidReleaseException), typeof(ClientTooOldException));
             if (ex is null) loaded++;
             else if (!ex.Message.StartsWith("manifest.json.zst is not valid", StringComparison.Ordinal)) semantic++;
         }

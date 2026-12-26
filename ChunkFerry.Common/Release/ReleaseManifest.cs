@@ -25,6 +25,11 @@ public sealed record ReleaseManifest
     /// <summary>The managed set: which install paths the release owns.</summary>
     public required ManagedSet Managed { get; init; }
     public IReadOnlyDictionary<string, string>? Metadata { get; init; }
+
+    /// <summary>
+    /// The features a client must know to install this release (<see cref="ReleaseFeatures"/>); null when it needs none.
+    /// </summary>
+    public IReadOnlyList<string>? Requires { get; init; }
 }
 
 /// <summary>Chunking parameters recorded in the manifest.</summary>

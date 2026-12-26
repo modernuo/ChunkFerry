@@ -40,6 +40,40 @@ public static class ReleaseMetadata
     public static byte[] DecodeManifestJson(ReadOnlySpan<byte> file) =>
         Decompress(file, MaxManifestSize, ReleaseLayout.ManifestFileName);
 
+    /// <summary>
+    /// Refuses a manifest made for a newer client. Reads only the fields every format version keeps, so call it before
+    /// <see cref="ParseManifest"/>, on bytes whose signature was checked. Any other problem is left to the full parse.
+    /// </summary>
+    /// <exception cref="ClientTooOldException">A newer <c>schemaVersion</c>, or <c>requires</c> names an unknown feature.</exception>
+    /// <exception cref="InvalidReleaseException">Not a JSON object with a numeric <c>schemaVersion</c>.</exception>
+    public static void EnsureSupported(ReadOnlySpan<byte> json)
+    {
+        ReleaseManifestHeader? header;
+        try
+        {
+            header = JsonSerializer.Deserialize(json, ReleaseManifestJsonContext.Default.ReleaseManifestHeader);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidReleaseException($"{ReleaseLayout.ManifestFileName} is not valid: {ex.Message}");
+        }
+        if (header is null) return;
+
+        var version = header.Version.ValueKind == JsonValueKind.String && header.Version.GetString() is { } v
+                      && ReleaseValidator.IsValidVersion(v) ? v : "(unknown)";
+        if (header.SchemaVersion > ReleaseManifest.CurrentSchemaVersion) throw new ClientTooOldException(version, []);
+
+        if (header.Requires.ValueKind != JsonValueKind.Array || header.Requires.GetArrayLength() > ReleaseFeatures.MaxCount) return;
+        var names = new List<string>();
+        foreach (var item in header.Requires.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String) return;
+            names.Add(item.GetString()!);
+        }
+        if (ReleaseFeatures.IsValid(names) && ReleaseFeatures.Missing(names) is { Count: > 0 } missing)
+            throw new ClientTooOldException(version, missing);
+    }
+
     /// <summary>Reads manifest JSON; the result is not validated.</summary>
     /// <exception cref="InvalidReleaseException">Not a manifest.</exception>
     public static ReleaseManifest ParseManifest(ReadOnlySpan<byte> json)

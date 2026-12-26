@@ -215,6 +215,44 @@ public sealed class UpdatePackPublishTests : IDisposable
     }
 
     [Fact]
+    public async Task ChannelJson_CarriesTheManifestsRequiredFeatures()
+    {
+        await InitAsync();
+        await BuildAsync("1.0.0", ("game.bin", Game(1)));
+        await PublishAsync("1.0.0");
+        Assert.False(Current().TryGetProperty("requires", out _));
+        await BuildAsync("1.0.1", ("game.bin", Game(2)));
+        await PublishAsync("1.0.1");
+
+        // As if a newer tool had published 1.0.0 with a feature this one does not know.
+        var path = Path.Combine(Cdn, "prod", "versions", "1.0.0", "manifest.json.zst");
+        var manifest = ReleaseMetadata.DecodeManifest(File.ReadAllBytes(path)) with { Requires = ["bc-split-v1"] };
+        File.WriteAllBytes(path, ReleaseMetadata.EncodeManifest(manifest));
+        var rollback = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", "1.0.0", Target), Ct);
+
+        Assert.True(rollback.Ok, rollback.Error?.Message);
+        Assert.Equal(["bc-split-v1"], Current().GetProperty("requires").EnumerateArray().Select(e => e.GetString()));
+        var patch = await new PlayerToolsService().PatchAsync(new PlayerRequest(Path.Combine(Cdn, "prod"), Install, null, [], AllowUnsigned: true), null, Ct);
+        Assert.Equal((ExitCodes.Failure, "client.tooOld"), (patch.ExitCode, patch.Error?.Code));
+    }
+
+    [Fact]
+    public async Task Rollback_ToAnUnreadableManifest_LeavesTheChannelAlone()
+    {
+        await InitAsync();
+        await BuildAsync("1.0.0", ("game.bin", Game(1)));
+        await PublishAsync("1.0.0");
+        await BuildAsync("1.0.1", ("game.bin", Game(2)));
+        await PublishAsync("1.0.1");
+        File.WriteAllText(Path.Combine(Cdn, "prod", "versions", "1.0.0", "manifest.json.zst"), "damaged");
+
+        var rollback = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", "1.0.0", Target), Ct);
+
+        Assert.Equal((ExitCodes.VerificationFailed, "release.invalid"), (rollback.ExitCode, rollback.Error?.Code));
+        Assert.Equal("1.0.1", Current().GetProperty("version").GetString());
+    }
+
+    [Fact]
     public async Task Build_UsesBoundarySidecars_AndLeavesThemOut()
     {
         var manager = await InitAsync();

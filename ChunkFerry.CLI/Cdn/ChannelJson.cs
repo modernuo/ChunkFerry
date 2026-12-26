@@ -48,6 +48,10 @@ public sealed class ChannelVersionInfo
     [JsonPropertyName("updates")]
     public List<ChannelUpdatePack>? Updates { get; set; }
 
+    /// <summary>The release's <see cref="Common.Release.ReleaseManifest.Requires"/>. Only in <c>current</c>.</summary>
+    [JsonPropertyName("requires")]
+    public List<string>? Requires { get; set; }
+
     [JsonPropertyName("publishedAt")]
     public DateTime? PublishedAt { get; set; }
 

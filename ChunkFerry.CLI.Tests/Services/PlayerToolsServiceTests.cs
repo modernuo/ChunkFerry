@@ -561,6 +561,7 @@ public sealed class PlayerToolsServiceTests : IDisposable
         // Only the pre-run check reports install.notFound; mid-run it is a plain failure.
         { new DirectoryNotFoundException("gone"), ExitCodes.Failure, "patch.failed" },
         { new PatchVerificationException("a.bin"), ExitCodes.VerificationFailed, "patch.verificationFailed" },
+        { new ClientTooOldException("2.0.0", ["bc-split-v1"]), ExitCodes.Failure, "client.tooOld" },
         { new ChunkIntegrityException(3, "bad chunk"), ExitCodes.VerificationFailed, "release.chunkCorrupt" },
         { new PatchDownloadException(2, new IOException("reset")), ExitCodes.Network, "network.downloadFailed" },
         { new ManifestVerificationException("bad"), ExitCodes.VerificationFailed, "release.rejected" },

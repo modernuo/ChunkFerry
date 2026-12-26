@@ -572,3 +572,5 @@ static ChunkFerry.SDK.Release.UpdatePackBuilder.Find(string! releaseDirectory, S
 static ChunkFerry.SDK.Release.UpdatePackBuilder.GetReleaseSha256(string! releaseDirectory) -> string?
 ChunkFerry.SDK.Release.DamagedReleaseException
 ChunkFerry.SDK.Release.DamagedReleaseException.ReleaseDirectory.get -> string!
+ChunkFerry.SDK.Client.ChannelInfo.RequiredFeatures.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ChunkFerry.SDK.Client.ChannelInfo.IsSupported.get -> bool

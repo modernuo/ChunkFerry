@@ -70,6 +70,11 @@ public static class ReleaseValidator
         if (manifest.SchemaVersion != ReleaseManifest.CurrentSchemaVersion)
             throw new InvalidReleaseException($"Unsupported schemaVersion {manifest.SchemaVersion} (expected {ReleaseManifest.CurrentSchemaVersion}).");
 
+        if (!ReleaseFeatures.IsValid(manifest.Requires))
+            throw new InvalidReleaseException("requires is not a valid list of feature names.");
+        if (ReleaseFeatures.Missing(manifest.Requires) is { Count: > 0 } missing)
+            throw new InvalidReleaseException($"The release requires features this version does not support: {string.Join(", ", missing)}.");
+
         var c = manifest.Chunking;
         if (c.Algorithm != ChunkingAlgorithm)
             throw new InvalidReleaseException($"Unknown chunking algorithm '{c.Algorithm}'.");

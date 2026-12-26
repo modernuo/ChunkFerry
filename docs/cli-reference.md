@@ -605,6 +605,7 @@ the field to fix. Both are exit 3.
 | `channel.idInvalid` | 2 | `--channel-id` is not a valid channel id (1 to 128 printable ASCII characters, no space or `/`). |
 | `channel.mismatch` | 4 | `channel.json` names a channel other than `--channel-id`; nothing was changed. |
 | `channel.replayed` | 4 | `channel.json` has a lower `sequence` than the one this install was last updated from (an old file replayed, or a stale CDN cache); nothing was changed. |
+| `client.tooOld` | 1 | The release needs a newer `chunkferry` (or launcher): it uses features this version does not know. Nothing was changed. |
 | `credentials.deleteFailed` | 1 | `init --clear-credentials` could not delete a saved credentials file. |
 | `credentials.missing` | 3 | No S3 credentials (environment, saved file, or prompt). In a terminal, `publish`, `rollback` and `init --quickstart` ask for them instead. |
 | `files.editFailed` | 1 | `files set-strategy` could not change some of the matching files (the message lists them). |

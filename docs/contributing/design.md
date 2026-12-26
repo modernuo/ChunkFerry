@@ -21,7 +21,8 @@ UO knowledge lives only in the `ChunkFerry.Formats.*` plugins and the CLI's pres
 ## Non-goals (1.0)
 
 - Protecting assets from players (the client holds any key). The chunk table reserves a per-chunk `transform` byte
-  for a future deterministic per-chunk transform; 1.0 writes and accepts only `0`.
+  for a future reversible per-chunk transform; 1.0 writes and accepts only `0`. A release that uses a later one names
+  it in [`requires`](../release-format.md#required-features), so 1.0 clients can say they are too old.
 - Launcher self-update, and a first-party player launcher.
 - Server-side delta computation or any dynamic server. Version-to-version patches ([update packs](#update-packs)) are static
   files, and never the only way to update.
