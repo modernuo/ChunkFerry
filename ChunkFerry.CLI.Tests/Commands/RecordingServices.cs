@@ -11,7 +11,7 @@ namespace ChunkFerry.CLI.Tests.Commands;
 /// so the command layer's option-to-request mapping and output can be tested without a workspace.
 /// </summary>
 internal sealed class RecordingServices : IOwnerServices, IWorkspaceService, IReleaseService, IKeyService, IPlayerToolsService,
-    IQuickstartService, ICredentialStore
+    IQuickstartService, IAnalyzeService, ICredentialStore
 {
     public List<object> Requests { get; } = [];
 
@@ -41,6 +41,7 @@ internal sealed class RecordingServices : IOwnerServices, IWorkspaceService, IRe
     IKeyService IOwnerServices.Keys => this;
     IPlayerToolsService IOwnerServices.Player => this;
     IQuickstartService IOwnerServices.Quickstart => this;
+    IAnalyzeService IOwnerServices.Analyze => this;
     ICredentialStore IOwnerServices.Credentials => this;
 
     void IOwnerServices.UseSessionCredentials(S3Credentials credentials) => SessionCredentials.Add(credentials);
@@ -71,6 +72,11 @@ internal sealed class RecordingServices : IOwnerServices, IWorkspaceService, IRe
 
     public static readonly BuildResult BuildSample = new("1.0.0", 2, 10, 9, 8, 1, false, null, "prod", "/ws/v", "/src",
         "fastcdc-v1", 3, 0, ManagedMode.Exact, 0, null, null, 0.5, []);
+
+    public static readonly AnalyzeResult AnalyzeSample = new("/new", "/old", 2, 10, 5, 1, 0, [new AnalyzedFile("a.bin", 9, 5, 0.5, false, null)]);
+
+    public Task<ServiceResult<AnalyzeResult>> AnalyzeAsync(AnalyzeRequest r, IProgress<OwnerEvent>? p, CancellationToken ct) =>
+        Handle(r, AnalyzeSample, p, ct);
 
     public static readonly PublishResult PublishSample = new(3, 0, 100, "https://cdn/prod/channel.json", "prod", "1.0.0",
         "prod/versions/1.0.0", null, true, false, [], []);

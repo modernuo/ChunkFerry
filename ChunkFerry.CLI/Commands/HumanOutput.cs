@@ -248,6 +248,25 @@ internal static class HumanOutput
             : "Installation repaired.");
     }
 
+    public static void Analyze(TextWriter output, AnalyzeResult a)
+    {
+        output.WriteLine($"{a.Files} files, {FormatBytes(a.Size)}");
+        if (a.EstimatedDownload is { } download)
+            output.WriteLine($"Estimated update: {FormatBytes(download)} without update packs ({a.ChangedFiles} files changed, {a.AddedFiles} added)");
+        if (a.TopFiles.Count == 0)
+        {
+            output.WriteLine(a.OldFolder is null ? "No file is compressed as one stream. Pass the old version too, to see what an update costs."
+                : "Nothing to download.");
+            return;
+        }
+
+        output.WriteLine();
+        output.WriteLine($"  {"Download",10}  {"Size",10}  {"New",5}  File");
+        foreach (var f in a.TopFiles)
+            output.WriteLine($"  {(f.Download is { } d ? FormatBytes(d) : "-"),10}  {FormatBytes(f.Size),10}  " +
+                             $"{(f.NewShare is { } s ? $"{Math.Round(s * 100)}%" : "-"),5}  {f.Path}{(f.Cause is null ? "" : $"  <- {f.Cause}")}");
+    }
+
     public static void Scan(TextWriter output, ScanOutcome s, bool showDetails)
     {
         WriteTrust(output, s.TrustedKeyIds);

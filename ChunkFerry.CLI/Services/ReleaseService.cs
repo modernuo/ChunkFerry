@@ -110,6 +110,12 @@ public sealed class ReleaseService : IReleaseService
                 warnings.Add(new ServiceWarning("build.excludedWorkspacePaths",
                     $"Left out of the release as the workspace's own files: {string.Join(", ", excluded)}.", input));
             warnings.AddRange(result.Warnings.Select(w => new ServiceWarning(w.Code, w.Message, w.Path)));
+            if (config.Defaults?.PackagingWarnings ?? true)
+            {
+                var previous = outcome.PreviousRelease?.Split('/', 2);
+                warnings.AddRange(PackagingAdvice.ForBuild(input, versionPath, result.Manifest,
+                    previous is [var from, var old] ? manager.GetVersionPath(from, old) : null));
+            }
             return ServiceResult<BuildResult>.Success(new BuildResult(
                 r.Version,
                 result.Manifest.Files.Count,

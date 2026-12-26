@@ -16,6 +16,7 @@ public sealed class OwnerServices : IOwnerServices
         Keys = new KeyService();
         Player = new PlayerToolsService();
         Quickstart = new QuickstartService(Workspace, Keys, Release);
+        Analyze = new AnalyzeService();
     }
 
     /// <summary>The services over the platform credential chain (environment, then the DPAPI or 0600 file store).</summary>
@@ -26,6 +27,7 @@ public sealed class OwnerServices : IOwnerServices
     public IKeyService Keys { get; }
     public IPlayerToolsService Player { get; }
     public IQuickstartService Quickstart { get; }
+    public IAnalyzeService Analyze { get; }
     public ICredentialStore Credentials { get; }
 
     public void UseSessionCredentials(S3Credentials credentials) => _session.UseForSession(credentials);

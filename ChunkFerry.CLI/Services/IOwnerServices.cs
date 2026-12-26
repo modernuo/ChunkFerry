@@ -10,6 +10,7 @@ public interface IOwnerServices
     IKeyService Keys { get; }
     IPlayerToolsService Player { get; }
     IQuickstartService Quickstart { get; }
+    IAnalyzeService Analyze { get; }
 
     /// <summary>The publish credentials <see cref="Release"/> reads; a terminal session may save prompted ones here.</summary>
     ICredentialStore Credentials { get; }
