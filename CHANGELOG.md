@@ -13,22 +13,12 @@ types are not covered, and the `chunkferry` CLI's assemblies are an application,
 
 ## [Unreleased]
 
-### Added
-
-- Update packs: `publish` makes patches from the last three published versions (`defaults.updatePacks`), so a player on
-  one of them downloads only what changed inside each chunk, plus a small difference instead of the full file and chunk
-  lists. Updates work as before when no pack fits. Launchers use packs through the new `GetUpdateAsync(installDir)` and
-  `GetChannelUpdateAsync(channel, installDir)`.
-- Content boundaries: tell `build` where the pieces of a file start (a `.boundaries` file beside it,
-  `defaults.boundaries`, or `ReleaseBuildOptions.Boundaries`), so moved pieces cost nothing.
-- An install that is already up to date only downloads `channel.json`.
-
-## [1.0.0] - 2026-12-23
+## [1.0.0] - Unreleased
 
 The first release. ChunkFerry ships game client updates from any static CDN or bucket: players download only
-the parts of files that changed, every release is signed with the shard owner's key, and an interrupted update
-resumes safely. Version 1 targets Ultima Online shards: vanilla UO clients (UOP/MUL files) and ModernUO client
-packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) or the
+the parts of files that changed, every release is signed with the owner's key, and an interrupted update
+resumes safely. It works with any game's files, and has extra support for Ultima Online: vanilla UO clients (UOP/MUL
+files) and ModernUO client packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) or the
 [SDK integration guide](docs/sdk-integration.md). Known limitations of 1.0 are listed in
 [troubleshooting](docs/troubleshooting.md#known-limitations).
 
@@ -39,7 +29,7 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 - A published release is plain static files, so any CDN or bucket that serves HTTP range requests can host it:
   `channel.json` points at the current version, and `versions/<version>/` holds `manifest.json.zst` (schema 1), its
   signature `manifest.json.zst.sig`, the chunk table `chunks.bin.zst` and the chunk bundles `bundles/*.cfb`. No server-side
-  code, no per-version patch files. The manifest and the chunk table are zstd-compressed; hashes and signatures cover the
+  code. The manifest and the chunk table are zstd-compressed; hashes and signatures cover the
   compressed files.
 - Programs (ELF, Mach-O and `#!/` scripts) are flagged in the manifest when a version is built, on any OS, and Linux and
   macOS clients make them executable.
@@ -48,6 +38,12 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
 - Files are split with content-defined chunking (`fastcdc-v1`: 16 KiB minimum, 64 KiB average, 256 KiB maximum
   chunks). Each chunk is stored once per version as its own zstd frame, deduplicated across files, in bundles of
   about 64 MiB.
+- Update packs: `publish` makes patches from the last three published versions (`defaults.updatePacks`), so a player on
+  one of them downloads only what changed inside each chunk, plus a small difference instead of the full file and chunk
+  lists. When no pack fits, the client downloads whole chunks. Measurements on several games are in
+  [`dev-docs/game-updates.md`](dev-docs/game-updates.md).
+- Content boundaries: tell `build` where the pieces of a file start (a `.boundaries` file beside it,
+  `defaults.boundaries`, or `ReleaseBuildOptions.Boundaries`), so moved pieces cost nothing.
 - The client reuses matching chunks from every managed file already on the player's disk, not only from the file
   at the same path, and keeps a hash cache in `.chunkferry/` so later updates do not re-read unchanged files.
 - Downloads use HTTP range requests and merge neighbouring ranges. By default each request asks for one range,
@@ -82,6 +78,9 @@ packs. Start with the [shard owner quickstart](docs/shard-owner-quickstart.md) o
   - `GetCurrentReleaseAsync` loads and verifies the channel's current release in one call (`GetChannelReleaseAsync`
     does the second half for a `ChannelInfo` already read). `GetReleaseAsync` loads a given version, and
     `GetVerifiedChannelBytesAsync` returns the verified bytes of `channel.json`.
+  - `GetUpdateAsync(installDir)` loads the current release for an install and uses an update pack when one fits
+    (`GetChannelUpdateAsync(channel, installDir)` does it for a `ChannelInfo` already read). An install that is already
+    up to date only downloads `channel.json`.
   - `GetInstalledAsync` reads what an install was last updated to (version, channel, sequence, time) and whether a
     crash left an update half-applied.
   - `PatchAsync` brings an install folder to a release. `ScanAsync` reports what a patch would download, reuse and

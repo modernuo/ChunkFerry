@@ -4,16 +4,17 @@ Guidance for Claude Code in this repository.
 
 ## Project
 
-ChunkFerry is a .NET SDK + CLI for CDN-only delta patching of game client files. v1 targets Ultima Online
-shards (ModernUO): vanilla UO client files (UOP/MUL) and the ModernUO client pack format. Generic games come
-later, so Common/SDK must never depend on UO or ClassicUO code.
+ChunkFerry is a .NET SDK + CLI for CDN-only delta patching of game client files. 1.0 works with any game's files
+(update packs, content boundaries) and has optional plugins for Ultima Online: vanilla UO client files (UOP/MUL) and
+the ModernUO client pack format. Common/SDK must never depend on UO or ClassicUO code. Judge general delta work on
+real non-UO games, not UO packs ([results](dev-docs/game-updates.md)).
 
 ## Read first
 
 - **[dev-docs/](dev-docs/README.md)** (tracked, public): design and release criteria, architecture, release wire
   format, format plugins, testing, benchmarks. Keep it accurate when code changes; the docs tests check its links.
 - **`internal-docs/`** (gitignored, local only, never push): the working spec and history.
-  - `DECISIONS.md`: the v1 spec, decisions D1–D13 with amendments. It wins over every other doc; when it changes,
+  - `DECISIONS.md`: the v1 spec, decisions D1–D15 with amendments. It wins over every other doc; when it changes,
     update `dev-docs/design.md` to match.
   - `RULINGS.md`: decisions made on the owner's behalf during P1–P8 (later ones override earlier).
   - `IMPLEMENTATION_PLAN.md` and `plans/`: roadmap P1–P8 and phase plans. `GAP_ANALYSIS.md`: what is missing.
