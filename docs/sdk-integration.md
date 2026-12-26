@@ -233,6 +233,7 @@ every patch and repair byte for byte.
 
 Within the managed set, the owner can mark files as the player's: an existing `CreateOnly` file is never overwritten,
 and an `UpdateIfNotModified` file the player edited is kept (`FileDecision.SkipLocallyModified`).
+Both are checked again just before the update is applied, so an edit made during the download is kept too.
 
 - **`VerifyAsync`** hashes every file of the release in full and returns a `VerifyResult`: `Passed`, `Allowed` (files
   the player may change and did), `Outdated` and `Failed` (missing or damaged), with `Success` when nothing is
@@ -405,6 +406,7 @@ code):
 | `format-plugin-failed` | A plugin failed on the local file in `Path`; it was indexed as a plain file. |
 | `no-base-hash` | An `UpdateIfNotModified` file differs and there is no base hash to tell whether the player edited it, so it was kept. |
 | `dropped-file-kept` | The release no longer has this file, but the player edited it, so it was kept. |
+| `changed-during-update` | The player created or edited this `CreateOnly` or `UpdateIfNotModified` file while the update ran, so it was kept. |
 | `delete-target-is-directory` | A delete entry names a directory; directories are never deleted. |
 | `link-in-path` | A pending move or delete runs through a symlink or junction, so it was skipped. |
 | `multirange-unsupported` | Multi-range was enabled but the host did not honour it; single ranges were used. |

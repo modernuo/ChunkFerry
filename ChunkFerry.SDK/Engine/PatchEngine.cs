@@ -1,6 +1,5 @@
 using ChunkFerry.Common.Hashing;
 using System.Diagnostics;
-using System.Security.Cryptography;
 using ChunkFerry.Common.Chunking;
 using ChunkFerry.Common.Manifest;
 using ChunkFerry.Common.Release;
@@ -260,6 +259,10 @@ internal sealed class PatchEngine
         }
 
         progress?.Report(counters.Snapshot(PatchEnginePhase.Committing));
+        // A file held open by the game would stop the commit half-way: refuse now, while nothing has changed.
+        FilesInUseProbe.EnsureNotInUse(root, plan.Staged.Select(f => f.File.Path).Concat(plan.Deletes));
+        plan = KeepChangedPlayerFiles(root, plan, state, restoreModified, cache, warnings);
+        DiskSpace.EnsureTargetPathsUsable(root, plan);
         var journal = new CommitJournal(
             CommitJournal.CurrentSchema,
             release.Manifest.Version,
@@ -272,14 +275,12 @@ internal sealed class PatchEngine
         // Replay moves the .part files, so every handle must be closed first.
         await staging.DisposeAsync().ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        // A file held open by the game would stop the commit half-way: refuse now, while nothing has changed.
-        FilesInUseProbe.EnsureNotInUse(root, plan.Staged.Select(f => f.File.Path).Concat(plan.Deletes));
         await CommitJournalStore.WriteAsync(root, journal, ct).ConfigureAwait(false);
         // The commit is decided: from here on cancellation is ignored and no progress is reported until it is done.
         hook?.At(FaultPoints.JournalWritten);
         var replay = await JournalReplayer.ReplayAsync(root, journal, cache, hook, warnings, _options.Time).ConfigureAwait(false);
         foreach (var path in replay.Inconsistent)
-            warnings.Add(new PatchWarning(path, "Not committed (the staged file and the target are both missing, or the path runs through a link); the install version was cleared."));
+            warnings.Add(new PatchWarning(path, "Not committed (the staged file is missing, or the path runs through a link); the install version was cleared."));
 
         UpdateCacheForCommitted(root, plan, cache);
         foreach (var path in plan.Deletes) cache.Remove(path);
@@ -550,8 +551,7 @@ internal sealed class PatchEngine
         bool AsInstalled(string path)
         {
             if (!state.OriginalHashes.TryGetValue(path, out var installed)) return false;
-            using var stream = File.OpenRead(ManifestPath.Resolve(root, path));
-            return Convert.ToHexString(SHA256.HashData(stream)).Equals(installed, StringComparison.OrdinalIgnoreCase);
+            return FileHash.Matches(ManifestPath.Resolve(root, path), installed);
         }
 
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -577,6 +577,61 @@ internal sealed class PatchEngine
             if (below.All(Qualifies) && below.All(AsInstalled)) blocking.AddRange(below);
         }
         return PatchPlanner.WithBlockingParentDeletes(plan, blocking);
+    }
+
+    /// <summary>
+    /// Re-reads the player-protected files just before the commit: the plan was made before the download, from hashes that
+    /// may come from the cache. A <c>CreateOnly</c> file that now exists, an <c>UpdateIfNotModified</c> file that no longer
+    /// matches its base hash and a file to delete that no longer matches what was installed are taken out of the plan.
+    /// </summary>
+    private static PatchPlan KeepChangedPlayerFiles(string root, PatchPlan plan, InstallState state, bool restoreModified,
+        ChunkCache cache, List<PatchWarning> warnings)
+    {
+        var kept = new Dictionary<string, FileDecision>(StringComparer.Ordinal);
+
+        bool Exists(string path, out string full)
+        {
+            full = ManifestPath.Resolve(root, path);
+            return !InstallPathGuard.IsLinkOrUnderLink(root, path) && File.Exists(full);
+        }
+
+        bool Matches(string full, string hash)
+        {
+            try { return FileHash.Matches(full, hash); }
+            catch (UnauthorizedAccessException) { return false; } // unreadable: it cannot be shown to be ours
+        }
+
+        void Keep(string path, FileDecision decision, string message, string code)
+        {
+            kept[path] = decision;
+            cache.Remove(path);
+            warnings.Add(new PatchWarning(path, message, code));
+        }
+
+        foreach (var file in plan.Staged.Select(f => f.File))
+        {
+            if (file.Strategy == UpdateStrategy.CreateOnly)
+            {
+                if (Exists(file.Path, out _))
+                    Keep(file.Path, FileDecision.SkipCreateOnly, $"Kept '{file.Path}': it was created during the update.",
+                        PatchWarningCodes.ChangedDuringUpdate);
+            }
+            else if (file.Strategy == UpdateStrategy.UpdateIfNotModified && !restoreModified && Exists(file.Path, out var full))
+            {
+                if (PatchPlanner.TryGetBaseHash(state, file, out var baseHash) && Matches(full, baseHash.ToString())) continue;
+                if (Matches(full, file.Sha256)) continue;
+                Keep(file.Path, FileDecision.SkipLocallyModified, $"Kept '{file.Path}': it was modified during the update.",
+                    PatchWarningCodes.ChangedDuringUpdate);
+            }
+        }
+        foreach (var path in plan.Deletes)
+        {
+            if (!Exists(path, out var full)) continue;
+            if (state.OriginalHashes.TryGetValue(path, out var installed) && Matches(full, installed)) continue;
+            Keep(path, FileDecision.SkipLocallyModified, $"Kept '{path}': the release no longer has it, but it was modified locally.",
+                PatchWarningCodes.DroppedFileKept);
+        }
+        return PatchPlanner.WithKeptFiles(plan, kept);
     }
 
     /// <summary>

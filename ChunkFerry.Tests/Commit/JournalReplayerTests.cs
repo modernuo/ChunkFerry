@@ -51,6 +51,7 @@ public class JournalReplayerTests : IDisposable
 
     private static string Old(string path) => "old:" + path;
     private static string New(string path) => "new:" + path;
+    private static string HashOf(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     private string Full(string relative) => Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
     private string Part(int index) => Path.Combine(InstallLayout.StagingDir(Root), $"f{index:D6}.part");
@@ -74,7 +75,7 @@ public class JournalReplayerTests : IDisposable
 
     private static CommitJournal NewJournal() => new(
         CommitJournal.CurrentSchema, "2.0", new string('2', 64),
-        [.. Moves.Select(m => new JournalMove($".chunkferry/staging/f{m.Index:D6}.part", m.To, Hash))],
+        [.. Moves.Select(m => new JournalMove($".chunkferry/staging/f{m.Index:D6}.part", m.To, HashOf(New(m.To))))],
         Deletes, NewState(), ManagedSet.Exact);
 
     /// <summary>Old install (v1 state), the staged files and an unmanaged user file; returns the journal (not written).</summary>
@@ -238,6 +239,24 @@ public class JournalReplayerTests : IDisposable
         Assert.Equal(New("b.bin"), ReadOrNull("b.bin"));
         Assert.False(File.Exists(InstallLayout.JournalPath(Root)));
         Assert.False(Directory.Exists(InstallLayout.StagingDir(Root)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Recovery_DamagedOrMissingStagedFile_KeepsTheOldFile_AndIsNotComplete(bool missing)
+    {
+        await ArrangeWrittenAsync();
+        if (missing) File.Delete(Part(1)); else File.WriteAllText(Part(1), "damaged");
+        var warnings = new List<PatchWarning>();
+
+        var result = await JournalReplayer.ReplayIfPresentAsync(Root, null, warnings);
+
+        Assert.Equal(["b.bin"], result!.Inconsistent);
+        Assert.Equal(Old("b.bin"), ReadOrNull("b.bin"));
+        Assert.Equal(New("data/a.bin"), ReadOrNull("data/a.bin"));
+        Assert.Equal("b.bin", Assert.Single(warnings).Path);
+        Assert.Null((await InstallState.LoadAsync(Root, Ct)).State.Version);
     }
 
     [Fact]

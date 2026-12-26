@@ -108,7 +108,8 @@ public sealed class InstallPathGuardTests : IDisposable
         Write(Path.Combine(Outside, "old.bin"), "outside");
         var journal = Journal(
             [new JournalMove(".chunkferry/staging/f000000.part", "Data/x.bin", Hash),
-             new JournalMove(".chunkferry/staging/f000001.part", "keep.bin", Hash)],
+             new JournalMove(".chunkferry/staging/f000001.part", "keep.bin",
+                 Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("new keep"u8)))],
             ["Data/old.bin"]);
         await CommitJournalStore.WriteAsync(Root, journal, Ct);
         DirectoryLink("Data"); // appeared after the preflight, before the replay

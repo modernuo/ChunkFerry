@@ -11,7 +11,7 @@ namespace ChunkFerry.SDK.Commit;
 /// <param name="Moved">Moves performed by this replay.</param>
 /// <param name="AlreadyApplied">Moves an interrupted replay already did (source gone, target present).</param>
 /// <param name="Deleted">Files deleted by this replay; missing targets are not counted.</param>
-/// <param name="Inconsistent">Move targets with neither side present, or not committed because of a link on the way.</param>
+/// <param name="Inconsistent">Move targets that do not hold the new file: staged file missing or damaged, or a link on the way.</param>
 internal sealed record ReplayResult(int Moved, int AlreadyApplied, int Deleted, IReadOnlyList<string> Inconsistent);
 
 /// <summary>
@@ -85,11 +85,11 @@ internal static class JournalReplayer
             return null;
         }
 
-        var result = await ReplayAsync(installRoot, journal, cache, hook, warnings, time).ConfigureAwait(false);
+        var result = await ReplayAsync(installRoot, journal, cache, hook, warnings, time, recovering: true).ConfigureAwait(false);
         foreach (var path in result.Inconsistent)
         {
             warnings.Add(new PatchWarning(path,
-                "Interrupted commit: neither the staged file nor the target exists; the install version was cleared."));
+                "Interrupted commit: the new file is missing or damaged; the install version was cleared, so the next update downloads it again."));
         }
         return result;
     }
@@ -99,12 +99,14 @@ internal static class JournalReplayer
     /// commit takes the crash-recovery path.
     /// </summary>
     /// <param name="time">Clock for the chunk cache's racy-entry rule.</param>
+    /// <param name="recovering">The journal is from an earlier run: files may have changed since they were verified, so
+    /// moves are hashed again and a delete whose file no longer matches its recorded hash is skipped.</param>
     /// <exception cref="InvalidDataException">The journal is invalid; nothing was changed.</exception>
     /// <exception cref="UnsafeCommitJournalException">A delete is outside the managed files; nothing was changed.</exception>
     /// <exception cref="InstallPathConflictException">A move target is blocked; the journal is kept.</exception>
     /// <exception cref="PendingCommitException">An I/O error stopped the replay; the journal is kept.</exception>
     public static async Task<ReplayResult> ReplayAsync(string installRoot, CommitJournal journal, ChunkCache? cache,
-        IPatchFaultHook? hook, IList<PatchWarning>? warnings = null, TimeProvider? time = null)
+        IPatchFaultHook? hook, IList<PatchWarning>? warnings = null, TimeProvider? time = null, bool recovering = false)
     {
         ArgumentNullException.ThrowIfNull(journal);
         if (!CommitJournalStore.TryValidate(installRoot, journal, out var valid, out var problem))
@@ -113,7 +115,7 @@ internal static class JournalReplayer
 
         try
         {
-            return await ApplyAsync(installRoot, valid, cache, hook, warnings, time ?? TimeProvider.System).ConfigureAwait(false);
+            return await ApplyAsync(installRoot, valid, cache, hook, warnings, time ?? TimeProvider.System, recovering).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && ex is not PendingCommitException)
         {
@@ -143,8 +145,9 @@ internal static class JournalReplayer
     }
 
     private static async Task<ReplayResult> ApplyAsync(string installRoot, CommitJournal journal, ChunkCache? cache,
-        IPatchFaultHook? hook, IList<PatchWarning>? warnings, TimeProvider time)
+        IPatchFaultHook? hook, IList<PatchWarning>? warnings, TimeProvider time, bool recovering)
     {
+        var (previous, _) = await InstallState.LoadAsync(installRoot, CancellationToken.None).ConfigureAwait(false);
         int moved = 0, alreadyApplied = 0, deleted = 0;
         var inconsistent = new List<string>();
 
@@ -159,6 +162,12 @@ internal static class JournalReplayer
                     PatchWarningCodes.LinkInPath));
             }
             // File.Exists is false for a directory: only regular files are ever deleted.
+            else if (File.Exists(path) && recovering && previous.OriginalHashes.TryGetValue(delete, out var installed)
+                && !FileHash.Matches(path, installed))
+            {
+                warnings?.Add(new PatchWarning(delete, $"Kept '{delete}': the release no longer has it, but it was modified locally.",
+                    PatchWarningCodes.DroppedFileKept));
+            }
             else if (File.Exists(path))
             {
                 ClearReadOnly(path);
@@ -187,7 +196,7 @@ internal static class JournalReplayer
                     PatchWarningCodes.LinkInPath));
                 inconsistent.Add(move.To);
             }
-            else if (File.Exists(from))
+            else if (File.Exists(from) && (!recovering || FileHash.Matches(from, move.Sha256)))
             {
                 EnsureTargetUsable(installRoot, move.To, to);
                 Directory.CreateDirectory(Path.GetDirectoryName(to)!);
@@ -195,7 +204,7 @@ internal static class JournalReplayer
                 File.Move(from, to, overwrite: true);
                 moved++;
             }
-            else if (File.Exists(to))
+            else if (!File.Exists(from) && File.Exists(to) && (!recovering || FileHash.Matches(to, move.Sha256)))
             {
                 alreadyApplied++;
             }
@@ -212,11 +221,11 @@ internal static class JournalReplayer
             DirectorySync.FlushAll(journal.Deletes.Concat(journal.Moves.Select(m => m.To))
                 .Select(p => Path.GetDirectoryName(ManifestPath.Resolve(installRoot, p))!));
 
-        // Drop base hashes of uncommitted moves: the bytes they describe are not on disk.
+        // Uncommitted moves keep their previous base hash, if any: the new one describes bytes that are not on disk.
         var state = inconsistent.Count == 0 ? journal.State : journal.State with
         {
             Version = null,
-            OriginalHashes = WithoutKeys(journal.State.OriginalHashes, inconsistent),
+            OriginalHashes = WithPreviousHashes(journal.State.OriginalHashes, inconsistent, previous),
         };
         await state.SaveAsync(installRoot, CancellationToken.None).ConfigureAwait(false);
         DirectorySync.Flush(InstallLayout.StateDir(installRoot));
@@ -226,10 +235,15 @@ internal static class JournalReplayer
         return new ReplayResult(moved, alreadyApplied, deleted, inconsistent);
     }
 
-    private static Dictionary<string, string> WithoutKeys(IReadOnlyDictionary<string, string> hashes, IReadOnlyCollection<string> paths)
+    private static Dictionary<string, string> WithPreviousHashes(IReadOnlyDictionary<string, string> hashes,
+        IReadOnlyCollection<string> paths, InstallState previous)
     {
         var kept = new Dictionary<string, string>(hashes, StringComparer.OrdinalIgnoreCase);
-        foreach (var path in paths) kept.Remove(path);
+        foreach (var path in paths)
+        {
+            if (previous.OriginalHashes.TryGetValue(path, out var hash)) kept[path] = hash;
+            else kept.Remove(path);
+        }
         return kept;
     }
 
