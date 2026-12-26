@@ -127,7 +127,7 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   (presets `uo-pack` and `vanilla-uo`). Nothing outside that managed set is read for repair, written or deleted,
   apart from the client's own `.chunkferry/` folder, so player settings and override files survive every update.
 - Manifest paths are validated before use: no `..`, absolute or drive paths, alternate data streams or reserved
-  device names, and nothing that resolves outside the install folder. One bad path rejects the whole manifest.
+  device names, nothing longer than 1,024 characters, and nothing that resolves outside the install folder. One bad path rejects the whole manifest.
 - Per-file update strategies: `Delta`, `AlwaysCompressed` and `HashCheck`, plus `CreateOnly` and
   `UpdateIfNotModified` for files the player may edit.
 - Files removed from a release are deleted from players' installs, also when a player skips versions, and the

@@ -489,3 +489,4 @@ ChunkFerry.Common.Release.ClientTooOldException.MissingFeatures.get -> System.Co
 ChunkFerry.Common.Release.ReleaseManifest.Requires.get -> System.Collections.Generic.IReadOnlyList<string!>?
 ChunkFerry.Common.Release.ReleaseManifest.Requires.init -> void
 static ChunkFerry.Common.Release.ReleaseMetadata.EnsureSupported(System.ReadOnlySpan<byte> json) -> void
+const ChunkFerry.Common.Manifest.ManifestPath.MaxLength = 1024 -> int

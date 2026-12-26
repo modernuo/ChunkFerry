@@ -360,7 +360,7 @@ public class JournalReplayerTests : IDisposable
     {
         Directory.CreateDirectory(InstallLayout.StateDir(Root));
         using (var fs = File.Create(InstallLayout.JournalPath(Root)))
-            fs.SetLength(64L * 1024 * 1024 + 1);
+            fs.SetLength(CommitJournalStore.MaxJournalBytes + 1);
 
         Assert.Null(CommitJournalStore.TryRead(Root, out var warning));
         Assert.Contains("oversized", warning);

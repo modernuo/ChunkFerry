@@ -122,7 +122,7 @@ public sealed class FileOperationsService
         }
 
         var files = await ListFilesAsync(channel, version, cancellationToken);
-        var matching = files.Where(f => glob!.IsMatch(f.Path)).Select(f => f.Path).ToList();
+        var matching = files.Where(f => f.Strategy != UpdateStrategy.Delete && glob!.IsMatch(f.Path)).Select(f => f.Path).ToList();
 
         var results = matching.Count == 0
             ? []
@@ -156,6 +156,11 @@ public sealed class FileOperationsService
         if (!File.Exists(manifestPath))
             return filePaths.Select(p => Fail(p, $"Manifest not found for {channel}/{version}")).ToList();
 
+        // A build or publish of this version must not read the manifest while it changes.
+        using var versionLock = BuildLock.TryAcquire(_workspace.GetVersionPath(channel, version));
+        if (versionLock is null)
+            return filePaths.Select(p => Fail(p, $"{channel}/{version} is being built or published; try again when that is done")).ToList();
+
         var manifest = await LoadManifestAsync(manifestPath, cancellationToken);
         if (manifest == null)
             return filePaths.Select(p => Fail(p, "Failed to load manifest")).ToList();
@@ -178,6 +183,12 @@ public sealed class FileOperationsService
             }
 
             var previousStrategy = files[index].Strategy;
+            // A tombstone has no content: any other strategy would install an empty file.
+            if (previousStrategy == UpdateStrategy.Delete)
+            {
+                results.Add(Fail(filePath, $"{filePath} was removed from the game: its Delete entry cannot be changed"));
+                continue;
+            }
             files[index] = files[index] with { Strategy = newStrategy, IsStrategyOverride = true };
             metadata.FileOverrides[normalizedPath] = new FileOverride
             {

@@ -24,7 +24,7 @@ public class S3ClientCacheControlTests : IDisposable
         if (Directory.Exists(_dir)) Directory.Delete(_dir, true);
     }
 
-    private static S3Client NewClient(CapturingHandler handler) => new(new S3Config
+    private static S3Client NewClient(HttpMessageHandler handler) => new(new S3Config
     {
         Endpoint = "https://s3.example.test",
         AccessKey = "ak",
@@ -45,6 +45,31 @@ public class S3ClientCacheControlTests : IDisposable
         var req = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Put, req.Method);
         Assert.Equal("no-cache", req.CacheControl);
+    }
+
+    private sealed class MultipartHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var body = request.Method != HttpMethod.Post ? ""
+                : request.RequestUri!.Query.Contains("uploadId=") ? "<Error><Code>InternalError</Code></Error>"
+                : "<InitiateMultipartUploadResult><UploadId>u1</UploadId></InitiateMultipartUploadResult>";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+        }
+    }
+
+    [Fact]
+    public async Task Multipart_ErrorInsideA200Response_Fails()
+    {
+        Directory.CreateDirectory(_dir);
+        var file = Path.Combine(_dir, "0000.cfb");
+        File.WriteAllBytes(file, new byte[S3Client.MultipartThreshold + 1]);
+        using var client = NewClient(new MultipartHandler());
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => new ReleaseUploadPlan.S3Target(client).UploadAsync(
+            new UploadItem(file, "prod/versions/1/bundles/0000.cfb", "application/octet-stream", ReleaseUploadPlan.ImmutableCacheControl),
+            null, TestContext.Current.CancellationToken));
+        Assert.Contains("InternalError", ex.ToString());
     }
 
     [Fact]

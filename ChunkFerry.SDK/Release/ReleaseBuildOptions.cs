@@ -64,7 +64,7 @@ public sealed class ReleaseBuildOptions
 
     /// <summary>
     /// Absolute file or folder paths never listed, whatever their names (a folder excludes everything below it); paths
-    /// outside the source are ignored. For files the caller owns beside the game files, such as a workspace's own state
+    /// outside the source matter only when a link in the source leads to them. For files the caller owns beside the game files, such as a workspace's own state
     /// and signing keys when the source folder contains the workspace. Compared case-insensitively on Windows.
     /// </summary>
     public IReadOnlyList<string> ExcludePaths { get; init; } = [];

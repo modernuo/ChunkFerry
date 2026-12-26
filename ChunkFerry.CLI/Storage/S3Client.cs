@@ -229,6 +229,10 @@ public sealed class S3Client : IDisposable
 
         using var response = await _httpClient.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response);
+        // S3 can answer 200 and then report a failure in the body.
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (body.Contains("<Error>", StringComparison.Ordinal))
+            throw new HttpRequestException($"S3 could not complete the upload of {path}: {body}");
     }
 
     private async Task AbortMultipartUploadAsync(

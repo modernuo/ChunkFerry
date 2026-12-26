@@ -20,10 +20,15 @@ public static class ReleaseMetadata
     private const int WindowLog2 = 23;
 
     /// <summary>The bytes of <c>manifest.json.zst</c>. Does not validate the manifest.</summary>
+    /// <exception cref="InvalidReleaseException">Over <see cref="MaxManifestSize"/>, so clients would refuse it.</exception>
     public static byte[] EncodeManifest(ReleaseManifest manifest)
     {
         ArgumentNullException.ThrowIfNull(manifest);
-        return Compress(JsonSerializer.SerializeToUtf8Bytes(manifest, ReleaseManifestJson.TypeInfo));
+        var json = JsonSerializer.SerializeToUtf8Bytes(manifest, ReleaseManifestJson.TypeInfo);
+        if (json.Length > MaxManifestSize)
+            throw new InvalidReleaseException($"{ReleaseLayout.ManifestFileName} would hold {json.Length} bytes for "
+                + $"{manifest.Files.Count} files, over the limit of {MaxManifestSize}. Pack small files into fewer larger ones.");
+        return Compress(json);
     }
 
     /// <summary>

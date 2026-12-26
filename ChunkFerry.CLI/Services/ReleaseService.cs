@@ -916,12 +916,9 @@ public sealed class ReleaseService : IReleaseService
             var updates = ReleaseUpdates.None;
             try
             {
-                var checkError = await CheckRollbackTargetAsync(target, channel, to, manifestPath, signing, ct);
+                // channel.json binds the manifest bytes clients will fetch: hash the same bytes the signature was checked on.
+                var (checkError, remoteManifest) = await CheckRollbackTargetAsync(target, channel, to, manifestPath, signing, ct);
                 if (checkError is not null) return checkError with { Warnings = warnings };
-                // channel.json binds the manifest bytes clients will fetch, so hash the remote copy.
-                if (await target.ReadAsync(manifestPath, ReleaseUploadPlan.MaxManifestSize, ct) is not { } remoteManifest)
-                    return ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "rollback.notOnRemote",
-                        $"{channel}/{to} is not on the remote any more ({manifestPath} is missing).") with { Warnings = warnings };
                 manifestSha256 = ChannelPublisher.ManifestSha256(remoteManifest);
                 requires = ReleaseMetadata.DecodeManifest(remoteManifest).Requires;
                 if (hasLocalFolder)
@@ -1017,17 +1014,16 @@ public sealed class ReleaseService : IReleaseService
     /// The target's manifest.json.zst must be on the remote; when the workspace signs, its manifest.json.zst.sig must verify
     /// with the trusted keys, or clients that require signatures would refuse the release channel.json points at.
     /// </summary>
-    private static async Task<ServiceResult<RollbackResult>?> CheckRollbackTargetAsync(IUploadTarget target, string channel,
+    private static async Task<(ServiceResult<RollbackResult>? Error, byte[] Manifest)> CheckRollbackTargetAsync(IUploadTarget target, string channel,
         string version, string manifestPath, SigningKeySet signing, CancellationToken ct)
     {
         var notOnRemote = ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "rollback.notOnRemote",
             $"{channel}/{version} is not on the remote any more ({manifestPath} is missing).",
             "publish it again (chunkferry publish -v <version>), or roll back to another version");
-        if (await target.StatAsync(manifestPath, ct) is null) return notOnRemote;
-        if (!signing.IsSigned) return null;
-
         var manifest = await target.ReadAsync(manifestPath, ReleaseUploadPlan.MaxManifestSize, ct);
-        if (manifest is null) return notOnRemote;
+        if (manifest is null) return (notOnRemote, []);
+        if (!signing.IsSigned) return (null, manifest);
+
         var signature = await target.ReadAsync(manifestPath + SignatureEnvelope.SignatureSuffix, SignatureEnvelope.MaxBytes, ct);
         var reason = signature is null ? "has no manifest.json.zst.sig" : null;
         if (signature is not null)
@@ -1042,10 +1038,10 @@ public sealed class ReleaseService : IReleaseService
             }
         }
         return reason is null
-            ? null
-            : ServiceResult<RollbackResult>.Fail(ExitCodes.VerificationFailed, "rollback.targetNotTrusted",
+            ? (null, manifest)
+            : (ServiceResult<RollbackResult>.Fail(ExitCodes.VerificationFailed, "rollback.targetNotTrusted",
                 $"{channel}/{version} on the remote {reason}: clients that require signatures would refuse it, so channel.json was not changed.",
-                "publish it again to sign it with the current keys (chunkferry publish -v <version>); that also makes it live");
+                "publish it again to sign it with the current keys (chunkferry publish -v <version>); that also makes it live"), manifest);
     }
 
     /// <summary>

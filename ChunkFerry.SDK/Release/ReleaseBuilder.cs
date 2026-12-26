@@ -5,6 +5,7 @@ using ChunkFerry.Common.Hashing;
 using ChunkFerry.Common.Manifest;
 using ChunkFerry.Common.Release;
 using ChunkFerry.SDK.Formats;
+using ChunkFerry.SDK.Internal;
 
 namespace ChunkFerry.SDK.Release;
 
@@ -374,15 +375,21 @@ public sealed class ReleaseBuilder
         if (!Directory.Exists(root)) throw new DirectoryNotFoundException($"Source directory not found: {root}");
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var outRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(outputDirectory)) + Path.DirectorySeparatorChar;
+        if ((Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar).StartsWith(outRoot, comparison))
+            throw new ArgumentException($"The source directory '{root}' is the output directory or inside it.", nameof(sourceDirectory));
+        // Compared by real path too, so that a link in the source cannot bring in an excluded file (such as a signing key).
+        var real = new RealPath();
         var excludedPaths = excludePaths.Select(p => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p))).ToList();
+        var realExcluded = excludedPaths.Select(real.Resolve).ToList();
+        bool IsExcluded(string path, List<string> excluded) => excluded.Any(x => path.Equals(x, comparison)
+            || (path.Length > x.Length && path[x.Length] == Path.DirectorySeparatorChar && path.StartsWith(x, comparison)));
 
         var list = new List<FileWork>();
         foreach (var full in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
         {
             if (full.StartsWith(outRoot, comparison)) continue;
-            if (excludedPaths.Any(x => full.Equals(x, comparison)
-                    || (full.Length > x.Length && full[x.Length] == Path.DirectorySeparatorChar && full.StartsWith(x, comparison))))
-                continue;
+            if (IsExcluded(full, excludedPaths)) continue;
+            if (realExcluded.Count > 0 && IsExcluded(real.Resolve(full), realExcluded)) continue;
             var rel = Path.GetRelativePath(root, full);
             if (Path.DirectorySeparatorChar == '\\') rel = rel.Replace('\\', '/');
             if (excludes.Any(g => g.IsMatch(rel))) continue;

@@ -59,6 +59,9 @@ internal sealed record ChunkedFileTable(
         return reason is null;
     }
 
+    // Bounds the tables below for a sparse file with tiny frames; the largest pack has 512-byte frames before it applies.
+    internal const int MaxFrames = 1 << 22;
+
     private static string? Read(Stream file, out ChunkedFileTable? table)
     {
         table = null;
@@ -82,7 +85,9 @@ internal sealed record ChunkedFileTable(
         if (chunkCount != expected)
             return $"chunkCount {chunkCount} is not ceil({logicalBytes} / {chunkBytes}) = {expected}.";
 
-        // chunkCount < 2^31, so the table end fits in a long.
+        if (chunkCount > MaxFrames)
+            return $"chunkCount {chunkCount} is over {MaxFrames}.";
+
         var framesStart = SizesOffset + 4L * chunkCount;
         if (framesStart > length)
             return $"The size table ({chunkCount} entries) ends at {framesStart}, past the file ({length} bytes).";
