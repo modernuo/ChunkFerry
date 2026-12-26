@@ -6,7 +6,7 @@ files, and has extra support for Ultima Online (vanilla UOP/MUL clients and Mode
 
 ## Start here
 
-- For a game with its own asset files, [content boundaries](cli-reference.md#content-boundaries) can make updates smaller.
+- [Packaging game files](packaging-game-files.md): how to keep your files compressed on disk and still ship small updates.
 - [Quickstart](quickstart.md): download `chunkferry`, go from an empty folder to a published,
   signed channel, then publish, promote and roll back versions.
 - [SDK integration guide](sdk-integration.md): add ChunkFerry to a launcher: packages and format plugins, the

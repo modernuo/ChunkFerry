@@ -557,7 +557,7 @@ folder the client did not install (or whose `.chunkferry/state.json` was lost) a
 
 ## Content boundaries
 
-For an uncompressed file made of pieces (sprites, animations, models, map blocks), tell `build` where the pieces start. A
+For a file made of pieces (sprites, animations, models, map blocks), each uncompressed or compressed on its own, tell `build` where the pieces start. A
 piece that moved then costs nothing, and a changed one costs only itself. Two ways:
 
 - **A list beside the file.** For `art/sprites.bin`, have your tool write `art/sprites.bin.boundaries`: text, one start
@@ -572,13 +572,9 @@ piece that moved then costs nothing, and a changed one costs only itself. Two wa
 }
 ```
 
-Leave the pieces uncompressed, or compress each one on its own: a file compressed as a whole changes everywhere after its
-first change. Pieces smaller than 16 KiB are grouped. Offsets that do not fit the file fail the build. Without boundaries
+A file compressed as a whole changes everywhere after its first change, so boundaries cannot help there; see
+[packaging game files](packaging-game-files.md). Pieces smaller than 16 KiB are grouped. Offsets that do not fit the file fail the build. Without boundaries
 ChunkFerry finds cut points by content, which already handles most files.
-
-Game engines: ChunkFerry compresses downloads itself, so consider turning off the engine's own archive compression (in
-Unreal Engine, the packaging setting for compressed pak files) if the larger install is acceptable. An asset that changed
-inside a compressed archive usually has to be downloaded whole.
 
 ## Error and warning codes
 

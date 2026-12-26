@@ -34,8 +34,9 @@ A made-up 24 MB archive whose assets are put in a different order. With
 
 ## Where it does not help
 
-- **Data compressed inside the file.** A changed asset in a compressed archive has new bytes throughout, so patches find
-  nothing to reuse. This covers Unreal archives compressed with Oodle and the map pieces of ModernUO client packs.
+- **Changed assets that are compressed inside the file.** Unchanged ones cost nothing, but a changed asset usually has new
+  bytes throughout, so patches find little to reuse and it is downloaded whole. This covers Unreal archives compressed with
+  Oodle and the map pieces of ModernUO client packs. [Packaging game files](packaging-game-files.md) shows how to keep this small.
 - **Files the build does not know were dropped.** A renamed file is patched from its old name only when the release was built with
   the previous version's manifest, as `publish` does (`ReleaseBuildOptions.PreviousManifest` in the SDK).
 - **New content.** It has to be downloaded in any case.

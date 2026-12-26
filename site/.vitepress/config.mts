@@ -44,6 +44,7 @@ export default defineConfig({
         items: [
           { text: 'Quickstart', link: '/quickstart' },
           { text: 'SDK integration', link: '/sdk-integration' },
+          { text: 'Packaging game files', link: '/packaging-game-files' },
         ],
       },
       {
