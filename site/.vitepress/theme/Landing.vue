@@ -4,8 +4,8 @@ import { withBase } from 'vitepress'
 const github = 'https://github.com/modernuo/ChunkFerry'
 
 /**
- * Downloads include the manifest and the chunk lists. dev-docs/game-updates.md, except the Classic UO client:
- * dev-docs/benchmarks.md (wire + chunks.bin). `percent` is the download as a share of the changed files' size.
+ * Downloads include the manifest and the chunk lists. docs/game-updates.md, except the Classic UO client:
+ * docs/contributing/benchmarks.md (wire + chunks.bin). `percent` is the download as a share of the changed files' size.
  */
 const updates = [
   { name: 'YARG, one nightly build to the next', download: '0.2 MB', percent: 1, note: '37 MB of files changed. Made with Unity.' },
@@ -17,7 +17,7 @@ const updates = [
 ]
 
 const guides = [
-  { href: '/shard-owner-quickstart', title: 'You run a game or shard', text: 'Go from a folder of game files to a signed update channel, first on your own machine, then on your CDN.', cta: 'Read the quickstart' },
+  { href: '/quickstart', title: 'You run a game or shard', text: 'Go from a folder of game files to a signed update channel, first on your own machine, then on your CDN.', cta: 'Read the quickstart' },
   { href: '/sdk-integration', title: 'You build a launcher', text: 'Add the .NET SDK: patch, repair, verify, show progress, cancel and resume.', cta: 'Read the SDK guide' },
 ]
 const hosts = [
@@ -51,7 +51,7 @@ const chunks = [
           any game's files, with extra support for Ultima Online.
         </p>
         <p class="actions">
-          <a class="main" :href="withBase('/shard-owner-quickstart')">Start the quickstart</a>
+          <a class="main" :href="withBase('/quickstart')">Start the quickstart</a>
           <a :href="github">View on GitHub</a>
         </p>
       </div>
@@ -99,7 +99,7 @@ const chunks = [
           <p class="note">{{ u.note }}</p>
         </li>
       </ul>
-      <p class="source">Measured in December 2026 with real game files, including release metadata. <a :href="`${github}/blob/main/dev-docs/game-updates.md`">Game results</a>, <a :href="`${github}/blob/main/dev-docs/benchmarks.md`">Ultima Online results</a></p>
+      <p class="source">Measured in December 2026 with real game files, including release metadata. <a :href="withBase('/game-updates')">Game results</a>, <a :href="withBase('/contributing/benchmarks')">Ultima Online results</a></p>
     </section>
 
     <section class="start">

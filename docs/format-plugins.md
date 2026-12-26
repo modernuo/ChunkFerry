@@ -6,7 +6,7 @@ ships two: `uop-v1` (`ChunkFerry.Formats.Uop`, UO `.uop` containers) and `uopack
 ModernUO client packs).
 
 A plugin is needed only when the client must read a container by itself. If your own tool writes the file, let it tell the build
-where the pieces start instead: see [boundaries](../docs/cli-reference.md#content-boundaries).
+where the pieces start instead: see [boundaries](cli-reference.md#content-boundaries).
 
 ## Contract
 
@@ -85,4 +85,4 @@ other exception, any exception from `Detect`, or a list that does not tile the f
 Launchers add plugins to `PatchClientOptions.Formats`; the CLI registers both in
 `ChunkFerry.CLI/Formats/DefaultFormats.cs`. A new plugin needs: its package, a frozen id, tiling and Detect tests on
 synthetic files (plus real-data tests gated on an environment variable), a fuzz-style test for malformed input,
-and a [benchmark](benchmarks.md) row showing plugin wire bytes ≤ plain.
+and a [benchmark](contributing/benchmarks.md) row showing plugin wire bytes ≤ plain.

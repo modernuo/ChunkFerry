@@ -34,7 +34,7 @@ The channel URL is the channel root: `channel.json` and `versions/` sit directly
 
 ## Run it against the quickstart output
 
-Publish a first version to a local folder with the CLI (see the [shard-owner quickstart](../../docs/shard-owner-quickstart.md)):
+Publish a first version to a local folder with the CLI (see the [quickstart](../../docs/quickstart.md)):
 
 ```
 C:\work> chunkferry init shard --quickstart --source ./game --target dir:./cdn

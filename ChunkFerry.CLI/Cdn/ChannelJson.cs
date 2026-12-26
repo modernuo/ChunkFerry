@@ -40,7 +40,7 @@ public sealed class ChannelVersionInfo
     [JsonPropertyName("manifestSha256")]
     public required string ManifestSha256 { get; set; }
 
-    /// <summary>SHA-256 of the release's snapshot (dev-docs/release-format.md), which update packs rebuild. Only in <c>current</c>.</summary>
+    /// <summary>SHA-256 of the release's snapshot (docs/release-format.md), which update packs rebuild. Only in <c>current</c>.</summary>
     [JsonPropertyName("releaseSha256")]
     public string? ReleaseSha256 { get; set; }
 

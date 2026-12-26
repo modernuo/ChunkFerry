@@ -2,7 +2,7 @@
 
 This guide is for launcher developers: how to add ChunkFerry to a launcher so that it brings a player's game folder
 to the release a shard publishes. The shard owner's side (building, signing and publishing releases) is in the
-[shard owner quickstart](shard-owner-quickstart.md).
+[quickstart](quickstart.md).
 
 A runnable version of everything here is [samples/MinimalLauncher](../samples/MinimalLauncher/README.md). Its patch
 step is copied below unchanged (a test keeps the two identical).
@@ -245,7 +245,7 @@ and an `UpdateIfNotModified` file the player edited is kept (`FileDecision.SkipL
   existing folder.
 
 A "Repair" button is `RepairAsync` against the current release; offer `RestoreModified` as an explicit "reset my
-settings" choice. How owners choose what is managed is in the [quickstart](shard-owner-quickstart.md) and the
+settings" choice. How owners choose what is managed is in the [quickstart](quickstart.md) and the
 [CLI reference](cli-reference.md#managed-rules).
 
 ## Single and multi-range hosts

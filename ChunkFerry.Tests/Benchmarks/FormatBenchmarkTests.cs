@@ -10,14 +10,14 @@ using ChunkFerry.Tests.Formats.Uop;
 namespace ChunkFerry.Tests.Benchmarks;
 
 /// <summary>
-/// The delta benchmark over real data (manual), writing <c>dev-docs/benchmarks.md</c>.
+/// The delta benchmark over real data (manual), writing <c>docs/contributing/benchmarks.md</c>.
 /// Skipped unless <c>CHUNKFERRY_BENCH=1</c> (it takes minutes to hours).
 /// </summary>
 /// <remarks>
 /// Environment: <c>CHUNKFERRY_UO_PACKS</c> (root of the <c>classic-*</c> version folders; by default the current-format
 /// ones in <see cref="TestData.CurrentPackVersions"/>), <c>CHUNKFERRY_BENCH_PACKS</c> (optional comma-separated folder
 /// names to use instead), <c>CHUNKFERRY_BENCH_LEVEL</c>
-/// (zstd level, default 19), <c>CHUNKFERRY_BENCH_REPORT</c> (default <c>dev-docs/benchmarks.md</c> next to
+/// (zstd level, default 19), <c>CHUNKFERRY_BENCH_REPORT</c> (default <c>docs/contributing/benchmarks.md</c> next to
 /// <c>ChunkFerry.sln</c>), <c>CHUNKFERRY_BENCH_WORK</c> (scratch folder for the built releases, default a temp folder),
 /// <c>CHUNKFERRY_UO_CLIENT_OLD</c> + <c>CHUNKFERRY_UO_CLIENT</c> (a real UOP pair). The source folders are only read.
 /// Both tests share one run, which writes the whole report.
@@ -85,7 +85,7 @@ public sealed class FormatBenchmarkTests
             CultureInfo.InvariantCulture, out var l) ? l : 19;
         var reportPath = Environment.GetEnvironmentVariable("CHUNKFERRY_BENCH_REPORT") is { Length: > 0 } p
             ? Path.GetFullPath(p)
-            : Path.Combine(RepoRoot(), "dev-docs", "benchmarks.md");
+            : Path.Combine(RepoRoot(), "docs", "contributing", "benchmarks.md");
         // A new folder of this run's own, inside CHUNKFERRY_BENCH_WORK or the temp folder; only it is deleted afterwards,
         // never the user's folder or anything else in it.
         var workParent = Environment.GetEnvironmentVariable("CHUNKFERRY_BENCH_WORK") is { Length: > 0 } w

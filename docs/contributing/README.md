@@ -1,17 +1,18 @@
-# Developer documentation
+# Contributing
 
-For people working on ChunkFerry itself. If you want to *use* ChunkFerry, start with [docs/](../docs/README.md)
+For people working on ChunkFerry itself. If you want to *use* ChunkFerry, start with [docs/](../README.md)
 instead.
 
 | Page | What it covers |
 |---|---|
 | [Design](design.md) | Goals, non-goals, the 1.0 release criteria, and the design decisions as built. |
 | [Architecture](architecture.md) | Projects and dependency rules, the SDK by pipeline stage, the patch pipeline, the CLI. |
-| [Release format](release-format.md) | What is on the CDN: `channel.json`, `manifest.json.zst`, `chunks.bin.zst`, bundles, signatures, client state. |
-| [Format plugins](format-plugins.md) | The plugin contract, unit tiling, the `uop-v1` and `uopack-v1` plugins, writing a new one. |
 | [Testing](testing.md) | Test projects and infrastructure, crash tests, real-data tests, benchmarks, CI. |
 | [Benchmarks](benchmarks.md) | Generated delta measurements on real UO data (release criterion 5). |
-| [Game updates](game-updates.md) | What update packs and content boundaries save on real updates of other games, and where they do not help. |
+| [Release checklist](release-checklist.md) | Each 1.0 release criterion and its evidence, the owner-only release steps, sign-offs. |
+
+The [release format](../release-format.md), [format plugins](../format-plugins.md) and [game update results](../game-updates.md)
+are in the main documentation, because launcher and tool developers need them too.
 
 ## Getting started
 
@@ -23,7 +24,7 @@ dotnet test --output minimal
 dotnet run --project ChunkFerry.CLI -- --help
 ```
 
-## Contributing
+## Pull requests
 
 - **Branches and pull requests.** Work on a branch and open a pull request against `main`; pull requests are
   squash-merged, so the PR title becomes the commit on `main`. Use [Conventional Commits](https://www.conventionalcommits.org/)
@@ -32,7 +33,7 @@ dotnet run --project ChunkFerry.CLI -- --help
 - **Public API.** Every package records its public surface in `PublicAPI.Shipped.txt` / `PublicAPI.Unshipped.txt`.
   Adding or changing public API fails the build until the file is updated; keep the surface small, since it is
   frozen at 1.0.
-- **Changelog.** User-visible changes get a line under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
+- **Changelog.** User-visible changes get a line under `## [Unreleased]` in [CHANGELOG.md](../../CHANGELOG.md).
 - **Docs move with code.** A new command, exit code or error code needs its entry in `docs/` (the docs tests check
   commands and exit codes).
 

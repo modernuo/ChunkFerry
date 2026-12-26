@@ -5,7 +5,7 @@ terminal UI) for publishing. Players download only the parts of files that chang
 bucket; every release is signed with your key; an interrupted update resumes safely. It works with any
 game's files, and has extra support for Ultima Online (vanilla UOP/MUL clients and ModernUO client packs).
 
-- **Game and shard owners:** start with the [quickstart](docs/shard-owner-quickstart.md), then the hosting guide for your CDN.
+- **Game and shard owners:** start with the [quickstart](docs/quickstart.md), then the hosting guide for your CDN.
 - **Launcher developers:** read the [SDK integration guide](docs/sdk-integration.md) and the
   [MinimalLauncher sample](samples/MinimalLauncher/README.md).
 - **All documentation:** [chunkferry.dev](https://chunkferry.dev) or [docs/](docs/README.md), including [signing and keys](docs/signing-and-keys.md),
@@ -32,7 +32,6 @@ dotnet test --output minimal
 dotnet run --project ChunkFerry.CLI -- --help
 ```
 
-Contributors: [dev-docs/](dev-docs/README.md) covers the design, architecture, release format, format plugins and
-testing. Pull requests target `main` and are squash-merged.
+Contributors: [docs/contributing/](docs/contributing/README.md) covers the design, architecture and testing. Pull requests target `main` and are squash-merged.
 
 See [LICENSE](LICENSE).

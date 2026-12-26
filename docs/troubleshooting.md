@@ -47,7 +47,7 @@ Something the command needs is not set up:
 | `workspace.notFound` | No `chunkferry.workspace.json` in the folder or any parent. | `cd` into the workspace, pass `--workspace <folder>`, or run `chunkferry init`. |
 | `workspace.corrupt` | A workspace file does not parse. The message names it. | Restore the file from a backup or source control. |
 | `workspace.invalid` | `chunkferry.workspace.json` parses but a value is wrong. | Fix the field the message names. |
-| `credentials.missing` | No S3 credentials in the environment or the credential store, and no terminal to ask in. | Set `CHUNKFERRY_S3_ACCESS_KEY` and `CHUNKFERRY_S3_SECRET_KEY`, or run `publish` once in a terminal and save them. See [credentials](shard-owner-quickstart.md#credentials). |
+| `credentials.missing` | No S3 credentials in the environment or the credential store, and no terminal to ask in. | Set `CHUNKFERRY_S3_ACCESS_KEY` and `CHUNKFERRY_S3_SECRET_KEY`, or run `publish` once in a terminal and save them. See [credentials](quickstart.md#credentials). |
 | `signing.keyUnavailable` | The configured private key cannot be loaded (missing file, or a DPAPI key from another Windows user or machine). | Restore the key from your backup, or point `signing.keyPath` at it. |
 | `publish.profileMissing` | The channel has no publish profile, or `--target` names an unknown one. | Run `chunkferry init --endpoint ... --bucket ... --public-url ...`, or use `--target dir:<folder>`. |
 | `trust.keyInvalid` | A `--trusted-key` file is not an ECDSA P-256 public key. | Pass the `.pub.pem` file, not the private key. |
@@ -209,5 +209,18 @@ These are known behaviours of 1.0, not bugs to report:
   format plugin handles (`.uop` containers, client packs) twice, so that run is slower than later ones.
 - **FIFO and device files are not managed.** ChunkFerry does not manage named pipes (FIFOs) or device files inside an
   install.
+- **Files in use are detected on Windows only.** On Linux and macOS an open file does not block the check, so the update
+  proceeds while the game runs.
+- **Old versions on the CDN are never deleted.** Cleaning up the files of retired versions is manual.
+- **Publish a channel from one place.** Two people publishing the same channel at once can write the same `sequence`.
+- **The expected channel id is opt-in.** A launcher that does not set `ExpectedChannelId` accepts a `channel.json` signed
+  with the same key for another channel (`prod` served at the `beta` URL).
+- **A new install can be served an old release.** Replay protection is per install, so an install with no recorded
+  `sequence` (new, or its `state.json` was lost) accepts an older, validly signed `channel.json`. See the
+  [threat model](signing-and-keys.md#threat-model).
+- **No warning when a recognised file is chunked as a plain file.** A `.uop` or pack file that a plugin recognises but
+  cannot use (for example a damaged `.uop`) is still updated correctly, but downloads more, and `build` does not say so.
+  Errors that make the plugin fail outright do warn (`build.formatFallback`).
+- **The TUI publishes without asking again.** Submitting the Publish form publishes at once.
 - **An interrupted `promote --force` is not recovered automatically.** It leaves a `.promote-backup-<id>` folder in
   the target channel's `versions/`; see [Promote interrupted](#promote-interrupted) for the manual recovery.

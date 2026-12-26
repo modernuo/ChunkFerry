@@ -1,4 +1,4 @@
-# Shard owner quickstart
+# Quickstart
 
 This guide takes you from an empty folder to a published, signed update channel that your players' launcher can
 patch from. It uses only the `chunkferry` tool. Every command output below is from a real run (Windows, paths

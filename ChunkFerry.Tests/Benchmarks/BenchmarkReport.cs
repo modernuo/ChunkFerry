@@ -7,7 +7,7 @@ namespace ChunkFerry.Tests.Benchmarks;
 /// <param name="CompressionLevel">zstd level of every build in the run.</param>
 public sealed record BenchmarkEnvironment(DateTime DateUtc, string Machine, int Cores, int CompressionLevel, string? GitCommit);
 
-/// <summary>Writes <c>dev-docs/benchmarks.md</c>, the delta benchmark report.</summary>
+/// <summary>Writes <c>docs/contributing/benchmarks.md</c>, the delta benchmark report.</summary>
 public static class BenchmarkReport
 {
     public const string Command =
