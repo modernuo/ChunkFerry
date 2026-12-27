@@ -169,6 +169,40 @@ internal static class PatchPlanner
         return Build(plan.Release, plan.Staged, deletes, plan.Decisions, plan.Warnings, FetchOptions(plan));
     }
 
+    /// <summary>
+    /// The plan without the staged files and deletes in <paramref name="kept"/> (path → its new decision): player files
+    /// found changed just before the commit. The fetch is left as it was, because it has already run.
+    /// </summary>
+    public static PatchPlan WithKeptFiles(PatchPlan plan, IReadOnlyDictionary<string, FileDecision> kept)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(kept);
+        if (kept.Count == 0) return plan;
+        var staged = plan.Staged.Where(f => !kept.ContainsKey(f.File.Path)).ToList();
+        var deletes = plan.Deletes.Where(p => !kept.ContainsKey(p)).ToList();
+        var decisions = new Dictionary<string, FileDecision>(plan.Decisions, StringComparer.Ordinal);
+        foreach (var (path, decision) in kept)
+        {
+            if (decisions.ContainsKey(path)) decisions[path] = decision;
+        }
+        return new PatchPlan
+        {
+            Release = plan.Release,
+            Staged = staged,
+            Deletes = deletes,
+            RemotePlacements = plan.RemotePlacements,
+            Fetch = plan.Fetch,
+            Decisions = decisions,
+            Summary = plan.Summary with
+            {
+                FilesToUpdate = staged.Count,
+                FilesToDelete = deletes.Count,
+                FilesSkipped = plan.Summary.FilesSkipped + kept.Count,
+            },
+            Warnings = plan.Warnings,
+        };
+    }
+
     private static FetchPlannerOptions FetchOptions(PatchPlan plan) =>
         plan.Fetch.Options ?? throw new InvalidOperationException("The plan's fetch has no planner options.");
 
@@ -209,7 +243,7 @@ internal static class PatchPlanner
     }
 
     /// <summary>The engine's recorded hash for the path, else the manifest's <see cref="ReleaseFile.BaseHash"/>.</summary>
-    private static bool TryGetBaseHash(InstallState state, ReleaseFile file, out Hash256 hash)
+    internal static bool TryGetBaseHash(InstallState state, ReleaseFile file, out Hash256 hash)
     {
         if (state.OriginalHashes.TryGetValue(file.Path, out var recorded) && TryParse(recorded, out hash))
             return true;

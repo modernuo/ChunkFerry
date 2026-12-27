@@ -113,7 +113,9 @@ public sealed class PatchEngineV2Tests
 
         var result = await s.Engine(hook, maxConcurrency: 1).PatchAsync(s.Install, s.R2, null, None);
 
-        s.AssertTree(s.V2Files);
+        // v2 no longer has orig.bin, but the player's edit is kept.
+        s.AssertTree(new Dictionary<string, byte[]>(s.V2Files) { ["orig.bin"] = TestTrees.Random(s.V1Files["orig.bin"].Length, 99) });
+        Assert.Contains(result.Warnings, w => w.Code == PatchWarningCodes.DroppedFileKept && w.Path == "orig.bin");
         var renamed = s.R2.Chunks.GetFileChunks(s.FileIndex(s.R2, EngineScenario.RenamedPath)).ToArray();
         Assert.NotEmpty(renamed.Intersect(result.FetchedChunks));
         // The demoted slots joined the main fetch (Replan); the file-level refetch safety net was not needed.
@@ -140,9 +142,38 @@ public sealed class PatchEngineV2Tests
         var result = await s.Engine(time: time).PatchAsync(s.Install, s.R2, progress, None);
 
         Assert.Equal(0, hashed); // the stale entry was trusted by the index...
-        s.AssertTree(s.V2Files); // ...but the local copy's re-hash caught it
+        // ...but the local copy's re-hash caught it, and the edited file is not deleted
+        s.AssertTree(new Dictionary<string, byte[]>(s.V2Files) { ["orig.bin"] = TestTrees.Random(s.V1Files["orig.bin"].Length, 98) });
         var renamed = s.R2.Chunks.GetFileChunks(s.FileIndex(s.R2, EngineScenario.RenamedPath)).ToArray();
         Assert.Subset(result.FetchedChunks.ToHashSet(), renamed.ToHashSet());
+    }
+
+    [Theory]
+    [InlineData(UpdateStrategy.CreateOnly, false)]
+    [InlineData(UpdateStrategy.UpdateIfNotModified, false)]
+    [InlineData(UpdateStrategy.UpdateIfNotModified, true)]
+    public async Task Patch_PlayerFileWrittenDuringTheDownload_IsKept(UpdateStrategy strategy, bool installed)
+    {
+        using var s = await EngineScenario.CreateAsync();
+        (string, UpdateStrategy)[] overrides = [("orig.bin", UpdateStrategy.Delete), ("old.bin", UpdateStrategy.Delete), ("player.ini", strategy)];
+        s.Fx.Tree.Add("player.ini", "first"u8.ToArray());
+        await s.Fx.BuildAsync("3.0", strategyOverrides: overrides);
+        s.Fx.Tree.Add("player.ini", "second"u8.ToArray());
+        await s.Fx.BuildAsync("4.0", strategyOverrides: overrides);
+        await s.Engine().PatchAsync(s.Install, installed ? await s.LoadAsync("3.0") : s.R1, null, None);
+        var hook = new ActionHook((point, hit) =>
+        {
+            if (point == FaultPoints.FileVerified && hit == 1) File.WriteAllText(s.Full("player.ini"), "mine");
+        });
+
+        var release = await s.LoadAsync("4.0");
+        var result = await s.Engine(hook).PatchAsync(s.Install, release, null, None);
+
+        Assert.Equal("mine", File.ReadAllText(s.Full("player.ini")));
+        Assert.Contains(result.Warnings, w => w.Path == "player.ini");
+        // The next run neither trusts a wrong cache entry nor overwrites it.
+        await s.Engine().PatchAsync(s.Install, release, null, None);
+        Assert.Equal("mine", File.ReadAllText(s.Full("player.ini")));
     }
 
     [Fact]

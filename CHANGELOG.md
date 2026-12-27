@@ -132,7 +132,7 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   `UpdateIfNotModified` for files the player may edit.
 - Files removed from a release are deleted from players' installs, also when a player skips versions, and the
   folders those deletes empty are removed. Only files the client installed itself and that are unchanged since are
-  deleted; a file the player edited or added is kept.
+  deleted; a file the player edited or added is kept, also when they edit it while the update is downloading.
 - `repair` (and `RepairAsync`) re-hashes every managed file, restores the ones that are missing or damaged, and
   leaves unmanaged files byte-for-byte unchanged. Player-edited files are kept unless the player asks to restore them
   (`--restore-modified`, `RepairOptions.RestoreModified`).

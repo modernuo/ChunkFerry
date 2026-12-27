@@ -805,6 +805,7 @@ wrong: the files are still byte-identical to the release.
 | Code | Meaning |
 |---|---|
 | `dropped-file-kept` | The release no longer has this file, but it was modified locally, so it was kept. Later updates leave it alone. |
+| `changed-during-update` | The player created or edited this `CreateOnly` or `UpdateIfNotModified` file while the update ran, so it was kept. |
 | `delete-target-is-directory` | A delete entry names a directory; directories are never deleted, so it was skipped. |
 | `format-not-registered` | The release cut files with a format this client does not have; they are indexed as plain files (only delta efficiency is lost). Once per format id, with no `path`: the message names the format. |
 | `format-plugin-failed` | A format plugin failed on the local file in `path` (an exception or a chunk list that does not cover the file); it is indexed as a plain file and not cached, so the plugin is tried again next time. |

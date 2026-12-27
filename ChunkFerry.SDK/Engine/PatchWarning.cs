@@ -27,6 +27,9 @@ public static class PatchWarningCodes
     /// </summary>
     public const string DroppedFileKept = "dropped-file-kept";
 
+    /// <summary>A <c>CreateOnly</c> or <c>UpdateIfNotModified</c> file was created or edited while the update ran, so it was kept.</summary>
+    public const string ChangedDuringUpdate = "changed-during-update";
+
     /// <summary>
     /// The release uses a format plugin this client has not registered: its files were indexed as plain files, so
     /// fewer local bytes are reused, but the patch is still exact. Emitted once per format id, with an empty path.
