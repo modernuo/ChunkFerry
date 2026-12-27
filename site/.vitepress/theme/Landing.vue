@@ -19,6 +19,7 @@ const updates = [
 const guides = [
   { href: '/quickstart', title: 'You run a game or shard', text: 'Go from a folder of game files to a signed update channel, first on your own machine, then on your CDN.', cta: 'Read the quickstart' },
   { href: '/sdk-integration', title: 'You build a launcher', text: 'Add the .NET SDK: patch, repair, verify, show progress, cancel and resume.', cta: 'Read the SDK guide' },
+  { href: '/preparing-assets', title: 'You make the game files', text: 'Smaller textures, sound and models for a small first download, and files packed so that updates stay small.', cta: 'Prepare your assets' },
 ]
 const hosts = [
   { href: '/hosting-cloudflare-r2', name: 'Cloudflare R2' },
@@ -99,6 +100,10 @@ const chunks = [
           <p class="note">{{ u.note }}</p>
         </li>
       </ul>
+      <p>
+        How your game packs its assets decides how small updates get. <code>chunkferry analyze</code> compares two versions of your
+        game and lists the files that cost players most. <a :href="withBase('/packaging-game-files')">How to pack game files</a>
+      </p>
       <p class="source">Measured in December 2026 with real game files, including release metadata. <a :href="withBase('/game-updates')">Game results</a>, <a :href="withBase('/contributing/benchmarks')">Ultima Online results</a></p>
     </section>
 
@@ -127,9 +132,11 @@ chunkferry patch --url ./cdn/prod --install ./install \
       <h2>Built for updates that go wrong</h2>
       <dl>
         <div><dt>A hacked bucket</dt><dd>Launchers refuse anything not signed with a key they were built to trust. <a :href="withBase('/signing-and-keys')">How signing works</a></dd></div>
-        <div><dt>A dropped connection</dt><dd>The next run carries on from the last checkpoint. The installed game is not touched until everything is downloaded and checked.</dd></div>
+        <div><dt>A bad release</dt><dd>Publish the files of an earlier version again as a new one. Players download only what differs. <a :href="withBase('/quickstart#go-back-to-an-earlier-version')">How to take back a release</a></dd></div>
+        <div><dt>An old release served again</dt><dd>A game that updates from your channel only goes forward, even when the old release has a valid signature.</dd></div>
+        <div><dt>A dropped connection or a crash</dt><dd>The next run carries on from the last checkpoint. The installed game is not touched until everything is downloaded and checked, and an interrupted last step is finished on the next run.</dd></div>
         <div><dt>A damaged install</dt><dd>Repair checks every file in the release and downloads only what is missing or wrong.</dd></div>
-        <div><dt>A player's own files</dt><dd>Settings, profiles and screenshots outside the release are never read, changed or deleted.</dd></div>
+        <div><dt>A player's own files</dt><dd>Settings, profiles and screenshots outside the release are never changed or deleted. Files you stop shipping are removed, unless the player edited them.</dd></div>
       </dl>
     </section>
 
@@ -199,7 +206,7 @@ section { padding-block: clamp(44px, 6vw, 84px); }
 .updates .figure strong { font-size: clamp(34px, 4vw, 48px); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; display: block; margin-top: 8px; }
 .bar { height: 14px; margin-block: 14px 10px; border-radius: 3px; background: var(--vp-c-brand-soft); overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--ferry); }
-section .source { max-width: none; }
+section .source { max-width: none; margin-top: 16px; }
 .note, .source { font-size: 15px; color: var(--vp-c-text-2); }
 
 .start { background: var(--deep); color: #eef8f7; }
@@ -211,7 +218,8 @@ section .source { max-width: none; }
 dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 56px; margin-top: 26px; }
 dt { font-size: 20px; font-weight: 800; } dd { margin: 4px 0 0; max-width: 54ch; }
 
-.guides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding-top: 0; }
+.guides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding-top: 0; }
+.guides h2 { font-size: clamp(24px, 2.4vw, 28px); }
 .guides a { padding: clamp(24px, 3vw, 36px); border-radius: 10px; background: var(--sky); color: var(--on-sky); text-decoration: none; }
 .guides span { display: inline-block; margin-top: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
