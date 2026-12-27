@@ -259,6 +259,109 @@ public class JournalReplayerTests : IDisposable
         Assert.Null((await InstallState.LoadAsync(Root, Ct)).State.Version);
     }
 
+    /// <summary>The standard journal, with b.bin (existing) and d.bin (new) as files the player may edit.</summary>
+    private static CommitJournal Protect(CommitJournal journal) => journal with
+    {
+        Moves = [.. journal.Moves.Select(m => m.To switch
+        {
+            "b.bin" => m with { Replaces = HashOf(Old("b.bin")) },
+            "d.bin" => m with { Replaces = JournalMove.Absent },
+            _ => m,
+        })],
+        State = journal.State with
+        {
+            OriginalHashes = journal.Moves.ToDictionary(m => m.To, m => m.Sha256, StringComparer.OrdinalIgnoreCase),
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(CrashPoints))]
+    public async Task Recovery_KeepsPlayerFilesChangedAfterTheCrash(string point, int k)
+    {
+        var journal = Protect(await ArrangeAsync());
+        await CommitJournalStore.WriteAsync(Root, journal, Ct);
+        if (k > 0)
+            await Assert.ThrowsAsync<SimulatedCrash>(() => JournalReplayer.ReplayAsync(Root, journal, null, new CrashAt(point, k)));
+        Write("b.bin", "player b");
+        Write("d.bin", "player d");
+        var warnings = new List<PatchWarning>();
+
+        // The recovery itself is interrupted once more.
+        await Assert.ThrowsAsync<SimulatedCrash>(() =>
+            JournalReplayer.ReplayIfPresentAsync(Root, null, new List<PatchWarning>(), new CrashAt(FaultPoints.StateSaved, 1)));
+        var result = await JournalReplayer.ReplayIfPresentAsync(Root, null, warnings);
+
+        Assert.Empty(result!.Inconsistent);
+        Assert.Equal("player b", ReadOrNull("b.bin"));
+        Assert.Equal("player d", ReadOrNull("d.bin"));
+        Assert.Equal(New("data/a.bin"), ReadOrNull("data/a.bin"));
+        Assert.Equal(["b.bin", "d.bin"], warnings.Select(w => w.Path));
+        Assert.All(warnings, w => Assert.Equal(PatchWarningCodes.ChangedDuringUpdate, w.Code));
+        var (state, _) = await InstallState.LoadAsync(Root, Ct);
+        Assert.Equal("2.0", state.Version);
+        Assert.False(File.Exists(InstallLayout.JournalPath(Root)));
+    }
+
+    [Theory]
+    [MemberData(nameof(CrashPoints))]
+    public async Task Recovery_ReplacesProtectedFilesThePlayerDidNotTouch(string point, int k)
+    {
+        var journal = Protect(await ArrangeAsync());
+        await CommitJournalStore.WriteAsync(Root, journal, Ct);
+        if (k > 0)
+            await Assert.ThrowsAsync<SimulatedCrash>(() => JournalReplayer.ReplayAsync(Root, journal, null, new CrashAt(point, k)));
+        var warnings = new List<PatchWarning>();
+
+        await JournalReplayer.ReplayIfPresentAsync(Root, null, warnings);
+
+        Assert.Empty(warnings);
+        await AssertFullyNewAsync();
+    }
+
+    [Fact]
+    public async Task Recovery_KeptFile_KeepsItsPreviousBaseHash()
+    {
+        var journal = Protect(await ArrangeAsync());
+        var (v1, _) = await InstallState.LoadAsync(Root, Ct);
+        await (v1 with { OriginalHashes = new Dictionary<string, string> { ["b.bin"] = Hash } }).SaveAsync(Root, Ct);
+        await CommitJournalStore.WriteAsync(Root, journal, Ct);
+        Write("b.bin", "player b");
+        Write("d.bin", "player d");
+
+        await JournalReplayer.ReplayIfPresentAsync(Root, null, new List<PatchWarning>());
+
+        var (state, _) = await InstallState.LoadAsync(Root, Ct);
+        Assert.Equal(Hash, state.OriginalHashes["b.bin"]);
+        Assert.False(state.OriginalHashes.ContainsKey("d.bin"));
+    }
+
+    [Fact]
+    public async Task Recovery_AfterTheStateWasSaved_KeepsAFileCreatedAtADeletedPath()
+    {
+        var journal = await ArrangeAsync();
+        journal = journal with { State = journal.State with { UpdatedUtc = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc) } };
+        await CommitJournalStore.WriteAsync(Root, journal, Ct);
+        await Assert.ThrowsAsync<SimulatedCrash>(() =>
+            JournalReplayer.ReplayAsync(Root, journal, null, new CrashAt(FaultPoints.StateSaved, 1)));
+        Write("gone.bin", "player");
+
+        await JournalReplayer.ReplayIfPresentAsync(Root, null, new List<PatchWarning>());
+
+        Assert.Equal("player", ReadOrNull("gone.bin"));
+    }
+
+    [Fact]
+    public async Task Journal_WritesReplacesOnlyWhenSet()
+    {
+        await CommitJournalStore.WriteAsync(Root, Protect(await ArrangeAsync()), Ct);
+
+        using var json = JsonDocument.Parse(await File.ReadAllBytesAsync(InstallLayout.JournalPath(Root), Ct));
+        var moves = json.RootElement.GetProperty("Moves").EnumerateArray().ToList();
+        Assert.Equal(1, json.RootElement.GetProperty("Schema").GetInt32()); // older clients must still replay it
+        Assert.False(moves[0].TryGetProperty("Replaces", out _));
+        Assert.Equal("absent", moves[3].GetProperty("Replaces").GetString());
+    }
+
     [Fact]
     public async Task Replay_InconsistentMove_RecordsNoBaseHashForIt()
     {
@@ -291,6 +394,8 @@ public class JournalReplayerTests : IDisposable
         "move-and-delete",
         "state:../evil",
         "sha:xyz",
+        "replaces:xyz",
+        "old-name:../evil",
     ];
 
     private static CommitJournal Hostile(CommitJournal journal, string kind)
@@ -306,6 +411,8 @@ public class JournalReplayerTests : IDisposable
             "move-and-delete" => journal with { Deletes = [.. journal.Deletes, "DATA/A.BIN"] },
             "state" => journal with { State = journal.State with { ManagedFiles = [value] } },
             "sha" => journal with { Moves = [first with { Sha256 = value }, .. journal.Moves.Skip(1)] },
+            "old-name" => journal with { OldNames = [value] },
+            "replaces" => journal with { Moves = [first with { Replaces = value }, .. journal.Moves.Skip(1)] },
             _ => throw new ArgumentException(kind),
         };
     }

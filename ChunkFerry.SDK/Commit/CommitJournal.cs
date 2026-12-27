@@ -10,12 +10,20 @@ namespace ChunkFerry.SDK.Commit;
 
 /// <param name="From">Install-relative staged file, always <c>.chunkferry/staging/fNNNNNN.part</c>.</param>
 /// <param name="Sha256">Hex SHA-256, verified before the journal was written.</param>
-internal sealed record JournalMove(string From, string To, string Sha256);
+/// <param name="Replaces">Only for a file the player may edit: the hex SHA-256 of the file on disk when the journal was
+/// written, or <see cref="Absent"/>. Recovery keeps a file that is neither this nor the new one. Older clients ignore it.</param>
+internal sealed record JournalMove(string From, string To, string Sha256,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Replaces = null)
+{
+    public const string Absent = "absent";
+}
 
 /// <summary>
 /// <c>.chunkferry/journal.json</c>: everything needed to finish a commit after a crash. Once it exists the commit
 /// always runs to completion.
 /// </summary>
+/// <param name="OldNames">Installed files the release lists in another letter case or Unicode form. Deleted after the
+/// moves, where the disk holds both spellings. Null when there are none; older clients ignore it.</param>
 internal sealed record CommitJournal(
     int Schema,
     string Version,
@@ -23,7 +31,8 @@ internal sealed record CommitJournal(
     IReadOnlyList<JournalMove> Moves,
     IReadOnlyList<string> Deletes,
     InstallState State,
-    ManagedSet Managed)
+    ManagedSet Managed,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? OldNames = null)
 {
     public const int CurrentSchema = 1;
 }
@@ -133,6 +142,8 @@ internal static partial class CommitJournalStore
                     return Fail($"unsafe move target '{move.To}': {reason}", out problem);
                 if (!Sha256Pattern().IsMatch(move.Sha256))
                     return Fail($"bad SHA-256 for '{move.To}'", out problem);
+                if (move.Replaces is { } replaces && replaces != JournalMove.Absent && !Sha256Pattern().IsMatch(replaces))
+                    return Fail($"bad replaced SHA-256 for '{move.To}'", out problem);
                 if (!sources.Add(move.From)) return Fail($"duplicate move source '{move.From}'", out problem);
                 if (!targets.Add(move.To)) return Fail($"duplicate move target '{move.To}'", out problem);
             }
@@ -144,6 +155,12 @@ internal static partial class CommitJournalStore
                     return Fail($"unsafe delete '{delete}': {reason}", out problem);
                 if (targets.Contains(delete)) return Fail($"'{delete}' is both moved and deleted", out problem);
                 if (!deletes.Add(delete)) return Fail($"duplicate delete '{delete}'", out problem);
+            }
+
+            foreach (var old in journal.OldNames ?? [])
+            {
+                if (!IsContainedManifestPath(installRoot, old, out var reason))
+                    return Fail($"unsafe old name '{old}': {reason}", out problem);
             }
 
             if (journal.Managed is null) return Fail("no managed set", out problem);

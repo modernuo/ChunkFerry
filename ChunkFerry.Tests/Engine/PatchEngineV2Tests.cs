@@ -176,6 +176,31 @@ public sealed class PatchEngineV2Tests
         Assert.Equal("mine", File.ReadAllText(s.Full("player.ini")));
     }
 
+    [Theory]
+    [InlineData(UpdateStrategy.CreateOnly, false)]
+    [InlineData(UpdateStrategy.UpdateIfNotModified, false)]
+    [InlineData(UpdateStrategy.UpdateIfNotModified, true)]
+    public async Task Patch_PlayerFileWrittenAfterACrashDuringTheCommit_IsKept(UpdateStrategy strategy, bool installed)
+    {
+        using var s = await EngineScenario.CreateAsync();
+        (string, UpdateStrategy)[] overrides = [("orig.bin", UpdateStrategy.Delete), ("old.bin", UpdateStrategy.Delete), ("player.ini", strategy)];
+        s.Fx.Tree.Add("player.ini", "first"u8.ToArray());
+        await s.Fx.BuildAsync("3.0", strategyOverrides: overrides);
+        s.Fx.Tree.Add("player.ini", "second"u8.ToArray());
+        await s.Fx.BuildAsync("4.0", strategyOverrides: overrides);
+        await s.Engine().PatchAsync(s.Install, installed ? await s.LoadAsync("3.0") : s.R1, null, None);
+        var release = await s.LoadAsync("4.0");
+        await Assert.ThrowsAsync<SimulatedCrash>(() =>
+            s.Engine(HookAt.Crash(FaultPoints.JournalWritten, 1)).PatchAsync(s.Install, release, null, None));
+        File.WriteAllText(s.Full("player.ini"), "mine");
+
+        var result = await s.Engine().PatchAsync(s.Install, release, null, None);
+
+        Assert.Equal("mine", File.ReadAllText(s.Full("player.ini")));
+        Assert.Contains(result.Warnings, w => w.Path == "player.ini" && w.Code == PatchWarningCodes.ChangedDuringUpdate);
+        Assert.Equal("4.0", (await InstallState.LoadAsync(s.Install, None)).State.Version);
+    }
+
     [Fact]
     public async Task Patch_Cancelled_BeforeJournal_NothingCommitted_ThenResumes()
     {

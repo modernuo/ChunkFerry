@@ -122,9 +122,11 @@ The managed set is what a release owns: either exactly the listed files (packs),
 (vanilla UO, where player files sit next to client files). The client never reads for repair, writes or deletes
 outside it, except its own `.chunkferry/` directory. It deletes only tombstoned files inside the managed scope
 (tombstones carry forward, so version jumps still remove dropped files) and files that block a new managed path
-that this install previously managed, and either only while its content is exactly what the client installed: a file
-the player edited or added is never deleted. Every path goes through `ManifestPath` validation; one bad path rejects the
-whole manifest.
+that this install previously managed, plus, where the disk holds both, the old spelling of a path renamed only in letter
+case or Unicode form (the builder writes no tombstone for that; the client finds it in its own state). It deletes any of
+these only while its content is exactly what the client installed: a file the player edited or added is never deleted.
+Every path goes through `ManifestPath` validation; one bad path rejects the whole manifest, and so do two paths that
+differ only in letter case or Unicode normalization (`ManifestPath.PortableComparer`).
 
 ### Format plugins
 
@@ -147,9 +149,11 @@ Plugins only pay off if the pack converter (in ClassicUO, not this repository) k
 
 Downloads stage under `.chunkferry/staging/` on the install volume. Before the first rename, a commit journal lists
 every pending `(staged → final)` move; on start a present journal is replayed to completion before anything else
-reads the install. A disk-space preflight runs before downloading. Network requests retry with exponential backoff
-and jitter. Staged data is flushed to disk and recorded about every 16 MiB or 2 seconds and on cancellation, so a
-re-run resumes from there. All staged data is flushed before the journal is written.
+reads the install. For a file the player may edit (`CreateOnly`, `UpdateIfNotModified`) the journal also records what was
+on disk, so the replay keeps a file that was edited or created after the crash. A disk-space preflight runs before
+downloading. Network requests retry with exponential backoff and jitter. Staged data is flushed to disk and recorded
+about every 16 MiB or 2 seconds and on cancellation, so a re-run resumes from there. All staged data is flushed before
+the journal is written.
 
 ### Platform and dependencies
 

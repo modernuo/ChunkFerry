@@ -596,7 +596,9 @@ entries, "tombstones", carried forward across releases so a version jump still r
 installed managed file that blocks a new managed path. Either way it deletes a file only while its content is exactly
 what the client installed. A file the player edited or added is never deleted: an edited file you drop is kept with
 warning `dropped-file-kept`, and one in the way of a new folder stops the update until the player moves it. Files in a
-folder the client did not install (or whose `.chunkferry/state.json` was lost) are not deleted either. See [the managed set](contributing/design.md#managed-set).
+folder the client did not install (or whose `.chunkferry/state.json` was lost) are not deleted either. When a release changes only the letter case of a name (`Art.bin` to
+`art.bin`), Linux players get the new file and lose the old one under the same conditions; on Windows and macOS both
+names are one file, which stays. See [the managed set](contributing/design.md#managed-set).
 
 ## Content boundaries
 
@@ -819,7 +821,7 @@ wrong: the files are still byte-identical to the release.
 | Code | Meaning |
 |---|---|
 | `dropped-file-kept` | The release no longer has this file, but it was modified locally, so it was kept. Later updates leave it alone. |
-| `changed-during-update` | The player created or edited this `CreateOnly` or `UpdateIfNotModified` file while the update ran, so it was kept. |
+| `changed-during-update` | The player created or edited this `CreateOnly` or `UpdateIfNotModified` file while the update ran, or before the next run finished an interrupted one, so it was kept. |
 | `delete-target-is-directory` | A delete entry names a directory; directories are never deleted, so it was skipped. |
 | `format-not-registered` | The release cut files with a format this client does not have; they are indexed as plain files (only delta efficiency is lost). Once per format id, with no `path`: the message names the format. |
 | `format-plugin-failed` | A format plugin failed on the local file in `path` (an exception or a chunk list that does not cover the file); it is indexed as a plain file and not cached, so the plugin is tried again next time. |

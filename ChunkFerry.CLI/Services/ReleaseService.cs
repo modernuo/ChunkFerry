@@ -1136,7 +1136,7 @@ public sealed class ReleaseService : IReleaseService
     {
         if (next is null || !ReleaseValidator.IsValidVersion(live)
             || await TryReadManifestAsync(manager.GetManifestPath(channel, live)) is not { } current) return null;
-        var listed = next.Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var listed = next.Files.Select(f => f.Path).ToHashSet(ManifestPath.PortableComparer);
         var left = current.Files.Where(f => f.Strategy != UpdateStrategy.Delete && !listed.Contains(f.Path)).Select(f => f.Path).ToList();
         if (left.Count == 0) return null;
         const int examples = 3;

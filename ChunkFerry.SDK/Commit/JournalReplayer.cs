@@ -44,7 +44,7 @@ public sealed class UnsafeCommitJournalException(string path)
 }
 
 /// <summary>
-/// Applies a commit journal idempotently in this order: deletes, moves, install state, staging removal, journal
+/// Applies a commit journal idempotently in this order: deletes, moves, old names, install state, staging removal, journal
 /// deletion. Replaying after a crash at any point converges; once the journal exists there is no cancellation.
 /// </summary>
 /// <remarks>
@@ -100,7 +100,8 @@ internal static class JournalReplayer
     /// </summary>
     /// <param name="time">Clock for the chunk cache's racy-entry rule.</param>
     /// <param name="recovering">The journal is from an earlier run: files may have changed since they were verified, so
-    /// moves are hashed again and a delete whose file no longer matches its recorded hash is skipped.</param>
+    /// moves are hashed again, and a file the player changed since (<see cref="JournalMove.Replaces"/>, or a delete whose
+    /// file no longer matches its recorded hash) is kept.</param>
     /// <exception cref="InvalidDataException">The journal is invalid; nothing was changed.</exception>
     /// <exception cref="UnsafeCommitJournalException">A delete is outside the managed files; nothing was changed.</exception>
     /// <exception cref="InstallPathConflictException">A move target is blocked; the journal is kept.</exception>
@@ -150,9 +151,14 @@ internal static class JournalReplayer
         var (previous, _) = await InstallState.LoadAsync(installRoot, CancellationToken.None).ConfigureAwait(false);
         int moved = 0, alreadyApplied = 0, deleted = 0;
         var inconsistent = new List<string>();
+        var kept = new List<string>();
+        // Once the state is saved every delete was done: a file there now is the player's.
+        var stateSaved = recovering && previous.UpdatedUtc is { } savedAt && savedAt == journal.State.UpdatedUtc
+            && previous.ManifestSha256 == journal.State.ManifestSha256;
+        var deletes = stateSaved ? [] : journal.Deletes;
 
         // Deletes first: a file replaced by a same-named directory must be gone before the move.
-        foreach (var delete in journal.Deletes)
+        foreach (var delete in deletes)
         {
             var path = ManifestPath.Resolve(installRoot, delete);
             if (InstallPathGuard.FindLink(installRoot, delete, includeLeaf: true) is { } link)
@@ -196,6 +202,13 @@ internal static class JournalReplayer
                     PatchWarningCodes.LinkInPath));
                 inconsistent.Add(move.To);
             }
+            else if (recovering && ChangedByPlayer(to, move))
+            {
+                warnings?.Add(new PatchWarning(move.To, $"Kept '{move.To}': it was changed after the update was interrupted.",
+                    PatchWarningCodes.ChangedDuringUpdate));
+                // The staged file is still there: it was never installed, so its hash is not the base of the player's file.
+                if (File.Exists(from)) kept.Add(move.To);
+            }
             else if (File.Exists(from) && (!recovering || FileHash.Matches(from, move.Sha256)))
             {
                 EnsureTargetUsable(installRoot, move.To, to);
@@ -216,16 +229,41 @@ internal static class JournalReplayer
             hook?.At(FaultPoints.Move);
         }
 
+        if (!stateSaved && journal.OldNames is { Count: > 0 } oldNames)
+        {
+            var current = new Dictionary<string, string>(ManifestPath.PortableComparer);
+            foreach (var path in journal.State.ManagedFiles) current.TryAdd(path, path);
+            foreach (var old in oldNames)
+            {
+                // The new file must be there under its own name, or the two names could be one file.
+                if (current.TryGetValue(old, out var now) && !InstallPathGuard.ExistsWithExactName(installRoot, now)) continue;
+                var path = ManifestPath.Resolve(installRoot, old);
+                if (!File.Exists(path) || !InstallPathGuard.ExistsWithExactName(installRoot, old)
+                    || InstallPathGuard.IsLinkOrUnderLink(installRoot, old)
+                    || !previous.OriginalHashes.TryGetValue(old, out var installed)) continue;
+                if (!FileHash.Matches(path, installed))
+                {
+                    warnings?.Add(new PatchWarning(old, $"Kept '{old}': the release no longer has it, but it was modified locally.",
+                        PatchWarningCodes.DroppedFileKept));
+                    continue;
+                }
+                ClearReadOnly(path);
+                File.Delete(path);
+                deleted++;
+                PruneEmptyParents(installRoot, old);
+            }
+        }
+
         // The moves and deletes must be durable before the state records the new version and the journal goes.
         if (!OperatingSystem.IsWindows())
-            DirectorySync.FlushAll(journal.Deletes.Concat(journal.Moves.Select(m => m.To))
+            DirectorySync.FlushAll(journal.Deletes.Concat(journal.Moves.Select(m => m.To)).Concat(journal.OldNames ?? [])
                 .Select(p => Path.GetDirectoryName(ManifestPath.Resolve(installRoot, p))!));
 
         // Uncommitted moves keep their previous base hash, if any: the new one describes bytes that are not on disk.
-        var state = inconsistent.Count == 0 ? journal.State : journal.State with
+        var state = inconsistent.Count + kept.Count == 0 ? journal.State : journal.State with
         {
-            Version = null,
-            OriginalHashes = WithPreviousHashes(journal.State.OriginalHashes, inconsistent, previous),
+            Version = inconsistent.Count == 0 ? journal.State.Version : null,
+            OriginalHashes = WithPreviousHashes(journal.State.OriginalHashes, [.. inconsistent, .. kept], previous),
         };
         await state.SaveAsync(installRoot, CancellationToken.None).ConfigureAwait(false);
         DirectorySync.Flush(InstallLayout.StateDir(installRoot));
@@ -233,6 +271,24 @@ internal static class JournalReplayer
 
         Finish(installRoot, cache, hook, warnings, time);
         return new ReplayResult(moved, alreadyApplied, deleted, inconsistent);
+    }
+
+    /// <summary>Whether a file the player may edit is neither what the journal found on disk nor the new file. A missing
+    /// one is not: it is installed as in any update.</summary>
+    private static bool ChangedByPlayer(string to, JournalMove move)
+    {
+        if (move.Replaces is null) return false;
+        if (InstallPathGuard.IsLink(to)) return true;
+        if (!File.Exists(to)) return false;
+        try
+        {
+            var hash = FileHash.Compute(to);
+            return !FileHash.Same(hash, move.Replaces) && !FileHash.Same(hash, move.Sha256);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true; // unreadable: it cannot be shown to be ours
+        }
     }
 
     private static Dictionary<string, string> WithPreviousHashes(IReadOnlyDictionary<string, string> hashes,

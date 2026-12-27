@@ -140,7 +140,7 @@ public sealed class WorkspaceBuildService
         versions = [.. versions.OrderByDescending(v => v.At)];
         var manifest = await ReadPreviousAsync(request.Channel, versions[0].Version, ct);
         var files = manifest.Files.ToList();
-        var listed = files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var listed = files.Select(f => f.Path).ToHashSet(ManifestPath.PortableComparer);
         for (var i = 1; i < versions.Count && versions[i - 1].Promoted; i++)
             foreach (var file in (await ReadPreviousAsync(request.Channel, versions[i].Version, ct)).Files)
                 if (listed.Add(file.Path))

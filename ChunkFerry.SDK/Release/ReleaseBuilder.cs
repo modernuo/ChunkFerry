@@ -424,12 +424,16 @@ public sealed class ReleaseBuilder
         return list;
     }
 
-    /// <summary>Throws if two paths differ only by case (Windows installs cannot hold both).</summary>
+    /// <summary>Throws if two paths differ only by case or Unicode normalization (Windows or macOS installs cannot hold both).</summary>
     internal static void CheckCaseCollisions(IEnumerable<string> relativePaths)
     {
-        foreach (var group in relativePaths.GroupBy(p => p, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
-            throw new InvalidOperationException(
-                $"Case-insensitive path collision (Windows installs cannot hold both): {string.Join(" and ", group.Select(p => $"'{p}'"))}");
+        foreach (var group in relativePaths.GroupBy(p => p, ManifestPath.PortableComparer).Where(g => g.Count() > 1))
+        {
+            var names = string.Join(" and ", group.Select(p => $"'{p}'"));
+            throw new InvalidOperationException(group.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1
+                ? $"Case-insensitive path collision (Windows installs cannot hold both): {names}"
+                : $"Path collision (macOS installs cannot hold both, because the names differ only in how their accents are encoded in Unicode; rename one): {names}");
+        }
     }
 
     /// <summary>
@@ -455,8 +459,10 @@ public sealed class ReleaseBuilder
     /// <exception cref="InvalidOperationException">A previous live file collides with the new layout.</exception>
     private static void AddTombstones(List<FileWork> files, ReleaseManifest previous, ManagedScope scope)
     {
-        var listed = new HashSet<string>(files.Select(f => f.RelativePath), StringComparer.OrdinalIgnoreCase);
-        var directories = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // A path respelled in case or Unicode form gets no tombstone: it could delete the new file. The client removes the
+        // old spelling where the disk holds both.
+        var listed = new HashSet<string>(files.Select(f => f.RelativePath), ManifestPath.PortableComparer);
+        var directories = new Dictionary<string, string>(ManifestPath.PortableComparer);
         foreach (var f in files)
             foreach (var dir in ParentDirectories(f.RelativePath))
                 directories.TryAdd(dir, f.RelativePath);
