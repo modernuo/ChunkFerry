@@ -33,9 +33,6 @@ public sealed partial class WorkspaceService : IWorkspaceService
     internal WorkspaceService(Func<Uri, IStorageProvider>? httpStorage) =>
         _httpStorage = httpStorage ?? (uri => new HttpStorageProvider(uri));
 
-    // Init writes example profiles pointing here; they count as "not configured" for a later storage setup.
-    private const string PlaceholderHost = "cdn.example.com";
-
     // Channel ids become folder names and CDN prefixes.
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
     private static partial Regex ChannelIdPattern();
@@ -158,15 +155,20 @@ public sealed partial class WorkspaceService : IWorkspaceService
             [.. warnings]);
     }
 
-    /// <summary>The default channel publishes to a profile that names real storage (not the new-workspace placeholder).</summary>
+    /// <summary>The default channel publishes to a profile that names real storage.</summary>
     private static bool StorageConfigured(WorkspaceConfig config, string defaultChannel) =>
         config.Channels.TryGetValue(defaultChannel, out var channel)
         && config.PublishProfiles.TryGetValue(channel.Publish?.Profile ?? $"{defaultChannel}-cdn", out var profile)
-        && !IsPlaceholder(profile);
+        && !IsPlaceholder(config, profile);
 
-    private static bool IsPlaceholder(PublishProfile profile) =>
-        Uri.TryCreate(profile.PublicUrl, UriKind.Absolute, out var url)
-        && (url.Host == PlaceholderHost || url.Host.EndsWith("." + PlaceholderHost, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// The made-up profile that <c>init</c> without storage wrote before 1.0. All of it must be unchanged: with one value
+    /// filled in, it is the owner's.
+    /// </summary>
+    internal static bool IsPlaceholder(WorkspaceConfig config, PublishProfile profile) =>
+        profile.Endpoint == "https://s3.amazonaws.com"
+        && profile.Bucket == $"{config.Project.Id}-cdn"
+        && profile.PublicUrl?.EndsWith(".cdn.example.com", StringComparison.Ordinal) == true;
 
     private static string? ValidateStorage(StorageSettings s)
     {
@@ -191,7 +193,7 @@ public sealed partial class WorkspaceService : IWorkspaceService
         var targets = config.Channels.Select(c => c.Value.Publish?.Profile ?? $"{c.Key}-cdn").Distinct().ToList();
         var conflicts = targets
             .Where(name => config.PublishProfiles.TryGetValue(name, out var existing)
-                && !IsPlaceholder(existing) && !Matches(existing, storage))
+                && !IsPlaceholder(config, existing) && !Matches(existing, storage))
             .ToList();
         if (conflicts.Count > 0 && !reconfigure) return conflicts;
 
@@ -263,7 +265,7 @@ public sealed partial class WorkspaceService : IWorkspaceService
             : relative.Replace('\\', '/');
     }
 
-    /// <summary>The config a new workspace gets: one channel per entry (the first is the default) with a placeholder profile.</summary>
+    /// <summary>The config a new workspace gets: one channel per entry (the first is the default), without storage.</summary>
     public static WorkspaceConfig CreateDefaultConfig(string name, string projectId, string[] channels, string? defaultInputPath)
     {
         var config = new WorkspaceConfig
@@ -304,15 +306,6 @@ public sealed partial class WorkspaceService : IWorkspaceService
                     Profile = $"{channel}-cdn",
                     Prefix = channel == "prod" ? null : $"{channel}/"
                 }
-            };
-
-            config.PublishProfiles[$"{channel}-cdn"] = new PublishProfile
-            {
-                Type = "s3",
-                Endpoint = "https://s3.amazonaws.com",
-                Bucket = $"{projectId}-cdn",
-                Region = "us-east-1",
-                PublicUrl = $"https://{channel}.{PlaceholderHost}",
             };
         }
 

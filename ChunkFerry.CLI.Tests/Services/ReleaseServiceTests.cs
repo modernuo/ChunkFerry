@@ -283,6 +283,84 @@ public sealed class ReleaseServiceTests : IDisposable
         Assert.NotNull(result.Error.Hint);
     }
 
+    /// <summary>The profile that `init` without storage wrote before 1.0.</summary>
+    private static PublishProfile Placeholder(string channel) => new()
+    {
+        Endpoint = "https://s3.amazonaws.com",
+        Bucket = "test-cdn",
+        Region = "us-east-1",
+        PublicUrl = $"https://{channel}.cdn.example.com",
+    };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Publish_And_Republish_ChannelWithoutStorage_Exit3_ContactNothing(bool writtenByAnOlderInit)
+    {
+        var workspace = await InitAsync();
+        var config = await workspace.LoadConfigAsync(Ct);
+        config.PublishProfiles.Clear();
+        if (writtenByAnOlderInit) config.PublishProfiles["prod-cdn"] = Placeholder("prod");
+        await workspace.SaveConfigAsync(config, Ct);
+        var folder = PublishTarget.Parse("dir:" + Path.Combine(_root, "cdn"));
+        await BuildOkAsync("1.0.0");
+        Assert.True((await PublishAsync(Publish("1.0.0", target: folder))).Ok);
+        await BuildOkAsync("1.0.1", source: Source("src2", seed: 9));
+        Assert.True((await PublishAsync(Publish("1.0.1", target: folder))).Ok);
+        await BuildOkAsync("1.0.2", source: Source("src3", seed: 19));
+
+        foreach (var target in new[] { PublishTarget.ChannelProfile, PublishTarget.Parse("prod-cdn") })
+        {
+            var publish = await PublishAsync(Publish("1.0.2", target: target));
+            AssertNoStorage("publish.profileMissing", publish.ExitCode, publish.Error);
+            foreach (var dryRun in new[] { false, true })
+            {
+                var republish = await _service.RepublishAsync(
+                    new RepublishRequest(Workspace, "prod", "1.0.0", "1.0.3", target, DryRun: dryRun), null, Ct);
+                AssertNoStorage("republish.profileMissing", republish.ExitCode, republish.Error);
+            }
+        }
+
+        Assert.Empty(_remote.Log);
+        Assert.False(Directory.Exists(workspace.GetVersionPath("prod", "1.0.3")));
+
+        static void AssertNoStorage(string code, int exit, ServiceError? error)
+        {
+            Assert.Equal((ExitCodes.NotConfigured, code), (exit, error?.Code));
+            Assert.Contains("prod channel has no storage yet", error!.Message);
+            Assert.Contains("--target dir:<folder>", error.Hint);
+            Assert.Contains("chunkferry init --endpoint", error.Hint);
+        }
+    }
+
+    [Fact]
+    public async Task Publish_UnknownProfileName_Exit3_NamesIt()
+    {
+        await InitAsync();
+        await BuildOkAsync("1.0.0");
+
+        var result = await PublishAsync(Publish("1.0.0", target: PublishTarget.Parse("typo")));
+
+        Assert.Equal((ExitCodes.NotConfigured, "publish.profileMissing"), (result.ExitCode, result.Error?.Code));
+        Assert.Contains("'typo'", result.Error!.Message);
+    }
+
+    [Fact]
+    public async Task Publish_OldInitProfileWithTheOwnersBucket_IsUsed()
+    {
+        var workspace = await InitAsync();
+        var config = await workspace.LoadConfigAsync(Ct);
+        config.PublishProfiles["prod-cdn"] = Placeholder("prod");
+        config.PublishProfiles["prod-cdn"].Bucket = "my-real-bucket";
+        await workspace.SaveConfigAsync(config, Ct);
+        await BuildOkAsync("1.0.0");
+
+        var result = await PublishAsync(Publish("1.0.0"));
+
+        Assert.True(result.Ok, result.Error?.Message);
+        Assert.NotEmpty(_remote.Log);
+    }
+
     [Fact]
     public async Task Publish_SecondRun_SkipsExistingObjects()
     {

@@ -50,7 +50,7 @@ Something the command needs is not set up:
 | `workspace.invalid` | `chunkferry.workspace.json` parses but a value is wrong. | Fix the field the message names. |
 | `credentials.missing` | No S3 credentials in the environment or the credential store, and no terminal to ask in. | Set `CHUNKFERRY_S3_ACCESS_KEY` and `CHUNKFERRY_S3_SECRET_KEY`, or run `publish` once in a terminal and save them. See [credentials](quickstart.md#credentials). |
 | `signing.keyUnavailable` | The configured private key cannot be loaded (missing file, or a DPAPI key from another Windows user or machine). | Restore the key from your backup, or point `signing.keyPath` at it. |
-| `publish.profileMissing` | The channel has no publish profile, or `--target` names an unknown one. | Run `chunkferry init --endpoint ... --bucket ... --public-url ...`, or use `--target dir:<folder>`. |
+| `publish.profileMissing`, `republish.profileMissing` | The channel has no storage yet, or `--target` names an unknown publish profile. | Run `chunkferry init --endpoint ... --bucket ... --public-url ...`, or use `--target dir:<folder>`. |
 | `trust.keyInvalid` | A `--trusted-key` file is not an ECDSA P-256 public key. | Pass the `.pub.pem` file, not the private key. |
 | `trust.keyRequired` | `patch`, `repair`, `scan` or `verify` got no `--trusted-key`. Player tools fail closed. | Pass `--trusted-key <file>.pub.pem` (`keygen` and `init --quickstart` write it). Only for an unsigned development channel, pass `--allow-unsigned`. |
 

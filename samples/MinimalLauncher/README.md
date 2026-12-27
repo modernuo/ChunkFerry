@@ -78,6 +78,7 @@ The sample references the projects in this repository. In your launcher referenc
 
 ```xml
 <PackageReference Include="ChunkFerry.SDK" Version="1.0.0" />
+<!-- Only for Ultima Online files; for another game, leave these out, and the Formats line in the code. -->
 <PackageReference Include="ChunkFerry.Formats.Uop" Version="1.0.0" />
 <PackageReference Include="ChunkFerry.Formats.UoPack" Version="1.0.0" />
 ```

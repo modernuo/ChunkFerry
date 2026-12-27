@@ -12,7 +12,7 @@ namespace ChunkFerry.CLI.Tests.Services;
 
 /// <summary>
 /// The launcher snippet <c>init --quickstart</c> prints is compiled with Roslyn against the real SDK and format
-/// assemblies, so an API change that breaks it fails here instead of in a shard owner's launcher.
+/// assemblies, with and without format plugins, so an API change that breaks it fails here instead of in a shard owner's launcher.
 /// </summary>
 public sealed partial class LauncherSnippetCompileTests
 {
@@ -27,20 +27,21 @@ public sealed partial class LauncherSnippetCompileTests
         global using System.Threading.Tasks;
         """;
 
-    [GeneratedRegex(@"NuGet packages (?<a>ChunkFerry[.][A-Za-z.]+) and (?<b>ChunkFerry[.][A-Za-z.]+);")]
+    [GeneratedRegex(@"NuGet packages: (?<names>[A-Za-z., ]+)")]
     private static partial Regex PackageNames();
 
-    public static TheoryData<string> ChannelUrls =>
-    [
-        "https://cdn.example.org/shard/prod/",
-        new Uri(Path.Combine(Path.GetTempPath(), "my \"cdn\"", "prod") + Path.DirectorySeparatorChar).AbsoluteUri,
-    ];
+    public static MatrixTheoryData<string, string> Snippets => new(
+        [
+            "https://cdn.example.org/shard/prod/",
+            new Uri(Path.Combine(Path.GetTempPath(), "my \"cdn\"", "prod") + Path.DirectorySeparatorChar).AbsoluteUri,
+        ],
+        ["", UopFormat.Id, UoPackFormat.Id, $"{UopFormat.Id},{UoPackFormat.Id}"]);
 
     [Theory]
-    [MemberData(nameof(ChannelUrls))]
-    public void Snippet_CompilesWithoutWarnings(string channelUrl)
+    [MemberData(nameof(Snippets))]
+    public void Snippet_CompilesWithoutWarnings(string channelUrl, string formats)
     {
-        var snippet = QuickstartService.LauncherSnippet("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE", channelUrl);
+        var snippet = QuickstartService.LauncherSnippet("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE", channelUrl, "prod", formats.Split(','));
 
         var references = SdkReferences();
         var ct = TestContext.Current.CancellationToken;
@@ -93,12 +94,12 @@ public sealed partial class LauncherSnippetCompileTests
     [Fact]
     public void Snippet_PackageNames_AreThePackageIds()
     {
-        var snippet = QuickstartService.LauncherSnippet("QUJD", "https://cdn.example.org/shard/prod/");
+        var snippet = QuickstartService.LauncherSnippet("QUJD", "https://cdn.example.org/shard/prod/", "prod", [UopFormat.Id, UoPackFormat.Id]);
         var match = PackageNames().Match(snippet);
         Assert.True(match.Success, snippet);
 
-        string[] named = [match.Groups["a"].Value, match.Groups["b"].Value];
-        Assert.Equal([typeof(UopFormat).Assembly.GetName().Name!, typeof(UoPackFormat).Assembly.GetName().Name!], named);
+        var named = match.Groups["names"].Value.Split(", ");
+        Assert.Equal([typeof(ChunkFerryClient).Assembly.GetName().Name!, typeof(UopFormat).Assembly.GetName().Name!, typeof(UoPackFormat).Assembly.GetName().Name!], named);
         foreach (var package in named)
         {
             var project = File.ReadAllText(Path.Combine(CommandSurfaceTests.RepoRoot(), package, package + ".csproj"));
