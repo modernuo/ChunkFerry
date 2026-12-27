@@ -1,7 +1,7 @@
 # SDK integration guide
 
 This guide is for launcher developers: how to add ChunkFerry to a launcher so that it brings a player's game folder
-to the release a shard publishes. The shard owner's side (building, signing and publishing releases) is in the
+to the release its owner publishes. The owner's side (building, signing and publishing releases) is in the
 [quickstart](quickstart.md).
 
 A runnable version of everything here is [samples/MinimalLauncher](../samples/MinimalLauncher/README.md). Its patch
@@ -11,6 +11,11 @@ step is copied below unchanged (a test keeps the two identical).
 
 ```bash
 dotnet add package ChunkFerry.SDK
+```
+
+That is all most games need. Only for Ultima Online files, add the format plugin for them:
+
+```bash
 dotnet add package ChunkFerry.Formats.Uop       # vanilla UO .uop containers
 dotnet add package ChunkFerry.Formats.UoPack    # ModernUO client packs
 ```
@@ -25,13 +30,15 @@ dotnet add package ChunkFerry.Formats.UoPack    # ModernUO client packs
   compressed frame (atlas pages, map regions) and each compressed record payload (gumps, fonts, cliloc, ...) is one
   unit, reused the same way.
 
-Register the plugins the shard's releases are built with. The plugins only change how much is downloaded, never what
+Register the plugins the releases are built with (the launcher snippet of `chunkferry init --quickstart` has the right
+ones). The plugins only change how much is downloaded, never what
 is installed: a client without a plugin indexes those files as plain files, still produces byte-identical files, and
 reports the warning `format-not-registered` once per missing format. It just downloads more.
 
 ## The patch flow
 
-The whole update is three calls: open the channel, load its current release, patch the install folder to it.
+The whole update is three calls: open the channel, load its current release, patch the install folder to it. The code
+below registers both UO plugins; for another game, leave out the `Formats` line and the `ChunkFerry.Formats.*` packages.
 
 <!-- patch-flow: samples/MinimalLauncher/Program.cs -->
 ```csharp
@@ -103,7 +110,7 @@ What it does:
    ([below](#trusted-keys-and-signatures)); `ExpectedChannelId` (recommended) names the channel this launcher is for,
    so a validly signed `channel.json` of another channel served at this URL is refused with
    `ChannelMismatchException`; `MinimumChannelSequence` (optional, [below](#installs-only-go-forward)) refuses an old
-   `channel.json` on a new install; `Formats` registers the plugins. Other options: `Retry` (a `RetryPolicy`, default 5
+   `channel.json` on a new install; `Formats` registers the plugins (leave it out when you use none). Other options: `Retry` (a `RetryPolicy`, default 5
    attempts with exponential backoff and jitter, 30 s cap, used for the release load and for chunk downloads),
    `MaxConcurrency` (parallelism of indexing and local copies, default the processor count) and
    `MaxConcurrentRequests` (HTTP range requests in flight while downloading, default 6, at least 1; the constructor

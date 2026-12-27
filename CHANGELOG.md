@@ -195,6 +195,12 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
 - Publish credentials come from the `CHUNKFERRY_S3_*` environment variables or a stored credentials file
   (DPAPI-encrypted on Windows, `0600` on Linux and macOS). S3 uploads use a built-in request signer, with no AWS SDK
   dependency.
+- Where to publish comes only from the workspace's publish profile. `CHUNKFERRY_S3_ENDPOINT`, `_BUCKET`, `_PREFIX` and
+  `_PUBLIC_URL`, which earlier release candidates accepted and then ignored, are gone.
+- A channel without storage says so: `publish` and `republish` stop with `publish.profileMissing` or
+  `republish.profileMissing` before they ask for credentials, and `init` no longer writes a made-up bucket.
+- The launcher code that `init --quickstart` prints sets `ExpectedChannelId`, and adds the UO format plugins only when the
+  release has such files.
 - Temporary AWS credentials work too (`CHUNKFERRY_S3_SESSION_TOKEN`), so a GitHub Actions role can publish without stored
   AWS keys. If they expire during a publish, the error says so.
 - Global `--json` output with stable error and warning codes, and documented exit codes. See the

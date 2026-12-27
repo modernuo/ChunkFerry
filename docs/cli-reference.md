@@ -318,7 +318,7 @@ once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses th
 |---|---|
 | `--version`, `-v` | Version to publish. Default: the channel's newest version (by build time) that is staged, or whose publish failed or was interrupted (so a re-run resumes it), and newer than the live version. A bare `publish` never moves a channel backwards: if the only candidates are not newer than the live version, it is exit 1 `publish.nothingStaged` naming them; publish one with `-v` if you mean it. A version that was live before and is not live now is always refused (exit 1 `publish.wasLive`); use [`republish`](#chunkferry-republish) to go back. |
 | `--channel`, `-c` | Channel. Default: the workspace's default channel. |
-| `--target` | `dir:<folder>` (a local mirror, tests, quickstart) or a publish profile name. Default: the channel's profile. |
+| `--target` | `dir:<folder>` (a local mirror, tests, quickstart) or a publish profile name. Default: the channel's profile, which `init --endpoint ...` sets up. |
 | `--force` | Re-upload everything, even over a different build already published as this version. Also replaces a file on the remote that is damaged but has the right size. |
 | `--key` | Sign with this private key file instead of the workspace's. |
 | `--skip-channel-json` | Upload the version but leave `channel.json` alone (stage now, publish again later to flip). |
@@ -553,15 +553,17 @@ service as `init --quickstart`). It has no `--json` output (exit 2).
 Publishing to S3-compatible storage needs an access key and secret. They are looked up in this order:
 
 1. The environment: `CHUNKFERRY_S3_ACCESS_KEY`, `CHUNKFERRY_S3_SECRET_KEY` (and optionally
-   `CHUNKFERRY_S3_SESSION_TOKEN`, `CHUNKFERRY_S3_ENDPOINT`, `CHUNKFERRY_S3_BUCKET`, `CHUNKFERRY_S3_REGION`,
-   `CHUNKFERRY_S3_PREFIX`, `CHUNKFERRY_S3_PUBLIC_URL`). When any is set, the environment is used alone. This is the CI
-   path, and the recommended one on Linux and macOS. The session token is for
+   `CHUNKFERRY_S3_SESSION_TOKEN`, and `CHUNKFERRY_S3_REGION` for a publish profile without a region). When any is set,
+   the environment is used alone. This is the CI path, and the recommended one on Linux and macOS. The session token is for
    [temporary AWS credentials](hosting-aws-s3-cloudfront.md#temporary-credentials); the standard `AWS_*` variables are
    not read.
 2. The credential store file, written only when you answer yes to the prompt in `publish`:
    - Windows: `%USERPROFILE%\.chunkferry\credentials.protected`, encrypted with DPAPI for the current user.
    - Elsewhere: `$XDG_CONFIG_HOME/chunkferry/credentials.json` (default `~/.config/chunkferry/credentials.json`),
      unencrypted with mode `0600` in a folder with mode `0700` (an existing folder is tightened on save).
+
+The endpoint, bucket, prefix and public URL always come from the publish profile in `chunkferry.workspace.json`, never
+from the environment.
 
 The Cloudflare purge token comes from `CLOUDFLARE_API_TOKEN`, else from the stored file.
 
@@ -719,7 +721,7 @@ the field to fix. Both are exit 3.
 | `publish.channelJsonFailed` | 5, 1 | Uploading `channel.json` failed (5 for a storage error); the uploaded objects stay and a re-run skips them. |
 | `publish.notBuilt` | 1 | The version has no `version.json`; build it first. |
 | `publish.nothingStaged` | 1 | The channel has no staged version to publish. |
-| `publish.profileMissing` | 3 | The channel has no publish profile, or `--target` names one the workspace does not have. |
+| `publish.profileMissing` | 3 | The channel has no storage yet (use `--target dir:<folder>`, or set it up with `init --endpoint ...`), or `--target` names a publish profile the workspace does not have. |
 | `publish.targetInvalid` | 2 | `--target dir:` has no folder path, or an invalid one. |
 | `publish.targetUnreachable` | 5 | The publish target could not be read. |
 | `publish.uploadFailed` | 5, 1 | Uploading the release failed (5 for a storage error); `channel.json` still points at the previous version. |
@@ -752,7 +754,7 @@ the field to fix. Both are exit 3.
 | `republish.io` | 1 | The new version could not be written. |
 | `republish.notAvailable` | 1 | The version's files are neither in the workspace nor on the remote. |
 | `republish.notTrusted` | 4 | The version on the remote is unsigned or its signature does not verify; nothing was changed. |
-| `republish.profileMissing` | 3 | The channel has no publish profile, or `--target` names one the workspace does not have. |
+| `republish.profileMissing` | 3 | The channel has no storage yet (use `--target dir:<folder>`, or set it up with `init --endpoint ...`), or `--target` names a publish profile the workspace does not have. |
 | `republish.targetInvalid` | 2 | `--target dir:` has no folder path, or an invalid one. |
 | `republish.targetUnreachable` | 5 | The target could not be read. |
 | `republish.unknownVersion` | 1 | The version was never published to the channel. |

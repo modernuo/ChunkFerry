@@ -7,14 +7,15 @@ shortened to `C:\work`, progress lines trimmed).
 1. [Before you start](#before-you-start)
 2. [Download and verify chunkferry](#download-and-verify-chunkferry)
 3. [Try it on your machine](#try-it-on-your-machine)
-4. [Publish to your CDN](#publish-to-your-cdn)
-5. [The same in the TUI](#the-same-in-the-tui)
-6. [What you get](#what-you-get)
-7. [Credentials](#credentials)
-8. [Publishing the next version](#publishing-the-next-version)
-9. [Promote](#promote)
-10. [Go back to an earlier version](#go-back-to-an-earlier-version)
-10. [CI and scripts](#ci-and-scripts)
+4. [Back up the signing key](#back-up-the-signing-key)
+5. [Publish to your CDN](#publish-to-your-cdn)
+6. [The same in the TUI](#the-same-in-the-tui)
+7. [What you get](#what-you-get)
+8. [Credentials](#credentials)
+9. [Publishing the next version](#publishing-the-next-version)
+10. [Promote](#promote)
+11. [Go back to an earlier version](#go-back-to-an-earlier-version)
+12. [CI and scripts](#ci-and-scripts)
 
 ## Before you start
 
@@ -23,8 +24,7 @@ You need:
 - A 64-bit Windows or Linux machine (x64 or Arm64). On macOS, [build it yourself](#macos). `chunkferry` is a single
   self-contained executable; nothing else has to be installed. On Linux it needs glibc 2.35 or later (Ubuntu 22.04,
   Debian 12, RHEL 10 or newer; check with `ldd --version`). musl distributions such as Alpine are not supported.
-- A folder with your game files exactly as players should have them (for example a ModernUO client folder, or the
-  output of your pack converter).
+- A folder with your game files exactly as players should have them. Any game's files work.
 - For players: an S3-compatible bucket with a public URL in front of it. Cloudflare R2 is the reference host. See
   the hosting guides: [Cloudflare R2](hosting-cloudflare-r2.md), [AWS S3 + CloudFront](hosting-aws-s3-cloudfront.md),
   [Bunny](hosting-bunny.md). You can do the whole quickstart against a local folder first and add the bucket later.
@@ -82,8 +82,8 @@ quickstart: build
 quickstart: publish
 Published prod/1.0.0 from the workspace at C:\work\shard.
   Channel URL: file:///C:/work/cdn/prod
-  Signing key: C:\work\shard\chunkferry-signing.key (b94d30723df84214, new)
-  Public key:  MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERLXfUAvziXKgvba8DNbP6sGNAdRSDeMQpLacHV5PEdemr4/LwnEqKVLb4h+gR1zInwFptBGMdIxum44KNtbmeQ==
+  Signing key: C:\work\shard\chunkferry-signing.key (7cc2b317bbb68b54, new)
+  Public key:  MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjZQryZT7KMcs/wm/X9a2VW1MB1/PN8rNei7f/yjyYNp0GThm/G9ZhnscvW2R4p6PnC0jQlINRNnI/JqE+9Tv8w==
 
 Launcher configuration:
 // ChunkFerry launcher setup: trust this key, read this channel.
@@ -107,12 +107,12 @@ Now patch an empty folder from that channel, the way a launcher would:
 ```
 C:\work> chunkferry patch --url ./cdn/prod --install ./install --trusted-key shard/chunkferry-signing.key.pub.pem
 Creating directory: C:\work\install
-Signature verified against trusted key(s) b94d30723df84214
+Signature verified against trusted key(s) 7cc2b317bbb68b54
 Patched to 1.0.0: 3 file(s) updated, 0 deleted.
 Version:         1.0.0
 Files updated:   3
 Files deleted:   0
-Downloaded:      341.9 KB in 1 request(s)
+Downloaded:      1.6 MB in 1 request(s)
 Reused locally:  0 B
 Resumed:         0 B
 Elapsed:         00:00:00
@@ -153,8 +153,9 @@ again in a terminal; it resumes where it stopped. The channel URL your launcher 
 channel: `https://patch.example.com/prod/` (publish prints the full `channel.json` URL).
 
 To add or change storage on an existing workspace, run `chunkferry init --endpoint ... --bucket ... --public-url ...`
-in it (`--reconfigure` to replace settings that are already there). The option values for each CDN are in its hosting
-guide.
+in it (`--reconfigure` to replace settings that are already there). If you published to a local folder until now, put
+the version players should get in the bucket by naming it: `chunkferry publish --version 1.0.0`. The option values for
+each CDN are in its hosting guide.
 
 ## The same in the TUI
 
@@ -181,7 +182,7 @@ Quickstart prints everything a launcher needs (with `--json` they are fields of 
 
 - **The public key** (`Public key:`), also saved as `chunkferry-signing.key.pub.pem`. Ship it inside your launcher. It
   is not secret.
-- **The key id** (`b94d30723df84214` above). Every signature names the key that made it by this id.
+- **The key id** (`7cc2b317bbb68b54` above). Every signature names the key that made it by this id.
 - **The private key** (`chunkferry-signing.key`). It stays on your machine and is never uploaded. **Back it up now**:
   without it you cannot publish updates your launchers accept. See [signing and keys](signing-and-keys.md).
 - **The channel URL**: where players' launchers read `channel.json`.
@@ -189,19 +190,15 @@ Quickstart prints everything a launcher needs (with `--json` they are fields of 
 
 ```csharp
 // ChunkFerry launcher setup: trust this key, read this channel.
-// The format plugins come from the NuGet packages ChunkFerry.Formats.Uop and ChunkFerry.Formats.UoPack; they
-// let a patch reuse unchanged .uop entries and pack frames/records instead of downloading whole files.
-using ChunkFerry.Formats.Uop;
-using ChunkFerry.Formats.UoPack;
+// NuGet packages: ChunkFerry.SDK
 using ChunkFerry.SDK.Client;
-using ChunkFerry.SDK.Formats;
 using ChunkFerry.SDK.Storage;
 
 var options = new PatchClientOptions
 {
-    TrustedKeys = PatchClientOptions.ParseTrustedKeys(["MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERLXfUAvziXKgvba8DNbP6sGNAdRSDeMQpLacHV5PEdemr4/LwnEqKVLb4h+gR1zInwFptBGMdIxum44KNtbmeQ=="]),
+    TrustedKeys = PatchClientOptions.ParseTrustedKeys(["MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjZQryZT7KMcs/wm/X9a2VW1MB1/PN8rNei7f/yjyYNp0GThm/G9ZhnscvW2R4p6PnC0jQlINRNnI/JqE+9Tv8w=="]),
     RequireSignature = true, // the default: refuse unsigned or tampered releases
-    Formats = FormatRegistry.Empty.Add(new UopFormat()).Add(new UoPackFormat()),
+    ExpectedChannelId = "prod", // refuse another channel signed with the same key
 };
 // A local folder (testing). For players, upload it to your CDN and use its https URL with HttpStorageProvider.
 var storage = new LocalStorageProvider("C:\\work\\cdn\\prod");
@@ -209,8 +206,12 @@ using var client = new ChunkFerryClient(storage, options);
 ```
 
 For a CDN, the storage line becomes
-`var storage = new HttpStorageProvider(new Uri("https://patch.example.com/prod/"), supportsMultiRange: false);`.
-Leave `supportsMultiRange` off unless you have tested multi-range requests on your host (see the hosting guides).
+`using var storage = new HttpStorageProvider(new Uri("https://patch.example.com/prod/"));`. The
+[SDK integration guide](sdk-integration.md#the-patch-flow) shows the calls that update the game with this client.
+
+When the release has Ultima Online `.uop` files or ModernUO client packs, the snippet also adds the
+[format plugin](sdk-integration.md#install) for them. If you add such files in a later version, add the plugin to your
+launcher then; without it, updates still work but players download more.
 
 ## Credentials
 
@@ -219,9 +220,8 @@ for them in this order:
 
 1. **Environment variables**: `CHUNKFERRY_S3_ACCESS_KEY` and `CHUNKFERRY_S3_SECRET_KEY` (and optionally
    `CHUNKFERRY_S3_SESSION_TOKEN` for [temporary AWS credentials](hosting-aws-s3-cloudfront.md#temporary-credentials),
-   `CHUNKFERRY_S3_ENDPOINT`, `CHUNKFERRY_S3_BUCKET`, `CHUNKFERRY_S3_REGION`, `CHUNKFERRY_S3_PREFIX`,
-   `CHUNKFERRY_S3_PUBLIC_URL`). When any of them is set, the environment is used alone. Use this in CI, and on Linux
-   and macOS.
+   and `CHUNKFERRY_S3_REGION`, used only when the publish profile has no region). When any of them is set, the
+   environment is used alone. Use this in CI, and on Linux and macOS.
 2. **The credential store**, written only when you answer yes to `Save the credentials to <store>? [Y/n]` after
    `publish` (or `republish`) asked for them in a terminal:
    - Windows: `%USERPROFILE%\.chunkferry\credentials.protected`, encrypted with DPAPI so only your Windows user on this
@@ -229,6 +229,9 @@ for them in this order:
    - Linux and macOS: `$XDG_CONFIG_HOME/chunkferry/credentials.json` (default `~/.config/chunkferry/credentials.json`).
      It is **not encrypted**: it is created with mode `0600` in a `0700` folder, and the CLI warns when you save it
      (`credentials.warning`). Prefer the environment variables.
+
+They are only keys. The endpoint, bucket, prefix and public URL always come from the channel's publish profile in
+`chunkferry.workspace.json`, which `init --endpoint ...` writes.
 
 The Cloudflare cache-purge token comes from `CLOUDFLARE_API_TOKEN`, else from the stored file; a token already in the
 stored file is kept when `publish` saves new S3 credentials. To delete stored credentials:
@@ -247,54 +250,58 @@ objects and switches `channel.json` last, so players never see a half-uploaded v
 
 ```
 C:\work\shard> chunkferry build --version 1.0.1
-build: complete 351014/351014
+build: complete 1701014/1701014
 Built prod/1.0.1 (staged) in 0.1s
   Files:          3
   Managed:        exact (the listed files)
-  Total size:     342.8 KB
-  Unique chunks:  6
-  After dedup:    342.8 KB
-  Stored (zstd):  342.9 KB in 1 bundle(s)
-  Signature:      signed (b94d30723df84214)
+  Total size:     1.6 MB
+  Unique chunks:  24
+  After dedup:    1.6 MB
+  Stored (zstd):  1.6 MB in 1 bundle(s)
+  Signature:      signed (7cc2b317bbb68b54)
 Delete entries computed against prod/1.0.0.
 Next: chunkferry publish --channel prod --version 1.0.1
 
 C:\work\shard> chunkferry publish --target dir:../cdn
-Published prod/1.0.1: 4 uploaded (344.6 KB), 0 already there.
-Signed by: b94d30723df84214
+Published prod/1.0.1: 6 uploaded (1.6 MB), 0 already there.
+Signed by: 7cc2b317bbb68b54
+Update packs: 1 (newest earlier version first: 363 B)
 Manifest:     C:\work\cdn\prod\versions\1.0.1\manifest.json.zst
 channel.json: C:\work\cdn\prod\channel.json
 Players now receive this version.
 ```
 
-Without a bucket, add `--target dir:../cdn` to every `publish` and `republish`. With a bucket configured, neither needs
-`--target`. Each channel has a version pattern in
-`chunkferry.workspace.json` (`versionPattern`); by default `prod` takes `1.2.3`, `beta` takes `1.2.3-beta.1` and `dev`
-takes any name. Only `build` checks the pattern: `promote` and `publish` take a built version as it is, so a promoted
-version keeps its name in the target channel unless you rename it with `--as` (the example below promotes `1.0.1` to
-`beta` unchanged).
+An update pack is a small difference for players on an earlier version; see [update packs](cli-reference.md#update-packs).
 
-A player's next patch downloads only what changed:
+Without a bucket, add `--target dir:../cdn` to every `publish` and `republish`; without it they stop with
+`publish.profileMissing` or `republish.profileMissing` (exit 3). With a bucket configured, neither needs `--target`.
+
+Each channel has a version pattern in `chunkferry.workspace.json` (`versionPattern`); by default `prod` takes `1.2.3`,
+`beta` takes `1.2.3-beta.1` and `dev` takes any name. `build` and `republish` check the name of the new version against
+it. `promote` and `publish` take a built version as it is, so a promoted version keeps its name in the target channel
+unless you rename it with `--as` (the example below promotes `1.0.1` to `beta` unchanged).
+
+A player's next patch downloads only what changed (here a few bytes in one large file, and a small text file):
 
 ```
 C:\work> chunkferry scan --url ./cdn/prod --install ./install --trusted-key shard/chunkferry-signing.key.pub.pem
-Signature verified against trusted key(s) b94d30723df84214
+Signature verified against trusted key(s) 7cc2b317bbb68b54
 Scan against 1.0.1:
   Up to date:  1
   To update:   2
   To delete:   0
-Update required: download about 117.5 KB in 1 request(s), reuse 225.4 KB locally, resume 0 B, needs 294.0 KB free (965.71 GB available).
-Free space required, including the 64.0 MB margin: 64.3 MB.
+Update required: download about 76 B in 2 request(s), reuse 1.4 MB locally, resume 0 B, needs 1.4 MB free (812.80 GB available).
+Free space required, including the 64.0 MB margin: 65.4 MB.
 Estimates assume no network faults, retries or multi-range fallback. Run 'chunkferry patch' to apply the update.
 
 C:\work> chunkferry patch --url ./cdn/prod --install ./install --trusted-key shard/chunkferry-signing.key.pub.pem
-Signature verified against trusted key(s) b94d30723df84214
+Signature verified against trusted key(s) 7cc2b317bbb68b54
 Patched to 1.0.1: 2 file(s) updated, 0 deleted.
 Version:         1.0.1
 Files updated:   2
 Files deleted:   0
-Downloaded:      117.5 KB in 1 request(s)
-Reused locally:  225.4 KB
+Downloaded:      76 B in 2 request(s)
+Reused locally:  1.4 MB
 Resumed:         0 B
 Elapsed:         00:00:00
 ```
@@ -325,6 +332,13 @@ Versions only go forward: an install never moves to an older release. To take ba
 
 ```
 C:\work\shard> chunkferry republish 1.0.0 --as 1.0.2 --target dir:../cdn
+prod/1.0.2 has the files of 1.0.0 and replaces 1.0.1.
+Published prod/1.0.2: 7 uploaded (1.6 MB), 0 already there.
+Signed by: 7cc2b317bbb68b54
+Update packs: 2 (newest earlier version first: 360 B, 75 B)
+Manifest:     C:\work\cdn\prod\versions\1.0.2\manifest.json.zst
+channel.json: C:\work\cdn\prod\channel.json
+Players now receive this version.
 ```
 
 In a terminal it first shows what it will do and asks. You do not need the old source folder. Players on `1.0.1` download
@@ -366,7 +380,8 @@ If the jobs share one `channels/` folder, use one group for the whole workspace.
 In CI, pass the bucket credentials and the signing key as secrets through the environment. The signing key variable
 holds the PEM **text** of a portable key (`chunkferry key import <backup> --out ci.key --plaintext`), and it is used only when the workspace has
 no `signing.keyPath`, so remove `keyPath` from the CI copy of `chunkferry.workspace.json` (or pass `--key <file>`).
-Run this in the workspace folder, with your game files in `game` inside it (or change `--source`):
+Run this in the workspace folder, with your game files in `game` inside it (or change `--source`). It publishes to the
+bucket in `chunkferry.workspace.json`:
 
 ```bash
 export CHUNKFERRY_S3_ACCESS_KEY=...  CHUNKFERRY_S3_SECRET_KEY=...   # from CI secrets

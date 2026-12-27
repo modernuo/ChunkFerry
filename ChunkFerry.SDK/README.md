@@ -29,7 +29,7 @@ var release = await client.GetUpdateAsync(InstallDir); // the current release, s
 await client.PatchAsync(InstallDir, release);          // downloads only what changed; crash-safe commit
 ```
 
-Register format plugins (`ChunkFerry.Formats.Uop`, `ChunkFerry.Formats.UoPack`) in `PatchClientOptions.Formats` so
+For Ultima Online files, register the format plugins (`ChunkFerry.Formats.Uop`, `ChunkFerry.Formats.UoPack`) in `PatchClientOptions.Formats` so
 unchanged `.uop` entries and pack records are reused. `ScanAsync`, `VerifyAsync` and `RepairAsync` take the same
 release. Failures throw typed exceptions; the SDK integration guide maps each one to a launcher message.
 
