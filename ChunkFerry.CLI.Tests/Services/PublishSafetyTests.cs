@@ -282,6 +282,149 @@ public sealed class PublishSafetyTests : IDisposable
 
     #endregion
 
+    #region files left behind
+
+    private async Task<PatchOutcome> PatchAsync(string install, string? version = null)
+    {
+        var patch = await new PlayerToolsService().PatchAsync(
+            new PlayerRequest(Path.Combine(Cdn, "prod"), install, version, [], AllowUnsigned: true), null, Ct);
+        Assert.True(patch.Ok, patch.Error?.Message);
+        return patch.Data!;
+    }
+
+    private bool Installed(string path) => File.Exists(Path.Combine(Install, path));
+
+    private static (string, byte[])[] WithPlugins(int count) =>
+        [("a.bin", Data(1)), .. Enumerable.Range(0, count).Select(i => ($"plugins/{i}.dll", Data(50 + i, 5_000)))];
+
+    [Fact]
+    public async Task Rollback_WarnsAboutFilesOnlyTheNewerVersionHas_AndTheyStay()
+    {
+        await InitAsync();
+        var target = new PublishTarget(Directory: Cdn);
+        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)));
+        await PublishAsync("1.0.0", target);
+        await BuildAsync("1.0.1", "prod", WithPlugins(5));
+        await PublishAsync("1.0.1", target);
+        await PatchAsync(Install);
+
+        var request = new RollbackRequest(Workspace, "prod", "1.0.0", target);
+        var preview = await _service.RollbackAsync(request with { DryRun = true }, Ct);
+        var rollback = await _service.RollbackAsync(request, Ct);
+
+        foreach (var result in new[] { preview, rollback })
+        {
+            var warning = Assert.Single(result.Warnings, w => w.Code == "rollback.filesLeft");
+            Assert.Contains("5 files", warning.Message);
+            Assert.Contains("plugins/0.dll, plugins/1.dll, plugins/2.dll and 2 more", warning.Message);
+        }
+        await PatchAsync(Install);
+        Assert.True(Installed("plugins/0.dll"));
+
+        // Now the install no longer knows the file: a later version that lists it as deleted keeps it too.
+        await BuildAsync("1.0.2", "prod", ("a.bin", Data(1)));
+        await PublishAsync("1.0.2", target);
+        await PatchAsync(Install);
+        Assert.True(Installed("plugins/0.dll"));
+    }
+
+    [Fact]
+    public async Task OldContentAsANewVersion_RemovesTheFilesTheNewerVersionAdded()
+    {
+        await InitAsync();
+        var target = new PublishTarget(Directory: Cdn);
+        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)));
+        await PublishAsync("1.0.0", target);
+        await BuildAsync("1.0.1", "prod", WithPlugins(2));
+        await PublishAsync("1.0.1", target);
+        await PatchAsync(Install);
+
+        // As documented: get the old files from the CDN, and build them as a new version.
+        var old = Path.Combine(_root, "old");
+        await PatchAsync(old, "1.0.0");
+        await BuildFromAsync("1.0.2", "prod", old);
+        await PublishAsync("1.0.2", target);
+        await PatchAsync(Install);
+
+        Assert.False(Directory.Exists(Path.Combine(Install, "plugins")));
+        Assert.Equal(Data(1), File.ReadAllBytes(Path.Combine(Install, "a.bin")));
+        Assert.DoesNotContain(ReleaseMetadata.DecodeManifest(File.ReadAllBytes(Path.Combine(Cdn, "prod/versions/1.0.2/manifest.json.zst"))).Files,
+            f => f.Path.StartsWith(".chunkferry", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Promote_WarnsAboutFilesOnlyTheLiveVersionHas()
+    {
+        await InitAsync();
+        await BuildAsync("1.0.0", "prod", WithPlugins(1));
+        await PublishAsync("1.0.0");
+        await BuildAsync("2.0.0-beta.1", "beta", ("a.bin", Data(2)));
+
+        var promote = await _service.PromoteAsync(new PromoteRequest(Workspace, "2.0.0-beta.1", "beta", "prod", As: "2.0.0"), Ct);
+
+        Assert.True(promote.Ok, promote.Error?.Message);
+        var warning = Assert.Single(promote.Warnings, w => w.Code == "promote.filesLeft");
+        Assert.Contains("1 file", warning.Message);
+        Assert.Contains("plugins/0.dll", warning.Message);
+    }
+
+    [Fact]
+    public async Task Build_AfterAPromote_DeletesTheFilesOfTheChannelsVersionBeforeIt()
+    {
+        await InitAsync();
+        var target = new PublishTarget(Directory: Cdn);
+        await BuildAsync("1.0.0", "prod", WithPlugins(1));
+        await PublishAsync("1.0.0", target);
+        await PatchAsync(Install);
+        await BuildAsync("2.0.0-beta.1", "beta", ("a.bin", Data(2)));
+        Assert.True((await _service.PromoteAsync(new PromoteRequest(Workspace, "2.0.0-beta.1", "beta", "prod", As: "2.0.0"), Ct)).Ok);
+
+        // The same content built in prod, and published instead of the promoted version.
+        await BuildAsync("2.0.1", "prod", ("a.bin", Data(2)));
+        await PublishAsync("2.0.1", target);
+        await PatchAsync(Install);
+        Assert.False(Installed("plugins/0.dll"));
+    }
+
+    [Fact]
+    public async Task Build_AfterPromotingAnOlderBuild_DeletesThePromotedVersionsFiles()
+    {
+        await InitAsync();
+        var target = new PublishTarget(Directory: Cdn);
+        await BuildAsync("2.0.0-beta.1", "beta", ("a.bin", Data(2)), ("beta.dll", Data(3)));
+        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1))); // built after the version promoted next
+        await PublishAsync("1.0.0", target);
+        Assert.True((await _service.PromoteAsync(new PromoteRequest(Workspace, "2.0.0-beta.1", "beta", "prod", As: "2.0.0"), Ct)).Ok);
+        await PublishAsync("2.0.0", target);
+        await PatchAsync(Install);
+        Assert.True(Installed("beta.dll"));
+
+        await BuildAsync("2.0.1", "prod", ("a.bin", Data(2)));
+        await PublishAsync("2.0.1", target);
+        await PatchAsync(Install);
+
+        Assert.False(Installed("beta.dll"));
+    }
+
+    [Fact]
+    public async Task RollbackAndPromote_WithNothingLeftBehind_DoNotWarn()
+    {
+        await InitAsync();
+        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)), ("b.bin", Data(3)));
+        await PublishAsync("1.0.0");
+        await BuildAsync("1.0.1", "prod", ("a.bin", Data(2)));
+        await PublishAsync("1.0.1");
+        await BuildAsync("2.0.0-beta.1", "beta", ("a.bin", Data(4)));
+
+        var promote = await _service.PromoteAsync(new PromoteRequest(Workspace, "2.0.0-beta.1", "beta", "prod", As: "2.0.0"), Ct);
+        var rollback = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", "1.0.0", PublishTarget.ChannelProfile), Ct);
+
+        Assert.True(promote.Ok && rollback.Ok);
+        Assert.DoesNotContain(promote.Warnings.Concat(rollback.Warnings), w => w.Code.EndsWith("filesLeft", StringComparison.Ordinal));
+    }
+
+    #endregion
+
     private sealed class NoCredentials : ICredentialStore
     {
         public CredentialLoad Load() => CredentialLoad.Failed("unused");

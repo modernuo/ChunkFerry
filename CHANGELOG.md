@@ -161,6 +161,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   `--allow-unsigned` is given, and `--channel-id` pins the expected channel.
 - `publish` warns (`publish.unknownLiveVersion`) when the live release was not published from this workspace, for example on a
   build server that starts from a fresh copy: files deleted since then would stay on players' PCs.
+- `rollback` and `promote` warn (`rollback.filesLeft`, `promote.filesLeft`) about files of the live version that would stay on
+  players' PCs, and `build` after a `promote` also deletes the files of the channel's version before it.
 - `tui` (or `chunkferry` with no arguments in a terminal) opens a terminal UI that calls the same services as the
   commands.
 - Publishes to S3-compatible storage (Cloudflare R2, AWS S3 and others) or to a local folder (`dir:<folder>`).

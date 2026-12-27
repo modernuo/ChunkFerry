@@ -325,6 +325,33 @@ Rolled back prod: 1.0.1 -> 1.0.0. Players now receive 1.0.0.
 In a terminal you can leave out `--to`: `rollback` then shows the previous version and asks before it changes
 anything.
 
+### Files a rollback leaves behind
+
+A rollback is quick, but it cannot delete files. A file that only the newer version has (say `plugins/new.dll` in
+`1.0.1`) stays on the PCs of players who installed that version, because `1.0.0` does not know it. This matters for games that
+load every file in a folder. `rollback` warns with `rollback.filesLeft` and names some of the files.
+
+To delete those files too, do not roll back. Publish the old content as a **new version** instead: `build` compares it
+with the channel's previous version and lists the dropped files as deleted.
+
+```
+C:\work\shard> chunkferry build --version 1.0.2 --source C:\work\game-1.0.0
+C:\work\shard> chunkferry publish --version 1.0.2
+```
+
+No copy of the old files? Download them from the channel into an empty folder and use that as `--source`:
+
+```
+C:\work\shard> chunkferry patch --url https://cdn.example.com/prod --install C:\work\game-1.0.0 --version 1.0.0 --trusted-key chunkferry-signing.key.pub.pem
+```
+
+Choose before you roll back: once a player has updated to the rolled back version, ChunkFerry no longer knows that the
+extra files came from it, and later versions leave them alone as it does with any file of the player.
+
+`promote` has the same limit: the promoted version does not know the files that only the target channel's versions
+have, and warns with `promote.filesLeft`. To delete them, build the same source folder in the target channel under a new
+version (`chunkferry build --channel prod ...`) and publish that instead of the promoted one.
+
 ## CI and scripts
 
 Every command takes `--json`: it writes exactly one JSON object to stdout (`command`, `ok`, `exitCode`, `data`,

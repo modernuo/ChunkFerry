@@ -343,7 +343,9 @@ published with again.
 chunkferry promote --version <v> --from <channel> --to <channel> [--as <v>] [--force]
 ```
 
-Copies a built version into another channel as a staged version (local only; `publish` uploads and re-signs it).
+Copies a built version into another channel as a staged version (local only; `publish` uploads and re-signs it). Warns with
+`promote.filesLeft` when the target channel's live version has files that the promoted one does not:
+[files left behind](quickstart.md#files-a-rollback-leaves-behind).
 
 | Option | Meaning |
 |---|---|
@@ -365,6 +367,8 @@ chunkferry rollback --to <v> [--channel <id>] [--target <dir:path|profile>] [--k
 
 Points a channel back at a version that was published to it before: only `channel.json` (and its `.sig`) is
 rebuilt, re-signed and uploaded; nothing remote is deleted. The target's `manifest.json.zst` must still be on the remote.
+Files that only the newer version has stay on players' PCs (warning `rollback.filesLeft`):
+[files left behind](quickstart.md#files-a-rollback-leaves-behind).
 In a terminal, missing credentials are asked for as for `publish` (saved only if you answer yes to `[Y/n]`).
 
 | Option | Meaning |
@@ -785,10 +789,12 @@ the field to fix. Both are exit 3.
 | `files.unmanaged` | `files remove`: matching files are no longer managed from the next build on; installed copies stay. |
 | `key.backupBesideKey` | `key export`: the backup is in the same folder as the key, so both can be lost together. |
 | `patch.warning` | A patch warning the SDK reported without a code. |
+| `promote.filesLeft` | The target channel's live version has files the promoted version does not; publishing it leaves them on players' PCs ([what to do](quickstart.md#files-a-rollback-leaves-behind)). |
 | `publish.unknownLiveVersion` | The release being replaced was not published from this workspace, so `build` could not list the files that were deleted since; they may stay on players' PCs. Keep the workspace's `channels/` folder between builds. |
 | `publish.updatePackSkipped` | No update pack could be made from an earlier version (its folder is damaged or in use); players on it download more. |
 | `quickstart.buildReused` | The version was already built; quickstart reused it. |
 | `quickstart.keyReused` | The signing key already existed; quickstart reused it. |
+| `rollback.filesLeft` | The version rolled back from has files the older one does not; they stay on players' PCs ([what to do](quickstart.md#files-a-rollback-leaves-behind)). |
 | `signature.forbidden` | `status --manifest <url>`: the server refused the signature file (HTTP 403); reported as unsigned. |
 | `signature.malformed` | `status --manifest`: the signature file is malformed. |
 | `signing.ciKey` | The private key is protected for this Windows user only; for CI restore a backup as a portable key (`key import --plaintext`). |
