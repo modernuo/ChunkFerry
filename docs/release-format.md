@@ -150,7 +150,8 @@ the prefix. The base may be at most 8 MiB. The result must have the SHA-256 the 
 snapshot difference; larger releases get no pack.
 
 **Trust**: `channel.json` pins the index file (`sha256`) and the rebuilt snapshot (`releaseSha256`), so its signature stands in
-for the manifest's. The client uses packs only from a `channel.json` it verified with its own `TrustedKeys`; with a
+for the manifest's. The client uses packs only from a `channel.json` it verified with its own `TrustedKeys` (with
+`RequireSignature = false`, for development, it checks no signature at all); with a
 custom `ManifestVerifier` it always loads the manifest. The `.cfb` needs no pin, since every chunk is checked.
 
 ## Signature envelopes

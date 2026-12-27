@@ -56,7 +56,8 @@ Something the command needs is not set up:
 
 ### exit 4: `VerificationFailed`
 
-Something did not verify, and nothing in the install was changed. Signature problems are covered under
+Something did not verify, and this run changed none of the game's files. Downloaded data may stay in `.chunkferry/` for the
+next run, and an earlier update that was interrupted while it was applied may have been finished first. Signature problems are covered under
 [signature rejected](#signature-rejected). Other codes:
 
 | Code | Cause | Fix |
