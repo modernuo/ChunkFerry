@@ -93,9 +93,10 @@ internal static class DiskSpace
             {
                 var parent = path[..i];
                 if (!checkedParents.Add(parent)) continue;
+                if (deleted.Contains(parent) && InstallPathGuard.ExistsWithExactName(installRoot, parent)) continue;
                 // The delete may spell it in another case (file `a`, now folder `A`): fine while no other file has the parent's own name.
                 if (deletedAnyCase.TryGetValue(parent, out var old) && InstallPathGuard.ExistsWithExactName(installRoot, old)
-                    && (old == parent || !InstallPathGuard.ExistsWithExactName(installRoot, parent))) continue;
+                    && !InstallPathGuard.ExistsWithExactName(installRoot, parent)) continue;
                 if (File.Exists(ManifestPath.Resolve(installRoot, parent)))
                     throw new InstallPathConflictException(path, parent,
                         $"Cannot install file '{path}': '{parent}' is an existing file where a directory is needed.");

@@ -250,6 +250,28 @@ public sealed class DroppedFileTests : IDisposable
     }
 
     [Theory]
+    [InlineData("a", "a/x")]
+    [InlineData("a/x", "a")]
+    public async Task UnlistedFileInTheWay_ChangedWithTheSameSizeAndDate_IsAConflictBeforeTheDownload(string old, string now)
+    {
+        await BuildChainAsync(ManagedSet.Exact, [old], [], [now]);
+        _fx.Tree.Add(now, TestTrees.Random(3_000, 3));
+        await _fx.BuildAsync("4.0.0", managed: ManagedSet.Exact, previous: (await Load("3.0.0")).Manifest);
+        await PatchFromChannel(1);
+        var date = DateTime.UtcNow.AddDays(-1); // old enough for the hash cache to trust it
+        File.SetLastWriteTimeUtc(Full(old), date);
+        await PatchFromChannel(1);
+        File.WriteAllBytes(Full(old), [.. Shipped.Reverse()]);
+        File.SetLastWriteTimeUtc(Full(old), date);
+        var requests = _fx.Cdn.Requests.Count;
+
+        await Assert.ThrowsAsync<InstallPathConflictException>(() => PatchFromChannel(4));
+
+        Assert.DoesNotContain(_fx.Cdn.Requests.Skip(requests), r => r.Path.Contains("/bundles/"));
+        Assert.Equal([.. Shipped.Reverse()], File.ReadAllBytes(Full(old)));
+    }
+
+    [Theory]
     [InlineData(FaultPoints.JournalWritten)]
     [InlineData(FaultPoints.Delete)]
     [InlineData(FaultPoints.StateSaved)]

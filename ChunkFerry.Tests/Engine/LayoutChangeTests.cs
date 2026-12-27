@@ -295,6 +295,26 @@ public sealed class LayoutChangeTests : IDisposable
         .Order(StringComparer.Ordinal)];
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RespelledFileThenFolder_CaseSensitiveDisk_PlayersFileInTheWay_IsNeverDeleted(bool playersFile)
+    {
+        NeedCaseSensitiveInstall();
+        await BuildThreeAsync("exact", "a", "A/x");
+        await PatchFromChannel("1.0.0", 1);
+        if (playersFile) File.WriteAllText(Full("A"), "player");
+
+        if (playersFile) await Assert.ThrowsAsync<InstallPathConflictException>(() => PatchFromChannel("3.0.0", 3));
+        else await PatchFromChannel("3.0.0", 3);
+
+        Assert.Equal(playersFile ? ["A", "a", "keep.bin"] : ["A/x", "keep.bin"], InstalledFiles());
+        if (playersFile) Assert.Equal("player", File.ReadAllText(Full("A")));
+    }
+
+    private async Task PatchFromChannel(string version, long sequence) =>
+        await Engine().PatchAsync(Install, await Load(version) with { ChannelId = "prod", ChannelSequence = sequence }, null, Ct);
+
+    [Theory]
     [InlineData("exact", "Art.bin", "art.bin", true)]
     [InlineData("exact", "Art.bin", "art.bin", false)]
     [InlineData("rules", "Data/Art.bin", "data/art.bin", true)]
