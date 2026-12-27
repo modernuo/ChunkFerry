@@ -47,7 +47,8 @@ public sealed record BuildRequest(
     int AvgChunk = 0,
     int MaxChunk = 0,
     ManagedSet? Managed = null,
-    int? CompressionLevel = null);
+    int? CompressionLevel = null,
+    bool AllowPrivateKeys = false);
 
 /// <param name="Signed">manifest.json.zst was signed; <paramref name="KeyId"/> is the first signer, <paramref name="KeyIds"/> all of them.</param>
 /// <param name="PreviousRelease"><c>channel/version</c> the delete entries were computed against; null when there was none.</param>

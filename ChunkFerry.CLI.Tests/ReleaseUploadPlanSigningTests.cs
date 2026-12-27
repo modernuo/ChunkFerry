@@ -223,6 +223,44 @@ public sealed class ReleaseUploadPlanSigningTests : IDisposable
     }
 
     [Fact]
+    public async Task Publish_AfterSomeoneRaisedTheRemoteSequence_FailsOnce_AndWorksAgainWithoutThatFile()
+    {
+        var (workspace, _) = await SignedWorkspaceAsync();
+        await BuildAsync(workspace);
+        var target = new RecordingTarget();
+        Assert.True((await ReleaseTestHelper.PublishAsync(workspace, "prod", "1.0.0", target)).Ok);
+        target.Remote["prod/channel.json"] = System.Text.Encoding.UTF8.GetBytes($$"""{"channelId":"prod","sequence":{{1L << 48}}}""");
+
+        var refused = await ReleaseTestHelper.PublishAsync(workspace, "prod", "1.0.0", target);
+        Assert.Equal("publish.channelJsonFailed", refused.Error?.Code);
+
+        target.Remote.Remove("prod/channel.json");
+        for (var sequence = 2; sequence <= 4; sequence++)
+        {
+            Assert.True((await ReleaseTestHelper.PublishAsync(workspace, "prod", "1.0.0", target)).Ok);
+            Assert.Equal(sequence, JsonSerializer.Deserialize(target.Last("prod/channel.json"), WorkspaceJsonContext.Default.ChannelJson)!.Sequence);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"sequence":"5"}""")]
+    [InlineData("""{"sequence":null}""")]
+    [InlineData("""{"sequence":1.5}""")]
+    [InlineData("""[5]""")]
+    [InlineData("""{""")]
+    public async Task Publish_OverAChannelJsonWithoutAUsableSequence_Works(string remote)
+    {
+        var (workspace, _) = await SignedWorkspaceAsync();
+        await BuildAsync(workspace);
+        var target = new RecordingTarget();
+        target.Remote["prod/channel.json"] = System.Text.Encoding.UTF8.GetBytes(remote);
+
+        var result = await ReleaseTestHelper.PublishAsync(workspace, "prod", "1.0.0", target);
+
+        Assert.True(result.Ok, result.Error?.Message);
+    }
+
+    [Fact]
     public async Task Publish_SkipChannelJson_AlsoSkipsChannelSig()
     {
         var (workspace, _) = await SignedWorkspaceAsync();

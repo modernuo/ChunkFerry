@@ -188,7 +188,10 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   build server that starts from a fresh copy: files deleted since then would stay in installs made by version number.
 - Versions only go forward. `republish <version> --as <new version>` takes back a release: it publishes the files of an
   earlier version as a new one, deletes what later versions added, and copies bundles inside the bucket instead of uploading
-  them again. `publish` refuses a version that was live before (`publish.wasLive`).
+  them again. `publish` refuses a version that was live before (`publish.wasLive`). Files taken from the bucket must be exactly
+  what this workspace published as that version.
+- `build` refuses a source folder that holds a private key which could sign releases, or a key backup
+  (`build.privateKeyInSource`); `--allow-private-keys` releases a key the game itself needs.
 - `promote` lists the files that only the target channel has as deleted, and `build` after a `promote` also deletes the files
   of the channel's version before it.
 - `tui` (or `chunkferry` with no arguments in a terminal) opens a terminal UI that calls the same services as the

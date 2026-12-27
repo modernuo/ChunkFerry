@@ -311,6 +311,60 @@ public sealed class QuickstartServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Status_OfAManifest_ShowsOnlyWellFormedKeyIds()
+    {
+        await RunOkAsync(Request());
+        var manifest = WorkspaceManager.ForPath(Workspace).GetManifestPath("prod", "1.0.0");
+        File.WriteAllText(manifest + ".sig",
+            """[{"alg":"ecdsa-p256-sha256","keyId":"x\r\n  Signed: verified","sig":"AAAA"}]""");
+
+        var status = await new WorkspaceService().StatusAsync(new StatusRequest(Workspace, ManifestPath: manifest), Ct);
+
+        Assert.True(status.Ok, status.Error?.Message);
+        Assert.Equal(["?"], status.Data!.ManifestInfo!.KeyIds);
+    }
+
+    [Theory]
+    [InlineData("spare")]
+    [InlineData("protected")]
+    [InlineData("backup")]
+    public async Task Build_AKeyInTheSourceThatTheConfigDoesNotName_Refused(string kind)
+    {
+        var source = Source();
+        // Keys that cannot sign releases are the game's own business.
+        using (var rsa = System.Security.Cryptography.RSA.Create(2048))
+            File.WriteAllText(Path.Combine(source, "server.pem"), rsa.ExportPkcs8PrivateKeyPem());
+        Assert.True((await new WorkspaceService().InitAsync(new InitRequest(Workspace), null, Ct)).Ok);
+        Task<ServiceResult<BuildResult>> Build(bool allow = false) => _release.BuildAsync(
+            new BuildRequest(Workspace, source, "1.0.0", "prod", CompressionLevel: 3, Force: true, AllowPrivateKeys: allow), null, Ct);
+        var clean = await Build();
+        Assert.True(clean.Ok, clean.Error?.Message);
+        var path = Path.Combine(source, "keys", "release-b.key");
+        using (var key = ChunkFerry.Common.Signing.SigningKey.Generate())
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, kind switch
+            {
+                "spare" => System.Text.Encoding.ASCII.GetBytes(key.ExportPrivateKeyPem()),
+                "protected" => [.. SigningKeyStore.DpapiHeader, 1, 2, 3],
+                _ => KeyBackup.Encrypt(key, "correct horse battery"),
+            });
+        }
+
+        var refused = await Build();
+
+        Assert.Equal("build.privateKeyInSource", refused.Error?.Code);
+        Assert.Contains("keys/release-b.key", refused.Error!.Message);
+        Assert.DoesNotContain("server.pem", refused.Error.Message);
+        // The earlier build's folder is there, but nothing in it can be published.
+        Assert.False(File.Exists(WorkspaceManager.ForPath(Workspace).GetManifestPath("prod", "1.0.0")));
+
+        var allowed = await Build(allow: true);
+        Assert.True(allowed.Ok, allowed.Error?.Message);
+        Assert.Contains("keys/release-b.key", ManifestPaths("1.0.0"));
+    }
+
+    [Fact]
     public async Task Quickstart_PathWithSpacesAndUnicode()
     {
         var root = Path.Combine(_root, "Shard Owner é ü 漢字");

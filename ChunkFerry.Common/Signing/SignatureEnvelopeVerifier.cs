@@ -50,7 +50,7 @@ public static class SignatureEnvelopeVerifier
     private static string DescribeKeyIds(IReadOnlyList<SignatureEntry> entries) =>
         string.Join(", ", entries.Select(e => IsWellFormedKeyId(e.KeyId) ? e.KeyId : "?"));
 
-    private static bool IsWellFormedKeyId(string id) =>
+    internal static bool IsWellFormedKeyId(string id) =>
         id.Length == KeyId.Length && id.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 
     private static bool TryVerify(TrustedKey key, ReadOnlySpan<byte> content, string sigBase64, Span<byte> buffer)

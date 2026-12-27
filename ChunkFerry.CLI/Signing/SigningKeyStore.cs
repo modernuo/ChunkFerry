@@ -22,6 +22,27 @@ public static class SigningKeyStore
 
     private const int MaxKeyFileBytes = 64 * 1024;
 
+    /// <summary>Key files are a few hundred bytes; larger files are not looked at by <see cref="IsPrivateKey"/>.</summary>
+    internal const int MaxDetectedKeyBytes = 8 * 1024;
+
+    /// <summary>Whether a file holds a private key that can sign releases, protected or not, or a key backup.</summary>
+    internal static bool IsPrivateKey(ReadOnlySpan<byte> content)
+    {
+        if (content.StartsWith(DpapiHeader)) return true;
+        if (content.IndexOf(" PRIVATE KEY-----"u8) < 0) return false;
+        var text = Encoding.UTF8.GetString(content);
+        if (KeyBackup.IsBackup(text)) return true;
+        try
+        {
+            using var key = SigningKey.FromPem(text);
+            return true;
+        }
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException or FormatException)
+        {
+            return false; // another kind of key
+        }
+    }
+
     // Never suggests a new key first: launchers already shipped would not trust it.
     private const string RestoreHint = "Restore your backup with 'chunkferry key import'.";
 

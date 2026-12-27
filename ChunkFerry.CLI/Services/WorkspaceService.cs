@@ -619,7 +619,7 @@ public sealed partial class WorkspaceService : IWorkspaceService
 
         try
         {
-            return SignatureEnvelope.Parse(envelope).Select(e => e.KeyId).Distinct().ToList();
+            return SignatureEnvelope.Parse(envelope).Select(e => SignatureEnvelopeVerifier.IsWellFormedKeyId(e.KeyId) ? e.KeyId : "?").Distinct().ToList();
         }
         catch (ManifestSignatureException ex)
         {
