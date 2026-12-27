@@ -461,7 +461,7 @@ difference: the CLI reports a 403 on `channel.json` as "no channel.json" (exit 1
 | `GetUpdateAsync` | `GetChannelAsync`, then `GetChannelUpdateAsync`. Use this one to update an install. |
 | `GetChannelUpdateAsync` | As `GetChannelReleaseAsync`, but from the installed release and an update pack when possible. Reads the install, changes nothing. |
 | `GetCurrentReleaseAsync` | `GetChannelAsync`, then `GetChannelReleaseAsync`. |
-| `GetChannelReleaseAsync` | Load and verify the release a `ChannelInfo` names; its manifest must have the SHA-256 `channel.json` names. |
+| `GetChannelReleaseAsync` | Load and verify the release a `ChannelInfo` names; its manifest must have the SHA-256 `channel.json` names. Pass a `ChannelInfo` from this client's `GetChannelAsync`: one that was not verified with this client's trusted keys is refused with `ManifestSignatureException`, and `ExpectedChannelId` is checked again. |
 | `GetReleaseAsync` | Load and verify a given version from `versions/{version}/` (no channel, so no replay check). |
 | `GetInstalledAsync` | What an install was last patched or repaired to (`InstalledRelease`: `Version`, `ChannelId`, `ChannelSequence`, `InstalledAtUtc`, `HasPendingCommit`), or null when nothing is installed or the state is unreadable. Read-only, no lock. |
 | `GetVerifiedChannelBytesAsync` | Raw bytes of a small signed file, signature checked. |

@@ -76,7 +76,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   - `GetChannelAsync` reads the signed `channel.json` and returns a `ChannelInfo` (channel id, sequence, current
     version and its manifest SHA-256).
   - `GetCurrentReleaseAsync` loads and verifies the channel's current release in one call (`GetChannelReleaseAsync`
-    does the second half for a `ChannelInfo` already read). `GetReleaseAsync` loads a given version, and
+    does the second half for a `ChannelInfo` already read; one that was not verified with this client's trusted keys, or
+    that is for another channel than `ExpectedChannelId`, is refused). `GetReleaseAsync` loads a given version, and
     `GetVerifiedChannelBytesAsync` returns the verified bytes of `channel.json`.
   - `GetUpdateAsync(installDir)` loads the current release for an install and uses an update pack when one fits
     (`GetChannelUpdateAsync(channel, installDir)` does it for a `ChannelInfo` already read). An install that is already

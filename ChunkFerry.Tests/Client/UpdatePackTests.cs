@@ -258,16 +258,16 @@ public sealed class UpdatePackTests : IDisposable
     }
 
     [Fact]
-    public async Task ChannelThisClientDidNotVerify_GetsTheSignedManifest()
+    public async Task ChannelFromAnotherClientWithTheSameTrustedKeys_UsesThePack()
     {
         await PrepareAsync();
-        using var unsigned = Client(signed: false);
-        var channel = await unsigned.GetChannelAsync(Ct);
+        using var first = Client();
+        var channel = await first.GetChannelAsync(Ct);
         _seen = _fx.Cdn.Requests.Count;
         using var client = Client();
         var release = await client.GetChannelUpdateAsync(channel, _install, Ct);
-        Assert.Equal(V2, release.Manifest.Version);
-        Assert.Equal(1, Requests("manifest.json.zst.sig"));
+        Assert.Equal((V2, true), (release.Manifest.Version, release.Authenticated));
+        Assert.Equal(0, Requests("manifest.json.zst"));
     }
 
     [Fact]

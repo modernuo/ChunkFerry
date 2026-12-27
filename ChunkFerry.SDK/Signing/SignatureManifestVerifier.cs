@@ -24,6 +24,10 @@ public sealed class SignatureManifestVerifier : IAuthenticatingManifestVerifier
     /// <summary>The keys this verifier trusts.</summary>
     public IReadOnlyList<TrustedKey> TrustedKeys => _trusted;
 
+    /// <summary>Whether this verifier trusts every key <paramref name="other"/> does, so it accepts whatever that one accepted.</summary>
+    internal bool Covers(SignatureManifestVerifier other) =>
+        ReferenceEquals(this, other) || other._trusted.All(k => _trusted.Any(t => t.Spki.Span.SequenceEqual(k.Spki.Span)));
+
     /// <exception cref="ManifestSignatureException">The signature is missing, malformed, untrusted or invalid.</exception>
     public async ValueTask VerifyAsync(ManifestVerificationContext context, CancellationToken ct)
     {
