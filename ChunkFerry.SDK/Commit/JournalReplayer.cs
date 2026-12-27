@@ -217,7 +217,9 @@ internal static class JournalReplayer
                 File.Move(from, to, overwrite: true);
                 moved++;
             }
-            else if (!File.Exists(from) && File.Exists(to) && (!recovering || FileHash.Matches(to, move.Sha256)))
+            // A staged file is gone: an interrupted replay moved it, or another program (a virus scanner) removed it. Only
+            // the target's content tells which.
+            else if (!File.Exists(from) && File.Exists(to) && FileHash.Matches(to, move.Sha256))
             {
                 alreadyApplied++;
             }

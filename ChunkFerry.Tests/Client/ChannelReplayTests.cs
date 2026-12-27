@@ -201,6 +201,25 @@ public sealed class ChannelReplayTests
     }
 
     [Fact]
+    public async Task ChannelSwitch_AwayAndBack_StillRefusesAnOlderFileOfTheFirstChannel()
+    {
+        using var s = await EngineScenario.CreateAsync();
+        var client = Client(s);
+        await client.PatchAsync(s.Install, await ViaChannelAsync(s, client, EngineScenario.V2, 50), null, Ct);
+        await client.PatchAsync(s.Install, await ViaChannelAsync(s, client, EngineScenario.V1, 10, "beta"), null, Ct);
+        await client.PatchAsync(s.Install, await ViaChannelAsync(s, client, EngineScenario.V1, 3, "test"), null, Ct);
+
+        var old = await ViaChannelAsync(s, client, EngineScenario.V1, 20);
+        var stale = await Assert.ThrowsAsync<StaleChannelException>(() => client.PatchAsync(s.Install, old, null, Ct));
+        Assert.Equal(("prod", 20L, 50L), (stale.ChannelId, stale.Sequence, stale.InstalledSequence));
+
+        await client.PatchAsync(s.Install, await ViaChannelAsync(s, client, EngineScenario.V2, 50), null, Ct);
+        AssertFiles(s, s.V2Files);
+        var beta = await ViaChannelAsync(s, client, EngineScenario.V1, 9, "beta");
+        await Assert.ThrowsAsync<StaleChannelException>(() => client.PatchAsync(s.Install, beta, null, Ct));
+    }
+
+    [Fact]
     public async Task GetInstalled_ReportsAHalfAppliedUpdate()
     {
         using var s = await EngineScenario.CreateAsync();

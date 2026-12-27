@@ -64,8 +64,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   does not match is never installed.
 - `channel.json` names its channel, a `sequence` raised by every publish, and the SHA-256 of the
   current `manifest.json.zst`. A client refuses another channel's file (when it sets `ExpectedChannelId`), a manifest
-  other than the one named, and, per install, an older `channel.json` than the one it was last updated from, so a
-  replayed signed file cannot downgrade an installed client.
+  other than the one named, and, per install, an older `channel.json` than the newest one it was updated from, so a
+  replayed signed file cannot downgrade an installed client, also after switching to another channel and back.
 - Installs only go forward: an install that was updated from a channel refuses a release picked by version number
   (`InstallFollowsChannelException`, CLI `channel.versionRefused`), unless it is the installed one. A launcher can also set
   `PatchClientOptions.MinimumChannelSequence`, so a new install refuses an old signed `channel.json`
@@ -119,7 +119,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   missing. A killed process or a power cut loses only about the last 16 MiB or 2 seconds of downloads.
 - All staged data is flushed to disk before the commit starts, also when nothing had to be downloaded.
 - Files are replaced by renames listed first in a commit journal (`.chunkferry/journal.json`). If the process dies
-  during the commit, the next run finishes it first, so no file is left half old and half new.
+  during the commit, the next run finishes it first, so no file is left half old and half new. A downloaded file that another
+  program (such as a virus scanner) removes before it is installed is reported, and the next run downloads it again.
 - Before downloading, the client checks that the disk has room for the staged data plus 64 MiB. On Windows and Linux an
   interrupted update counts only the space its files really take.
 - Failed requests are retried with exponential backoff and jitter (at most 30 seconds between tries). The download gives

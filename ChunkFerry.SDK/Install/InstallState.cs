@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ChunkFerry.Common.Manifest;
+using ChunkFerry.SDK.Internal;
 
 namespace ChunkFerry.SDK.Install;
 
@@ -23,12 +24,22 @@ internal sealed record InstallState
     /// <summary>The highest <c>channel.json</c> sequence installed from <see cref="ChannelId"/>.</summary>
     public long? ChannelSequence { get; init; }
 
+    /// <summary>
+    /// The highest sequence installed from each channel this install followed before <see cref="ChannelId"/>, so that
+    /// switching away and back does not make an older <c>channel.json</c> acceptable. Null when there is none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, long>? OtherChannels { get; init; }
+
+    /// <summary>The most entries in <see cref="OtherChannels"/>.</summary>
+    internal const int MaxOtherChannels = 64;
+
     public IReadOnlyList<string> ManagedFiles { get; init; } = [];
     public IReadOnlyDictionary<string, string> OriginalHashes { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Loads the state. A missing file gives an empty state. An oversized (over 64 MiB), corrupt, unknown-version or
+    /// Loads the state. A missing file gives an empty state. An oversized (<see cref="MaxStateBytes"/>), corrupt, unknown-version or
     /// unsafe-path file is treated as absent and reported through the warning; this never throws for bad content.
     /// A read-time <see cref="IOException"/> (permissions, sharing) propagates on purpose: it is not a content problem.
     /// </summary>
@@ -72,7 +83,8 @@ internal sealed record InstallState
             return false;
         }
 
-        if ((loaded.ChannelId is null) != (loaded.ChannelSequence is null) || loaded.ChannelSequence < 1)
+        if ((loaded.ChannelId is null) != (loaded.ChannelSequence is null) || loaded.ChannelSequence < 1
+            || (loaded.OtherChannels is { } others && (others.Count > MaxOtherChannels || others.Values.Any(s => s < 1))))
         {
             problem = "an invalid channel record";
             return false;
@@ -115,7 +127,7 @@ internal sealed record InstallState
         Directory.CreateDirectory(InstallLayout.StateDir(installRoot));
         var path = InstallLayout.StatePath(installRoot);
         var tmp = path + ".tmp";
-        await using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, true))
+        await using (var stream = TempFile.Create(tmp, async: true))
         {
             await JsonSerializer.SerializeAsync(stream, this with { Format = CurrentFormat },
                 InstallStateJsonContext.Default.InstallState, ct).ConfigureAwait(false);

@@ -1,5 +1,6 @@
 using ChunkFerry.Common.Release;
 using ChunkFerry.SDK.Release;
+using ChunkFerry.SDK.Internal;
 
 namespace ChunkFerry.SDK.Install;
 
@@ -48,7 +49,7 @@ internal static class InstalledSnapshot
         if (TryLoad(root, release.ManifestSha256) is { } saved && saved.AsSpan().SequenceEqual(snapshot)) return;
 
         var temp = path + ".tmp";
-        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        using (var stream = TempFile.Create(temp))
         {
             stream.Write(Magic);
             stream.Write(System.Text.Encoding.ASCII.GetBytes(release.ManifestSha256));

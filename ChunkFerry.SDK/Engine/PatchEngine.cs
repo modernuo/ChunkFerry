@@ -111,9 +111,10 @@ internal sealed class PatchEngine
 
     /// <summary>
     /// An install that follows a channel only goes forward: refuses an older <c>channel.json</c> of that channel, and a
-    /// release loaded by version (no sequence) unless it is the installed one. Another channel is allowed.
+    /// release loaded by version (no sequence) unless it is the installed one. Another channel is allowed, but not an older
+    /// file of it than the install had before.
     /// </summary>
-    /// <exception cref="StaleChannelException">Same channel, lower sequence.</exception>
+    /// <exception cref="StaleChannelException">A lower sequence than this install had from that channel.</exception>
     /// <exception cref="InstallFollowsChannelException">Loaded by version, and not the installed release.</exception>
     internal static void EnsureGoesForward(InstallState state, LoadedRelease release)
     {
@@ -123,9 +124,11 @@ internal sealed class PatchEngine
             if (!string.Equals(release.ManifestSha256, state.ManifestSha256, StringComparison.OrdinalIgnoreCase))
                 throw new InstallFollowsChannelException(state.ChannelId!, release.Manifest.Version);
         }
-        else if (string.Equals(release.ChannelId, state.ChannelId, StringComparison.Ordinal) && sequence < installed)
+        else
         {
-            throw new StaleChannelException(release.ChannelId!, sequence, installed);
+            var highest = string.Equals(release.ChannelId, state.ChannelId, StringComparison.Ordinal) ? installed
+                : state.OtherChannels?.GetValueOrDefault(release.ChannelId!) ?? 0;
+            if (sequence < highest) throw new StaleChannelException(release.ChannelId!, sequence, highest);
         }
     }
 
@@ -308,7 +311,7 @@ internal sealed class PatchEngine
         foreach (var path in replay.Inconsistent)
             warnings.Add(new PatchWarning(path, "Not committed (the staged file is missing, or the path runs through a link); the install version was cleared."));
 
-        UpdateCacheForCommitted(root, plan, cache);
+        UpdateCacheForCommitted(root, plan, replay.Inconsistent, cache);
         foreach (var path in plan.Deletes) cache.Remove(path);
         SaveCache(root, cache, warnings);
         SaveRelease(root, release, warnings);
@@ -782,15 +785,16 @@ internal sealed class PatchEngine
     /// Records each committed file's chunk list (the manifest's, cut by FastCDC with these parameters or by the file's
     /// format plugin) under its new size, mtime and manifest format id, so the next run hashes nothing.
     /// </summary>
-    private void UpdateCacheForCommitted(string root, PatchPlan plan, ChunkCache cache)
+    private void UpdateCacheForCommitted(string root, PatchPlan plan, IReadOnlyList<string> notCommitted, ChunkCache cache)
     {
+        var skip = notCommitted.ToHashSet(StringComparer.Ordinal);
         var records = plan.Release.Chunks.Chunks;
         var observed = _options.Time.GetUtcNow().UtcDateTime.Ticks;
         foreach (var file in plan.Staged)
         {
             var path = file.File.Path;
             var info = new FileInfo(ManifestPath.Resolve(root, path));
-            if (!info.Exists || info.Length != file.File.Size)
+            if (!info.Exists || info.Length != file.File.Size || skip.Contains(path))
             {
                 cache.Remove(path);
                 continue;
