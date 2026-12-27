@@ -121,9 +121,11 @@ The managed set is what a release owns: either exactly the listed files (packs),
 (vanilla UO, where player files sit next to client files). The client never reads for repair, writes or deletes
 outside it, except its own `.chunkferry/` directory. It deletes only tombstoned files inside the managed scope
 (tombstones carry forward, so version jumps still remove dropped files) and files that block a new managed path
-that this install previously managed, and either only while its content is exactly what the client installed: a file
-the player edited or added is never deleted. Every path goes through `ManifestPath` validation; one bad path rejects the
-whole manifest, and so do two paths that differ only in letter case or Unicode normalization (`ManifestPath.PortableComparer`).
+that this install previously managed, plus, where the disk holds both, the old spelling of a path renamed only in letter
+case or Unicode form (the builder writes no tombstone for that; the client finds it in its own state). It deletes any of
+these only while its content is exactly what the client installed: a file the player edited or added is never deleted.
+Every path goes through `ManifestPath` validation; one bad path rejects the whole manifest, and so do two paths that
+differ only in letter case or Unicode normalization (`ManifestPath.PortableComparer`).
 
 ### Format plugins
 

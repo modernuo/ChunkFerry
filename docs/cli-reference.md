@@ -584,7 +584,9 @@ entries, "tombstones", carried forward across releases so a version jump still r
 installed managed file that blocks a new managed path. Either way it deletes a file only while its content is exactly
 what the client installed. A file the player edited or added is never deleted: an edited file you drop is kept with
 warning `dropped-file-kept`, and one in the way of a new folder stops the update until the player moves it. Files in a
-folder the client did not install (or whose `.chunkferry/state.json` was lost) are not deleted either. See [the managed set](contributing/design.md#managed-set).
+folder the client did not install (or whose `.chunkferry/state.json` was lost) are not deleted either. When a release changes only the letter case of a name (`Art.bin` to
+`art.bin`), Linux players get the new file and lose the old one under the same conditions; on Windows and macOS both
+names are one file, which stays. See [the managed set](contributing/design.md#managed-set).
 
 ## Content boundaries
 

@@ -44,7 +44,7 @@ public sealed class UnsafeCommitJournalException(string path)
 }
 
 /// <summary>
-/// Applies a commit journal idempotently in this order: deletes, moves, install state, staging removal, journal
+/// Applies a commit journal idempotently in this order: deletes, moves, old names, install state, staging removal, journal
 /// deletion. Replaying after a crash at any point converges; once the journal exists there is no cancellation.
 /// </summary>
 /// <remarks>
@@ -229,9 +229,34 @@ internal static class JournalReplayer
             hook?.At(FaultPoints.Move);
         }
 
+        if (!stateSaved && journal.OldNames is { Count: > 0 } oldNames)
+        {
+            var current = new Dictionary<string, string>(ManifestPath.PortableComparer);
+            foreach (var path in journal.State.ManagedFiles) current.TryAdd(path, path);
+            foreach (var old in oldNames)
+            {
+                // The new file must be there under its own name, or the two names could be one file.
+                if (current.TryGetValue(old, out var now) && !InstallPathGuard.ExistsWithExactName(installRoot, now)) continue;
+                var path = ManifestPath.Resolve(installRoot, old);
+                if (!File.Exists(path) || !InstallPathGuard.ExistsWithExactName(installRoot, old)
+                    || InstallPathGuard.IsLinkOrUnderLink(installRoot, old)
+                    || !previous.OriginalHashes.TryGetValue(old, out var installed)) continue;
+                if (!FileHash.Matches(path, installed))
+                {
+                    warnings?.Add(new PatchWarning(old, $"Kept '{old}': the release no longer has it, but it was modified locally.",
+                        PatchWarningCodes.DroppedFileKept));
+                    continue;
+                }
+                ClearReadOnly(path);
+                File.Delete(path);
+                deleted++;
+                PruneEmptyParents(installRoot, old);
+            }
+        }
+
         // The moves and deletes must be durable before the state records the new version and the journal goes.
         if (!OperatingSystem.IsWindows())
-            DirectorySync.FlushAll(journal.Deletes.Concat(journal.Moves.Select(m => m.To))
+            DirectorySync.FlushAll(journal.Deletes.Concat(journal.Moves.Select(m => m.To)).Concat(journal.OldNames ?? [])
                 .Select(p => Path.GetDirectoryName(ManifestPath.Resolve(installRoot, p))!));
 
         // Uncommitted moves keep their previous base hash, if any: the new one describes bytes that are not on disk.

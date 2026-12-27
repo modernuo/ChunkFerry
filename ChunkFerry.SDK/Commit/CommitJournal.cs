@@ -22,6 +22,8 @@ internal sealed record JournalMove(string From, string To, string Sha256,
 /// <c>.chunkferry/journal.json</c>: everything needed to finish a commit after a crash. Once it exists the commit
 /// always runs to completion.
 /// </summary>
+/// <param name="OldNames">Installed files the release lists in another letter case or Unicode form. Deleted after the
+/// moves, where the disk holds both spellings. Null when there are none; older clients ignore it.</param>
 internal sealed record CommitJournal(
     int Schema,
     string Version,
@@ -29,7 +31,8 @@ internal sealed record CommitJournal(
     IReadOnlyList<JournalMove> Moves,
     IReadOnlyList<string> Deletes,
     InstallState State,
-    ManagedSet Managed)
+    ManagedSet Managed,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? OldNames = null)
 {
     public const int CurrentSchema = 1;
 }
@@ -152,6 +155,12 @@ internal static partial class CommitJournalStore
                     return Fail($"unsafe delete '{delete}': {reason}", out problem);
                 if (targets.Contains(delete)) return Fail($"'{delete}' is both moved and deleted", out problem);
                 if (!deletes.Add(delete)) return Fail($"duplicate delete '{delete}'", out problem);
+            }
+
+            foreach (var old in journal.OldNames ?? [])
+            {
+                if (!IsContainedManifestPath(installRoot, old, out var reason))
+                    return Fail($"unsafe old name '{old}': {reason}", out problem);
             }
 
             if (journal.Managed is null) return Fail("no managed set", out problem);

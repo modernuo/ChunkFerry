@@ -255,6 +255,142 @@ public sealed class LayoutChangeTests : IDisposable
         Assert.False(File.Exists(InstallLayout.JournalPath(Install)));
     }
 
+    /// <summary>Makes the install folder case-sensitive (Windows can do that per folder), or skips the test.</summary>
+    private void NeedCaseSensitiveInstall()
+    {
+        Directory.CreateDirectory(Install);
+        if (OperatingSystem.IsWindows())
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("fsutil",
+                ["file", "setCaseSensitiveInfo", Install, "enable"]) { RedirectStandardOutput = true, RedirectStandardError = true });
+            p!.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+        }
+        File.WriteAllText(Full("probe"), "");
+        var sensitive = !File.Exists(Full("PROBE"));
+        File.Delete(Full("probe"));
+        if (!sensitive) Assert.Skip("This folder is case-insensitive.");
+    }
+
+    /// <summary>v1 lists <paramref name="before"/>, v2 lists the same file as <paramref name="after"/>, v3 neither.</summary>
+    private async Task BuildRenameAsync(string mode, string before, string after, bool changed)
+    {
+        _fx.Tree.Add("keep.bin", Keep);
+        _fx.Tree.Add(before, Content);
+        var v1 = await _fx.BuildAsync("1.0.0", managed: Managed(mode));
+        Remove(before);
+        _fx.Tree.Add(after, changed ? TestTrees.Random(20_000, 3) : Content);
+        var v2 = await _fx.BuildAsync("2.0.0", managed: Managed(mode), previous: v1.Manifest);
+        Assert.Equal([after, "keep.bin"], v2.Manifest.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
+        Remove(after);
+        await _fx.BuildAsync("3.0.0", managed: Managed(mode), previous: v2.Manifest);
+
+        void Remove(string path)
+        {
+            File.Delete(Source(path));
+            if (path.Contains('/')) Directory.Delete(Source(path[..path.IndexOf('/')]), recursive: true);
+        }
+    }
+
+    private string[] InstalledFiles() => [.. Directory.EnumerateFiles(Install, "*", SearchOption.AllDirectories)
+        .Select(f => Path.GetRelativePath(Install, f).Replace('\\', '/')).Where(f => !f.StartsWith(".chunkferry/", StringComparison.Ordinal))
+        .Order(StringComparer.Ordinal)];
+
+    [Theory]
+    [InlineData("exact", "Art.bin", "art.bin", true)]
+    [InlineData("exact", "Art.bin", "art.bin", false)]
+    [InlineData("rules", "Data/Art.bin", "data/art.bin", true)]
+    public async Task CaseRename_CaseSensitiveDisk_DeletesTheOldSpelling(string mode, string before, string after, bool changed)
+    {
+        NeedCaseSensitiveInstall();
+        await BuildRenameAsync(mode, before, after, changed);
+        await Patch("1.0.0");
+
+        var result = await Patch("2.0.0");
+
+        Assert.Equal([after, "keep.bin"], InstalledFiles());
+        Assert.Equal(changed ? TestTrees.Random(20_000, 3) : Content, File.ReadAllBytes(Full(after)));
+        Assert.Equal(1, result.FilesDeleted);
+        Assert.Empty(result.Warnings);
+        if (before.Contains('/')) Assert.DoesNotContain(Directory.GetDirectories(Install), d => Path.GetFileName(d) == "Data");
+    }
+
+    [Theory]
+    [InlineData(FaultPoints.JournalWritten)]
+    [InlineData(FaultPoints.Move)]
+    [InlineData(FaultPoints.StateSaved)]
+    public async Task CaseRename_CaseSensitiveDisk_CrashDuringTheCommit_Converges(string point)
+    {
+        NeedCaseSensitiveInstall();
+        await BuildRenameAsync("exact", "Art.bin", "art.bin", changed: true);
+        await Patch("1.0.0");
+        await Assert.ThrowsAsync<SimulatedCrash>(() => Patch("2.0.0", Engine(HookAt.Crash(point, 1))));
+
+        await Patch("2.0.0");
+
+        Assert.Equal(["art.bin", "keep.bin"], InstalledFiles());
+    }
+
+    [Fact]
+    public async Task CaseRename_CaseSensitiveDisk_BothPresentAndNothingToDownload_DeletesTheOldSpelling()
+    {
+        NeedCaseSensitiveInstall();
+        await BuildRenameAsync("exact", "Art.bin", "art.bin", changed: false);
+        await Patch("1.0.0");
+        File.WriteAllBytes(Full("art.bin"), Content);
+
+        await Patch("2.0.0");
+
+        Assert.Equal(["art.bin", "keep.bin"], InstalledFiles());
+    }
+
+    [Fact]
+    public async Task CaseRename_CaseSensitiveDisk_EditedOldSpelling_IsKept()
+    {
+        NeedCaseSensitiveInstall();
+        await BuildRenameAsync("exact", "Art.bin", "art.bin", changed: true);
+        await Patch("1.0.0");
+        File.WriteAllText(Full("Art.bin"), "player");
+
+        var result = await Patch("2.0.0");
+
+        Assert.Equal("player", File.ReadAllText(Full("Art.bin")));
+        Assert.Contains(result.Warnings, w => w.Path == "Art.bin" && w.Code == PatchWarningCodes.DroppedFileKept);
+        Assert.Equal(TestTrees.Random(20_000, 3), File.ReadAllBytes(Full("art.bin")));
+    }
+
+    [Fact]
+    public async Task CaseRename_CaseSensitiveDisk_ThenDropped_VersionSkip_DeletesTheOldSpelling()
+    {
+        NeedCaseSensitiveInstall();
+        await BuildRenameAsync("exact", "Art.bin", "art.bin", changed: true);
+        await Patch("1.0.0");
+
+        await Patch("3.0.0");
+
+        Assert.Equal(["keep.bin"], InstalledFiles());
+    }
+
+    [Theory]
+    [InlineData("Art.bin", "art.bin", true)]
+    [InlineData("Art.bin", "art.bin", false)]
+    [InlineData("Data/Art.bin", "data/art.bin", true)]
+    [InlineData("cafe\u0301.bin", "caf\u00E9.bin", true)]
+    [InlineData("cafe\u0301.bin", "caf\u00E9.bin", false)]
+    public async Task Rename_AnyDisk_LeavesOneFileWithTheNewContent(string before, string after, bool changed)
+    {
+        await BuildRenameAsync("exact", before, after, changed);
+        await Patch("1.0.0");
+
+        await Patch("2.0.0");
+
+        Assert.Equal(2, InstalledFiles().Length);
+        Assert.Equal(changed ? TestTrees.Random(20_000, 3) : Content, File.ReadAllBytes(Full(after)));
+        Assert.Equal("2.0.0", (await InstallState.LoadAsync(Install, Ct)).State.Version);
+        await Patch("3.0.0");
+        Assert.Equal(["keep.bin"], InstalledFiles());
+    }
+
     [Fact]
     public async Task VersionSkip_UnmanagedBlockingFile_ConflictsNothingChanged()
     {

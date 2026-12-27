@@ -182,8 +182,9 @@ internal sealed class PatchEngine
         warnings.AddRange(plan.Warnings);
         AddSkippedDeleteWarnings(root, plan, warnings);
         plan = AddBlockingDeletes(root, plan, state, scope);
+        var oldNames = FindOldNames(root, release, state);
 
-        if (plan.Staged.Count == 0 && plan.Deletes.Count == 0)
+        if (plan.Staged.Count == 0 && plan.Deletes.Count == 0 && oldNames.Count == 0)
         {
             // Nothing to commit. Decided by the index and plan, never by the state's version, so an install whose
             // state was cleared (e.g. after a discarded journal) is re-verified rather than trusted.
@@ -271,7 +272,8 @@ internal sealed class PatchEngine
                 replaced.GetValueOrDefault(f.File.Path))).ToList(),
             plan.Deletes,
             InstallStateTransition.Next(state, release, plan.Decisions, _options.Time.GetUtcNow().UtcDateTime),
-            release.Manifest.Managed);
+            release.Manifest.Managed,
+            oldNames.Count == 0 ? null : oldNames);
 
         // Replay moves the .part files, so every handle must be closed first.
         await staging.DisposeAsync().ConfigureAwait(false);
@@ -578,6 +580,25 @@ internal sealed class PatchEngine
             if (below.All(Qualifies) && below.All(AsInstalled)) blocking.AddRange(below);
         }
         return PatchPlanner.WithBlockingParentDeletes(plan, blocking);
+    }
+
+    /// <summary>
+    /// Files this client installed whose path the release now spells in another letter case or Unicode form, where that is
+    /// another file on this disk (Linux). On a disk where both names are one file there are none.
+    /// </summary>
+    private static List<string> FindOldNames(string root, LoadedRelease release, InstallState state)
+    {
+        var old = new List<string>();
+        if (state.ManagedFiles.Count == 0) return old;
+        var listed = new Dictionary<string, string>(ManifestPath.PortableComparer);
+        foreach (var file in release.Manifest.Files) listed.TryAdd(file.Path, file.Path);
+        foreach (var path in state.ManagedFiles)
+        {
+            if (!listed.TryGetValue(path, out var now) || now == path || !state.OriginalHashes.ContainsKey(path)) continue;
+            if (InstallPathGuard.IsLinkOrUnderLink(root, path) || !InstallPathGuard.ExistsWithExactName(root, path)) continue;
+            if (!File.Exists(ManifestPath.Resolve(root, now)) || InstallPathGuard.ExistsWithExactName(root, now)) old.Add(path);
+        }
+        return old;
     }
 
     /// <summary>

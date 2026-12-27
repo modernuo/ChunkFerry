@@ -395,6 +395,7 @@ public class JournalReplayerTests : IDisposable
         "state:../evil",
         "sha:xyz",
         "replaces:xyz",
+        "old-name:../evil",
     ];
 
     private static CommitJournal Hostile(CommitJournal journal, string kind)
@@ -410,6 +411,7 @@ public class JournalReplayerTests : IDisposable
             "move-and-delete" => journal with { Deletes = [.. journal.Deletes, "DATA/A.BIN"] },
             "state" => journal with { State = journal.State with { ManagedFiles = [value] } },
             "sha" => journal with { Moves = [first with { Sha256 = value }, .. journal.Moves.Skip(1)] },
+            "old-name" => journal with { OldNames = [value] },
             "replaces" => journal with { Moves = [first with { Replaces = value }, .. journal.Moves.Skip(1)] },
             _ => throw new ArgumentException(kind),
         };
