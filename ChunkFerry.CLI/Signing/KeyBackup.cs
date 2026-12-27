@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using ChunkFerry.Common.Manifest;
 using ChunkFerry.Common.Signing;
 
 namespace ChunkFerry.CLI.Signing;
@@ -23,7 +24,7 @@ internal static class KeyBackup
         using var ecdsa = ECDsa.Create();
         ecdsa.ImportFromPem(key.ExportPrivateKeyPem());
         var parameters = new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, Iterations);
-        return Encoding.ASCII.GetBytes(ecdsa.ExportEncryptedPkcs8PrivateKeyPem(Normalize(password), parameters) + "\n");
+        return Encoding.ASCII.GetBytes(ecdsa.ExportEncryptedPkcs8PrivateKeyPem(UnicodeDecomposition.Decompose(password), parameters) + "\n");
     }
 
     /// <summary>Throws <see cref="InvalidDataException"/> for a wrong password or a file that is not a key backup.</summary>
@@ -34,7 +35,10 @@ internal static class KeyBackup
         try
         {
             using var ecdsa = ECDsa.Create();
-            ecdsa.ImportFromEncryptedPem(text, Normalize(password));
+            // Keyboards enter accented characters in different forms, so backups use one. Older ones have it as typed.
+            var decomposed = UnicodeDecomposition.Decompose(password);
+            try { ecdsa.ImportFromEncryptedPem(text, decomposed); }
+            catch (CryptographicException) when (decomposed != password) { ecdsa.ImportFromEncryptedPem(text, password); }
             return SigningKey.FromPem(ecdsa.ExportPkcs8PrivateKeyPem());
         }
         catch (Exception ex) when (ex is CryptographicException or ArgumentException)
@@ -42,7 +46,4 @@ internal static class KeyBackup
             throw new InvalidDataException($"The key backup '{path}' could not be opened: the password is wrong or the file is damaged.", ex);
         }
     }
-
-    /// <summary>One form for accented characters, which macOS and Windows keyboards may enter differently.</summary>
-    private static string Normalize(string password) => password.Normalize(NormalizationForm.FormC);
 }

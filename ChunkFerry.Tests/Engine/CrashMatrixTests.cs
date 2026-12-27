@@ -10,7 +10,7 @@ namespace ChunkFerry.Tests.Engine;
 /// <summary>
 /// Crash at every fault point (in-process: the hook throws, which equals a kill because every durable step flushes
 /// before the next starts), then rerun: the install converges to v2 with no mixed files and no verified chunk
-/// downloaded twice. One test proves the in-process equivalence with a real <see cref="Environment.FailFast"/>.
+/// downloaded twice. One test proves the in-process equivalence with a real process kill.
 /// </summary>
 public sealed class CrashMatrixTests
 {
@@ -114,8 +114,6 @@ public sealed class CrashMatrixTests
         };
         foreach (var arg in new[] { child, host.BaseUrl.ToString(), s.Install, EngineScenario.V2, "5" })
             start.ArgumentList.Add(arg);
-        // Keep the deliberate FailFast out of Windows Error Reporting dialogs and dumps.
-        start.Environment["DOTNET_DbgEnableMiniDump"] = "0";
 
         Process process;
         try
@@ -137,7 +135,7 @@ public sealed class CrashMatrixTests
             await process.WaitForExitAsync(timeout.Token);
             var output = await stdout + await stderr;
 
-            Assert.Contains("FAILFAST " + FaultPoints.ChunkDelivered, output);
+            Assert.Contains("KILLED " + FaultPoints.ChunkDelivered, output);
             Assert.DoesNotContain("COMPLETED", output);
             Assert.NotEqual(0, process.ExitCode);
         }
