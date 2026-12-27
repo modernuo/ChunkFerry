@@ -116,6 +116,9 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   up after 5 rounds in a row that deliver nothing, so a slow or dropping link can still finish a large patch.
 - A stalled response counts as failed after 30 seconds without data (`HttpStorageProvider.IdleTimeout`). Redirects are
   followed up to five times, never from `https` to `http`.
+- Downloads use HTTP/1.1. A launcher that passes its own `HttpClient` can choose HTTP/2 with
+  `DefaultRequestVersion`. Error messages leave out the query string and user info of a URL, which may hold credentials.
+- `MaxConcurrentRequests` above 10 takes effect: the built-in HTTP client no longer stops at 10 connections.
 - On Linux and macOS an updated file keeps the permissions of the file it replaces, and commits are made durable with a
   directory fsync.
 - An install lock keeps two patchers out of the same folder. On Windows, files held open by the running game are

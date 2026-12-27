@@ -280,6 +280,24 @@ must not decompress responses automatically.
   be answered with `206` and the requested `Content-Range`. With your own `HttpClient`, its handler's redirect
   settings apply, but a response that arrived over `http` for an `https` channel is still refused.
 
+## HTTP version
+
+ChunkFerry downloads over HTTP/1.1, with one connection per parallel request. HTTP/2 puts all requests on one connection;
+in our measurements it was never clearly faster, and often slower. To use it anyway, set the version on your own `HttpClient`:
+
+```csharp
+var http = new HttpClient
+{
+    BaseAddress = new Uri("https://patch.example.com/prod/"),
+    Timeout = TimeSpan.FromMinutes(30),
+    DefaultRequestVersion = HttpVersion.Version20,
+    DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+};
+using var client = new ChunkFerryClient(new HttpStorageProvider(http), options);
+```
+
+With `RequestVersionOrLower`, a host without HTTP/2 is used over HTTP/1.1.
+
 ## Private buckets, auth headers and proxies
 
 The default constructor sends anonymous requests. For a private bucket, an authenticating CDN or a proxy, build your
