@@ -10,7 +10,7 @@ namespace ChunkFerry.CLI.Workspace;
 internal sealed class WorkspaceVersionStatusConverter : JsonConverter<VersionStatus>
 {
     private static readonly JsonConverter<VersionStatus> Inner = (JsonConverter<VersionStatus>)
-        new CamelCaseEnumConverter<VersionStatus>().CreateConverter(typeof(VersionStatus), JsonSerializerOptions.Default);
+        new CamelCaseEnumConverter<VersionStatus>().CreateConverter(typeof(VersionStatus), new JsonSerializerOptions());
 
     public override VersionStatus Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
         reader.TokenType == JsonTokenType.String && reader.ValueTextEquals("rolledBack")

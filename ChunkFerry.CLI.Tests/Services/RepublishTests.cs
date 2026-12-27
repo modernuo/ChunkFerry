@@ -309,6 +309,29 @@ public sealed class RepublishTests : IDisposable
     }
 
     [Fact]
+    public async Task Cleanup_ProtectsTheLocalCopyWhenPublishHistoryPredatesManifestDigests()
+    {
+        var workspace = await TwoVersionsAsync();
+        var state = (await workspace.LoadChannelStateAsync("prod", Ct))!;
+        state.Published("1.0.0")!.ManifestSha256 = null;
+        await workspace.SaveChannelStateAsync("prod", state, Ct);
+
+        foreach (var dryRun in new[] { true, false })
+        {
+            var cleanup = await new WorkspaceService().CleanupVersionsAsync(
+                new VersionsCleanupRequest(Workspace, "prod", Keep: 1, DryRun: dryRun), Ct);
+            Assert.True(cleanup.Ok, cleanup.Error?.Message);
+            Assert.Empty(cleanup.Data!.Deleted);
+            Assert.Equal("1.0.0", Assert.Single(cleanup.Data.Protected).Version);
+            Assert.Contains(cleanup.Warnings, w => w.Code == "versions.noManifestDigest");
+        }
+
+        var result = await RepublishAsync();
+        Assert.True(result.Ok, result.Error?.Message);
+        Assert.Equal("1.0.2", Live());
+    }
+
+    [Fact]
     public async Task Republish_FromTheRemote_WithoutARecordOfWhatWasPublished_Refused()
     {
         var workspace = await TwoVersionsAsync();
@@ -318,6 +341,23 @@ public sealed class RepublishTests : IDisposable
         await workspace.SaveChannelStateAsync("prod", state, Ct);
 
         await AssertRefusedAsync(RepublishAsync(), ExitCodes.Failure, "republish.notAvailable");
+    }
+
+    [Fact]
+    public async Task Republish_DamagedLegacyRelease_DirectsAuthorToOriginalBackup()
+    {
+        var workspace = await TwoVersionsAsync();
+        var state = (await workspace.LoadChannelStateAsync("prod", Ct))!;
+        state.Published("1.0.0")!.ManifestSha256 = null;
+        await workspace.SaveChannelStateAsync("prod", state, Ct);
+        var bundle = Directory.GetFiles(workspace.GetBundlesPath("prod", "1.0.0"))[0];
+        File.WriteAllBytes(bundle, []);
+
+        var result = await RepublishAsync();
+
+        Assert.Equal("release.invalid", result.Error?.Code);
+        Assert.Contains("backup", result.Error!.Hint);
+        Assert.False(workspace.VersionExists("prod", "1.0.2"));
     }
 
     [Fact]

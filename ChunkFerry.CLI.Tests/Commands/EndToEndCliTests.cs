@@ -24,6 +24,28 @@ public sealed class EndToEndCliTests : IDisposable
         return doc.RootElement.Clone();
     }
 
+    [Theory]
+    [InlineData("--name", "Example")]
+    [InlineData("--channels", "prod,preview")]
+    [InlineData("--endpoint", "https://s3.example.org", "--bucket", "game", "--public-url", "https://cdn.example.org")]
+    public async Task Quickstart_WithWorkspaceSettings_NextBuildUsesSavedSource(params string[] settings)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var workspace = Path.Combine(_root, "workspace");
+        var source = Directory.CreateDirectory(Path.Combine(_root, "game")).FullName;
+        var target = "dir:" + Path.Combine(_root, "cdn");
+        File.WriteAllText(Path.Combine(source, "readme.txt"), "first");
+
+        await RunJsonAsync(0, ct, ["init", workspace, "--quickstart", .. settings, "--source", source, "--target", target, "--json"]);
+        File.WriteAllText(Path.Combine(source, "update.txt"), "next");
+        var build = await RunJsonAsync(0, ct, "build", "-w", workspace, "-v", "1.0.1", "--json");
+
+        var data = build.GetProperty("data");
+        Assert.Equal(source, data.GetProperty("inputPath").GetString());
+        Assert.Equal(2, data.GetProperty("files").GetInt32());
+        Assert.True(data.GetProperty("signed").GetBoolean());
+    }
+
     [Fact]
     public async Task Quickstart_Then_Patch_Then_Verify_ThroughCliBuilder()
     {

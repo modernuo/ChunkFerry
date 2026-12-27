@@ -570,6 +570,7 @@ public sealed class PlayerToolsServiceTests : IDisposable
     {
         { new InstallLockedException("x"), ExitCodes.Failure, "install.locked" },
         { new InstallFilesInUseException(["client.exe"]), ExitCodes.Failure, "install.filesInUse" },
+        { new PatchIncompleteException(["client.exe"]), ExitCodes.Failure, "install.incomplete" },
         { new PendingCommitException(new IOException("sharing")), ExitCodes.Failure, "install.pendingCommit" },
         { new PendingCommitException("pending"), ExitCodes.Failure, "install.pendingCommit" },
         { new InstallPathConflictException("a/b", "a", "Blocked."), ExitCodes.Failure, "install.pathConflict" },

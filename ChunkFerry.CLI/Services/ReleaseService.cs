@@ -385,7 +385,8 @@ public sealed class ReleaseService : IReleaseService
             }
             catch (Exception ex) when (IsStorageFailure(ex, ct))
             {
-                return StorageFailed(warnings, "publish.targetUnreachable", $"Could not read the target: {ex.Message}", channel, version);
+                return ServiceResult<PublishResult>.Fail(ExitCodes.Network, "publish.targetUnreachable",
+                    $"Could not read the target: {ex.Message}", RerunHint(channel, version, r)) with { Warnings = warnings };
             }
 
             try
@@ -454,9 +455,8 @@ public sealed class ReleaseService : IReleaseService
                 if (ex is OperationCanceledException && ct.IsCancellationRequested)
                     return Cancelled<PublishResult>("publish") with { Warnings = warnings };
                 var code = ex is UploadFailedException ? "publish.uploadFailed" : "publish.channelJsonFailed";
-                return IsStorageFailure(ex, ct)
-                    ? StorageFailed(warnings, code, ex.Message, channel, version)
-                    : ServiceResult<PublishResult>.Fail(ExitCodes.Failure, code, ex.Message, RerunHint(channel, version)) with { Warnings = warnings };
+                var exit = IsStorageFailure(ex, ct) ? ExitCodes.Network : ExitCodes.Failure;
+                return ServiceResult<PublishResult>.Fail(exit, code, ex.Message, RerunHint(channel, version, r)) with { Warnings = warnings };
             }
 
             var publicUrl = profile?.PublicUrl?.TrimEnd('/');
@@ -651,12 +651,14 @@ public sealed class ReleaseService : IReleaseService
         ex is HttpRequestException or IOException or UnauthorizedAccessException or UnsafeManifestPathException
         || (ex is OperationCanceledException && !ct.IsCancellationRequested);
 
-    private static ServiceResult<PublishResult> StorageFailed(List<ServiceWarning> warnings, string code, string message,
-        string channel, string version) =>
-        ServiceResult<PublishResult>.Fail(ExitCodes.Network, code, message, RerunHint(channel, version)) with { Warnings = warnings };
-
-    private static string RerunHint(string channel, string version) =>
-        $"re-run: chunkferry publish -c {channel} -v {version} (objects already uploaded are skipped; channel.json still points at the previous version)";
+    private static string RerunHint(string channel, string version, PublishRequest request)
+    {
+        // Do not print a runnable command that could publish to a different target or make a staged upload live.
+        if (request.Target != PublishTarget.ChannelProfile || request.SigningKeyPath is not null || request.SkipChannelJson || request.Force)
+            return $"In the same workspace, resume {channel}/{version} with publish and the original options, including any --target and --key."
+                + (request.SkipChannelJson ? " Keep --skip-channel-json to leave the live channel unchanged." : "");
+        return $"In the same workspace, run chunkferry publish -c {channel} -v {version}.";
+    }
 
     #endregion
 
@@ -689,10 +691,15 @@ public sealed class ReleaseService : IReleaseService
         {
             // The live version is what players run: replacing its folder (even with --force) and publishing it would
             // change a release under clients that already installed it.
-            if ((await manager.LoadChannelStateAsync(r.ToChannel, ct))?.Current?.Version == newVersion)
+            var targetState = await manager.LoadChannelStateAsync(r.ToChannel, ct);
+            if (targetState?.Current?.Version == newVersion)
                 return ServiceResult<PromoteResult>.Fail(ExitCodes.Failure, "promote.targetLive",
                     $"{r.ToChannel}/{newVersion} is the live version of {r.ToChannel}; it cannot be replaced.",
                     "publish a new version instead (promote --as <new version>)");
+            if (targetState?.WasPublished(newVersion) == true)
+                return ServiceResult<PromoteResult>.Fail(ExitCodes.Failure, "promote.wasLive",
+                    $"{r.ToChannel}/{newVersion} was live before and cannot be replaced.",
+                    "promote under a fresh version with --as");
             if (replaced && !r.Force)
                 return ServiceResult<PromoteResult>.Fail(ExitCodes.Failure, "promote.targetExists",
                     $"Version {newVersion} already exists in {r.ToChannel}.", "pass --force to replace it");
@@ -789,7 +796,7 @@ public sealed class ReleaseService : IReleaseService
 
         var state = await manager.LoadChannelStateAsync(channel, ct)
                     ?? new ChannelState { ChannelId = channel, DisplayName = channelConfig.DisplayName };
-        state.History.RemoveAll(h => h.Version == version);
+        state.History.RemoveAll(h => h.Version == version && h.PublishedAt is null);
         state.History.Insert(0, new VersionHistoryEntry
         {
             Version = version,
@@ -914,6 +921,7 @@ public sealed class ReleaseService : IReleaseService
             return ServiceResult<RepublishResult>.Fail(ExitCodes.Usage, "republish.versionPattern",
                 $"Version '{version}' does not match the {channel} channel's pattern {channelConfig.VersionPattern}.");
 
+        var request = new PublishRequest(r.WorkspacePath, channel, version, r.Target, SigningKeyPath: r.SigningKeyPath);
         S3Client? client = null;
         try
         {
@@ -999,27 +1007,30 @@ public sealed class ReleaseService : IReleaseService
             }
             catch (FormatException ex)
             {
-                return ServiceResult<RepublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid", $"{channel}/{source} cannot be published again: {ex.Message}",
-                    local
-                        ? $"nothing was changed; move {manager.GetVersionPath(channel, source)} away and run this again to use the published files"
-                        : "nothing was changed; build its files as a new version: chunkferry build");
+                var hint = !local
+                    ? "Build the original files as a new version with chunkferry build."
+                    : state.Published(source)?.ManifestSha256 is null
+                        ? "Restore the original version folder from backup or rebuild its files as a new version."
+                        : $"Move {manager.GetVersionPath(channel, source)} aside and retry to use the published files.";
+                return ServiceResult<RepublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
+                    $"{channel}/{source} cannot be published again: {ex.Message}", hint);
             }
             finally
             {
                 TryDeleteDirectory(staging);
             }
 
-            var publish = await PublishCoreAsync(manager, config, channel, channelConfig, version,
-                new PublishRequest(r.WorkspacePath, channel, version, r.Target, SigningKeyPath: r.SigningKeyPath), p, ct, bundlesChecked: true);
+            var publish = await PublishCoreAsync(manager, config, channel, channelConfig, version, request, p, ct, bundlesChecked: true);
             return new ServiceResult<RepublishResult>(publish.Ok, publish.ExitCode,
                 publish.Ok ? new RepublishResult(channel, source, version, live, DryRun: false, publish.Data) : null,
                 // From here the version exists, so a second republish would be refused.
-                publish.Error is { Hint: null } error ? error with { Hint = RerunHint(channel, version) } : publish.Error, publish.Warnings);
+                publish.Error is { Hint: null } error ? error with { Hint = RerunHint(channel, version, request) } : publish.Error, publish.Warnings);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             return File.Exists(manager.GetVersionMetadataPath(channel, version))
-                ? ServiceResult<RepublishResult>.Fail(ExitCodes.Cancelled, "cancelled", "The republish was cancelled.", RerunHint(channel, version))
+                ? ServiceResult<RepublishResult>.Fail(ExitCodes.Cancelled, "cancelled", "The republish was cancelled.",
+                    RerunHint(channel, version, request))
                 : Cancelled<RepublishResult>("republish");
         }
         catch (JsonException ex)

@@ -257,10 +257,12 @@ Pass a `CancellationToken` and cancel it when the player clicks Cancel or closes
   downloaded so far and a killed process or a power cut loses only about the last 16 MiB or 2 seconds. Staged data
   belongs to one release: if the channel moved to a newer release in the meantime, the next patch to it starts staging
   afresh (it still reuses the player's existing files).
-- **Once the commit has started** (the journal `.chunkferry/journal.json` is written), cancellation is ignored and the
-  commit runs to completion in this run. If the process dies during the commit, the next `PatchAsync`, `RepairAsync`
-  or `ScanAsync` finishes it first, so no file is left half old, half new. `VerifyAsync` refuses an install with a
-  pending commit (`PendingCommitException`) until one of those has run.
+- **Once the commit has started** (the journal `.chunkferry/journal.json` is written), cancellation is ignored.
+  If the process dies, the next `PatchAsync`, `RepairAsync` or `ScanAsync` replays the journal first.
+  `VerifyAsync` refuses an install with a pending journal (`PendingCommitException`).
+- If a staged file disappears before installation and the target does not already match, the SDK clears
+  the installed version and throws `PatchIncompleteException`. Other files may already have changed.
+  Retry the patch or repair and wait for success before launching or switching launcher folders.
 - Download failures that survive the retries throw `PatchDownloadException`; staging is kept, so "Retry" in your UI is
   simply another `PatchAsync`.
 - Do not delete `.chunkferry/` while an update is pending.
@@ -506,6 +508,7 @@ else as a generic failure.
 | `PatchVerificationException` (`Path`), `ChunkIntegrityException` | Update rejected: downloaded data does not match the signed release (the release on the CDN may be damaged). Nothing was committed. | 4 |
 | `InstallLockedException` | Another launcher or the CLI is using this folder; close it and try again. | 1 |
 | `InstallFilesInUseException` (`Paths`) | Close the game; nothing was changed and the download is kept. | 1 |
+| `PatchIncompleteException` (`Paths`) | Some files could not be installed. Retry before launching. | 1 |
 | `InsufficientDiskSpaceException` (`Required`, `Available`) | Not enough disk space; nothing was downloaded. | 1 |
 | `PendingCommitException` | An interrupted update could not be finished (a file is in use); close the game and run again. | 1 |
 | `InstallPathConflictException` | A file or folder in the install blocks a path of the release; remove or rename it. | 1 |

@@ -104,6 +104,51 @@ public sealed class ScanTests
         s.AssertTree(s.V2Files);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ScanAndRepair_IncludeOnlyRemovableObsoleteSpellings(bool edited, bool directory)
+    {
+        const string old = "cafe\u0301.bin", current = "caf\u00e9.bin";
+        using var fx = new ReleaseFixture();
+        var data = TestTrees.Random(5000, 1);
+        fx.Tree.Add(old, data);
+        var first = await fx.BuildAsync("1.0.0");
+        File.Delete(Path.Combine(fx.Tree.Source, old));
+        fx.Tree.Add(current, data);
+        await fx.BuildAsync("2.0.0", previous: first.Manifest);
+        using var client = new ChunkFerryClient(fx.Storage, new PatchClientOptions { RequireSignature = false });
+        var install = Path.Combine(fx.Tree.Root, "install");
+        await client.PatchAsync(install, await client.GetReleaseAsync("1.0.0", ct: Ct), ct: Ct);
+        if (File.Exists(Path.Combine(install, current))) Assert.Skip("Both spellings identify the same file.");
+        File.WriteAllBytes(Path.Combine(install, current), data);
+        if (edited) File.WriteAllText(Path.Combine(install, old), "player");
+        if (directory)
+        {
+            File.Delete(Path.Combine(install, old));
+            Directory.CreateDirectory(Path.Combine(install, old));
+            File.WriteAllText(Path.Combine(install, old, "mine"), "player");
+        }
+
+        var release = await client.GetReleaseAsync("2.0.0", ct: Ct);
+        var scan = await client.ScanAsync(install, release, ct: Ct);
+        var repair = await client.RepairAsync(install, release, ct: Ct);
+
+        Assert.Equal(edited, File.Exists(Path.Combine(install, old)));
+        if (directory) Assert.Equal("player", File.ReadAllText(Path.Combine(install, old, "mine")));
+        Assert.Equal(edited || directory, scan.IsUpToDate);
+        Assert.Equal(edited || directory ? 0 : 1, scan.Summary.FilesToDelete);
+        Assert.Equal(scan.Summary.FilesToDelete, repair.Patch.FilesDeleted);
+        Assert.Equal(scan.Summary, repair.Patch.Summary);
+        if (edited || directory) Assert.Empty(repair.Deleted);
+        else
+        {
+            Assert.Equal(FileDecision.Delete, scan.Files[old]);
+            Assert.Equal([old], repair.Deleted);
+        }
+    }
+
     [Fact]
     public async Task Scan_UpToDate_ZeroWireBytes()
     {

@@ -45,7 +45,7 @@ public enum FileDecision
 /// The full plan for one patch: staged files with their slots, deletes, and the deduplicated remote fetch.
 /// Immutable; <see cref="PatchPlanner.Replan"/> and <see cref="PatchPlanner.RefetchFile"/> return new plans.
 /// </summary>
-internal sealed class PatchPlan
+internal sealed record PatchPlan
 {
     public required LoadedRelease Release { get; init; }
     public required IReadOnlyList<FilePlan> Staged { get; init; }
@@ -65,6 +65,20 @@ internal sealed class PatchPlan
     /// <summary>Non-fatal planning notes (e.g. <see cref="PatchWarningCodes.NoBaseHash"/>: a file kept because its
     /// provenance is unknown).</summary>
     public IReadOnlyList<PatchWarning> Warnings { get; init; } = [];
+
+    // For reporting only. During commit, old names must stay separate until the new names are installed.
+    public PatchPlan WithOldNameDeletes(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0) return this;
+        var decisions = new Dictionary<string, FileDecision>(Decisions, StringComparer.Ordinal);
+        foreach (var path in paths) decisions[path] = FileDecision.Delete;
+        return this with
+        {
+            Deletes = [.. Deletes, .. paths],
+            Decisions = decisions,
+            Summary = Summary with { FilesToDelete = Deletes.Count + paths.Count },
+        };
+    }
 }
 
 /// <summary>

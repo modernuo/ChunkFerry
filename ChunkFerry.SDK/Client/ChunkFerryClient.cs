@@ -291,6 +291,7 @@ public sealed class ChunkFerryClient : IDisposable
     /// <exception cref="PendingCommitException">A commit hit an I/O error; the next run finishes it.</exception>
     /// <exception cref="PatchDownloadException">Some chunks could not be downloaded after all retries; staging is kept.</exception>
     /// <exception cref="PatchVerificationException">A staged file failed its SHA-256 check twice; nothing was committed.</exception>
+    /// <exception cref="PatchIncompleteException">Some files could not be installed during commit. Retry before launching.</exception>
     /// <exception cref="OperationCanceledException">Cancelled before the commit started; staging is kept.</exception>
     public Task<PatchResult> PatchAsync(string installRoot, LoadedRelease release,
         IProgress<PatchProgress>? progress = null, CancellationToken ct = default)
@@ -311,6 +312,7 @@ public sealed class ChunkFerryClient : IDisposable
     /// <exception cref="InstallLockedException">Another operation holds the install lock; nothing was touched.</exception>
     /// <exception cref="InstallPathConflictException">A pending commit is blocked by a path in the install.</exception>
     /// <exception cref="PendingCommitException">A pending commit could not be finished (a file is in use).</exception>
+    /// <exception cref="InstallFilesInUseException">A file to check for deletion is open elsewhere.</exception>
     /// <exception cref="DirectoryNotFoundException">The install root does not exist (it is not created).</exception>
     public async Task<ScanReport> ScanAsync(string installRoot, LoadedRelease release,
         IProgress<PatchProgress>? progress = null, CancellationToken ct = default)
@@ -326,6 +328,7 @@ public sealed class ChunkFerryClient : IDisposable
     /// <exception cref="StaleChannelException">The release comes from an older channel.json than the install's; nothing was touched.</exception>
     /// <exception cref="InstallFollowsChannelException">The install follows a channel, and the release was loaded by version
     /// and is not the installed one.</exception>
+    /// <exception cref="PatchIncompleteException">Some files could not be restored during commit. Retry before launching.</exception>
     public Task<RepairResult> RepairAsync(string installRoot, LoadedRelease release, RepairOptions? options = null,
         IProgress<PatchProgress>? progress = null, CancellationToken ct = default)
     {

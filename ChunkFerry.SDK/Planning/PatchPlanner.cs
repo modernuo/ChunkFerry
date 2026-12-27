@@ -1,6 +1,7 @@
 using ChunkFerry.Common.Hashing;
 using ChunkFerry.Common.Manifest;
 using ChunkFerry.Common.Release;
+using ChunkFerry.SDK.Commit;
 using ChunkFerry.SDK.Engine;
 using ChunkFerry.SDK.Fetch;
 using ChunkFerry.SDK.Index;
@@ -281,7 +282,14 @@ internal static class PatchPlanner
 
     private static FileDecision DecideDropped(string path, LocalChunkIndex local, InstallState state, List<PatchWarning> warnings)
     {
-        if (!local.TryGetFile(path, out var fileId) || !state.OriginalHashes.TryGetValue(path, out var installed)) return FileDecision.UpToDate;
+        if (!state.OriginalHashes.TryGetValue(path, out var installed)) return FileDecision.UpToDate;
+        // Advancing state would forget our original hash and leave an unchanged file behind even after unlock.
+        if (local.ReadErrors.TryGetValue(path, out var error))
+        {
+            if (error is IOException io && InstallLock.IsContention(io)) throw new InstallFilesInUseException([path]);
+            throw new IOException($"Could not check '{path}' for deletion. {error.Message}", error);
+        }
+        if (!local.TryGetFile(path, out var fileId)) return FileDecision.UpToDate;
         if (TryParse(installed, out var hash) && hash == local.Files[fileId].FileHash) return FileDecision.Delete;
         warnings.Add(new PatchWarning(path, $"Kept '{path}': the release no longer has it, but it was modified locally.",
             PatchWarningCodes.DroppedFileKept));

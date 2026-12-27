@@ -144,6 +144,10 @@ public sealed partial class WorkspaceService : IWorkspaceService
                 "pass --reconfigure to replace it");
         }
 
+        // Quickstart may have initialized the workspace with the owner's settings before selecting the source.
+        if (!string.IsNullOrWhiteSpace(r.InputPath) && string.IsNullOrWhiteSpace(config.Defaults?.InputPath))
+            (config.Defaults ??= new BuildDefaults()).InputPath = r.InputPath;
+
         // Only write when something differs, so a re-run leaves the file byte-for-byte alone.
         var updated = before != JsonSerializer.Serialize(config, WorkspaceJsonContext.Default.WorkspaceConfig);
         if (updated) await manager.SaveConfigAsync(config, ct);

@@ -75,8 +75,9 @@ internal static class DiskSpace
     {
         ArgumentException.ThrowIfNullOrEmpty(installRoot);
         ArgumentNullException.ThrowIfNull(plan);
-        // Ordinal: a delete covers only the entry spelled exactly like it (see ClearedByDeletes).
+        // Ordinal: a delete covers only the entry spelled exactly like it on disk.
         var deleted = new HashSet<string>(plan.Deletes, StringComparer.Ordinal);
+        long? entryLimit = null;
         var deletedAnyCase = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in plan.Deletes) deletedAnyCase.TryAdd(path, path);
         var checkedParents = new HashSet<string>(StringComparer.Ordinal);
@@ -85,9 +86,13 @@ internal static class DiskSpace
             var path = file.File.Path;
             InstallPathGuard.EnsureNoLinkInParents(installRoot, path);
             var full = ManifestPath.Resolve(installRoot, path);
-            if (Directory.Exists(full) && !InstallPathGuard.IsEmptyRealDirectory(full) && !ClearedByDeletes(installRoot, path, deleted))
-                throw new InstallPathConflictException(path, path,
-                    $"Cannot install file '{path}': a directory of that name exists in the install.");
+            if (Directory.Exists(full) && !InstallPathGuard.IsEmptyRealDirectory(full))
+            {
+                entryLimit ??= InstallPathGuard.EntryLimit(deleted);
+                if (!InstallPathGuard.TryListFiles(installRoot, path, deleted, entryLimit.Value, out _))
+                    throw new InstallPathConflictException(path, path,
+                        $"Cannot install file '{path}': a directory of that name exists in the install.");
+            }
 
             for (int i = path.IndexOf('/'); i >= 0; i = path.IndexOf('/', i + 1))
             {
@@ -103,18 +108,6 @@ internal static class DiskSpace
             }
         }
     }
-
-    /// <summary>
-    /// Whether the directory at <paramref name="path"/> holds only files the plan deletes (and no link or empty
-    /// directory): the commit's deletes and empty-directory pruning then remove it before the move. Names are compared
-    /// as found on disk, ordinally: on a case-sensitive file system <c>a/X</c> is not covered by a delete of <c>a/x</c>.
-    /// </summary>
-    private static bool ClearedByDeletes(string installRoot, string path, HashSet<string> deleted) =>
-        deleted.Count > 0
-        && InstallPathGuard.FindLink(installRoot, path, includeLeaf: true) is null
-        && InstallPathGuard.ExistsWithExactName(installRoot, path)
-        && InstallPathGuard.TryListFiles(installRoot, path, deleted.Count, out var files)
-        && files.All(deleted.Contains);
 
     private static long DefaultFreeSpace(string fullPath)
     {

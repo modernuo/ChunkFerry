@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text.Json;
 using ChunkFerry.CLI.Formats;
 using ChunkFerry.CLI.Signing;
@@ -323,7 +324,8 @@ public sealed class WorkspaceBuildService
                 BuiltBy = Environment.MachineName,
                 BuildNumber = Environment.GetEnvironmentVariable("CHUNKFERRY_BUILD_NUMBER"),
                 Duration = stopwatch.Elapsed.TotalSeconds,
-                ChunkFerryVersion = "2.0.0"
+                ChunkFerryVersion = typeof(WorkspaceBuildService).Assembly
+                    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             },
             Input = new InputInfo
             {

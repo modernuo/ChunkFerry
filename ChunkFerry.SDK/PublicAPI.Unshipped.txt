@@ -168,6 +168,9 @@ ChunkFerry.SDK.Commit.UnsafeCommitJournalException.UnsafeCommitJournalException(
 ChunkFerry.SDK.Engine.PatchDownloadException
 ChunkFerry.SDK.Engine.PatchDownloadException.PatchDownloadException(int undeliveredChunks, System.Exception! first) -> void
 ChunkFerry.SDK.Engine.PatchDownloadException.UndeliveredChunks.get -> int
+ChunkFerry.SDK.Engine.PatchIncompleteException
+ChunkFerry.SDK.Engine.PatchIncompleteException.PatchIncompleteException(System.Collections.Generic.IReadOnlyList<string!>! paths) -> void
+ChunkFerry.SDK.Engine.PatchIncompleteException.Paths.get -> System.Collections.Generic.IReadOnlyList<string!>!
 ChunkFerry.SDK.Engine.PatchResult
 ChunkFerry.SDK.Engine.PatchResult.BytesDownloaded.get -> long
 ChunkFerry.SDK.Engine.PatchResult.BytesDownloaded.init -> void

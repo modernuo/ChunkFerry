@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Reflection;
 using System.Text.Json;
 using ChunkFerry.CLI.Build;
 using ChunkFerry.CLI.Commands;
@@ -79,6 +80,8 @@ public sealed class BuildCommandTests : IDisposable
         // Workspace bookkeeping.
         var reloaded = await workspace.LoadVersionMetadataAsync("prod", "1.0.0", TestContext.Current.CancellationToken);
         Assert.Equal(VersionStatus.Staged, reloaded!.Status);
+        var cliVersion = typeof(CliBuilder).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+        Assert.Equal(cliVersion, reloaded.Build.ChunkFerryVersion);
         Assert.Contains((await workspace.LoadStateAsync(TestContext.Current.CancellationToken)).PendingPublish, p => p.Channel == "prod" && p.Version == "1.0.0");
     }
 

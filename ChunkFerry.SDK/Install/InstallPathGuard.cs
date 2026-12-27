@@ -119,21 +119,24 @@ internal static class InstallPathGuard
         }
     }
 
+    // Every entry below a non-root directory accounts for at least one slash in a recorded file path.
+    // Shared directories overestimate the limit, but even a separate deep tree per file fits.
+    internal static long EntryLimit(IEnumerable<string> paths) => paths.Sum(p => (long)p.AsSpan().Count('/'));
+
     /// <summary>
-    /// Lists the files under the directory <paramref name="relativeDirectory"/> without following links. The names
-    /// below it are as found on disk ('/'-separated). Returns false, with no usable list, when the tree holds a link,
-    /// an empty directory (nothing would remove it), an entry that cannot be read, or more than
-    /// <paramref name="maxFiles"/> files, or more entries (files and directories) than twice that plus the deepest
-    /// manifest path (the walk stops there, so a large unrelated tree cannot stall the caller).
+    /// Lists only expected files under an existing directory using the spelling of every component on disk.
+    /// Rejects links, empty directories, unreadable entries and walks larger than the recorded paths permit.
     /// </summary>
-    internal static bool TryListFiles(string installRoot, string relativeDirectory, int maxFiles, out List<string> files)
+    internal static bool TryListFiles(string installRoot, string relativeDirectory, IReadOnlySet<string> expected,
+        long maxEntries, out List<string> files)
     {
         files = [];
-        var maxEntries = 2L * maxFiles + 32;
+        if (FindLink(installRoot, relativeDirectory, includeLeaf: true) is not null
+            || NameOnDisk(installRoot, relativeDirectory) is not { } actual) return false;
         long entries = 0;
         var root = Path.GetFullPath(installRoot);
         var pending = new Stack<string>();
-        pending.Push(relativeDirectory);
+        pending.Push(actual);
         while (pending.Count > 0)
         {
             var relative = pending.Pop();
@@ -152,7 +155,7 @@ internal static class InstallPathGuard
                     }
                     else
                     {
-                        if (files.Count == maxFiles) return false;
+                        if (!expected.Contains(child)) return false;
                         files.Add(child);
                     }
                 }
@@ -171,7 +174,12 @@ internal static class InstallPathGuard
     /// On a case-insensitive file system <c>File.Exists</c> also answers for <c>A</c> when asked about <c>a</c>; this
     /// looks at the names the directory actually holds, so a recorded path only covers the entry spelled the same.
     /// </summary>
-    internal static bool ExistsWithExactName(string installRoot, string relativePath)
+    internal static bool ExistsWithExactName(string installRoot, string relativePath) =>
+        NameOnDisk(installRoot, relativePath) == relativePath;
+
+    // Callers accepting a case variant first check that the requested path itself resolves on this disk.
+    // Prefer an exact match where multiple spellings exist. Never guess between two other spellings.
+    private static string? NameOnDisk(string installRoot, string relativePath)
     {
         var options = new EnumerationOptions
         {
@@ -182,22 +190,38 @@ internal static class InstallPathGuard
             IgnoreInaccessible = false,
         };
         var current = Path.GetFullPath(installRoot);
-        foreach (var segment in relativePath.Split('/'))
+        var segments = relativePath.Split('/');
+        for (var i = 0; i < segments.Length; i++)
         {
-            if (segment.AsSpan().IndexOfAny('*', '?') >= 0) return false; // would be a wildcard: be conservative
+            var segment = segments[i];
+            if (segment.AsSpan().IndexOfAny('*', '?') >= 0) return null;
             try
             {
-                if (!Directory.EnumerateFileSystemEntries(current, segment, options)
-                        .Any(e => string.Equals(Path.GetFileName(e), segment, StringComparison.Ordinal)))
-                    return false;
+                string? match = null;
+                var ambiguous = false;
+                foreach (var entry in Directory.EnumerateFileSystemEntries(current, segment, options))
+                {
+                    var name = Path.GetFileName(entry);
+                    if (name == segment)
+                    {
+                        match = name;
+                        ambiguous = false;
+                        break;
+                    }
+                    if (!string.Equals(name, segment, StringComparison.OrdinalIgnoreCase)) continue;
+                    ambiguous = match is not null;
+                    match = name;
+                }
+                if (match is null || ambiguous) return null;
+                segments[i] = match;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return false;
+                return null;
             }
             current = Path.Combine(current, segment);
         }
-        return true;
+        return string.Join('/', segments);
     }
 
     /// <summary><paramref name="attributes"/> are those of <paramref name="fullPath"/> (not followed).</summary>

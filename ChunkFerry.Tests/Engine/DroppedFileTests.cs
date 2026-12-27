@@ -2,6 +2,7 @@ using ChunkFerry.Common.Manifest;
 using ChunkFerry.Common.Release;
 using ChunkFerry.Formats.Uop;
 using ChunkFerry.SDK.Client;
+using ChunkFerry.SDK.Commit;
 using ChunkFerry.SDK.Engine;
 using ChunkFerry.SDK.Install;
 using ChunkFerry.SDK.Planning;
@@ -188,6 +189,33 @@ public sealed class DroppedFileTests : IDisposable
         Assert.False(File.Exists(Full("a")));
         await PatchFromChannel(5);
         Assert.Equal(Shipped, File.ReadAllBytes(Full("a/y")));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task LockedDroppedFile_RetryAfterUnlockStillChecksOwnership(bool tombstone, bool edited)
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("File sharing modes are enforced on Windows only.");
+        await BuildChainAsync(ManagedSet.Exact, ["a"], [], ["a/x"], []);
+        await PatchFromChannel(1);
+        var target = tombstone ? 2 : 4;
+        if (edited) File.WriteAllBytes(Full("a"), Players);
+        File.Delete(InstallLayout.ChunkCachePath(Install));
+        using (File.Open(Full("a"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var error = await Assert.ThrowsAsync<InstallFilesInUseException>(() => PatchFromChannel(target));
+            Assert.Equal(["a"], error.Paths);
+            var (state, _) = await InstallState.LoadAsync(Install, Ct);
+            Assert.Equal("1.0.0", state.Version);
+            Assert.Contains("a", state.OriginalHashes.Keys);
+        }
+
+        var retry = await PatchFromChannel(target);
+        Assert.Equal(edited ? 0 : 1, retry.FilesDeleted);
+        if (edited) Assert.Equal(Players, File.ReadAllBytes(Full("a")));
+        else Assert.False(File.Exists(Full("a")));
     }
 
     [Fact]

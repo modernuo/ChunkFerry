@@ -322,6 +322,9 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
                 (ExitCodes.Failure, new ServiceError("install.filesInUse",
                     $"These files are open in another program (is the game running?): {string.Join(", ", u.Paths)}.",
                     "Close it and run again; nothing was changed, and the downloaded data is kept.")),
+            PatchIncompleteException i =>
+                (ExitCodes.Failure, new ServiceError("install.incomplete", i.Message,
+                    "Run patch or repair again before starting the game.")),
             PendingCommitException { InnerException: null } p =>
                 (ExitCodes.Failure, new ServiceError("install.pendingCommit", p.Message,
                     "Run patch or repair to finish the interrupted update.")),

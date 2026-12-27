@@ -432,7 +432,7 @@ public sealed class RandomUpdateTests
             if (repaired is not null)
             {
                 Check(_damaged || matching.Any(p => p.Written.ToHashSet().SetEquals(repaired.Repaired) && p.Kept.ToHashSet().SetEquals(repaired.Kept)
-                    && p.Deleted.Count == repaired.Deleted.Count), "The repair lists other files than it changed.");
+                    && p.Deleted.Count + p.OldNames.Count == repaired.Deleted.Count), "The repair lists other files than it changed.");
                 Check(repaired.FilesVerified == target.Live.Count, "FilesVerified is not the number of files.");
             }
             foreach (var path in matching[0].Written) Hit("file.written." + target.Live[path].Strategy);

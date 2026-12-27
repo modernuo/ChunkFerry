@@ -68,6 +68,7 @@ internal sealed class PatchEngine
     /// I/O error; the journal is kept and the next run finishes it.</exception>
     /// <exception cref="PatchDownloadException">Some chunks could not be downloaded after all retries; staging is kept.</exception>
     /// <exception cref="PatchVerificationException">A staged file failed its SHA-256 check twice; nothing was committed.</exception>
+    /// <exception cref="PatchIncompleteException">Some replacements were lost during commit. Retry before launching.</exception>
     /// <exception cref="OperationCanceledException">Cancelled before the journal was written; staging is kept.</exception>
     public async Task<PatchResult> PatchAsync(string installRoot, LoadedRelease release,
         IProgress<PatchEngineProgress>? progress, CancellationToken ct) =>
@@ -308,15 +309,17 @@ internal sealed class PatchEngine
         // The commit is decided: from here on cancellation is ignored and no progress is reported until it is done.
         hook?.At(FaultPoints.JournalWritten);
         var replay = await JournalReplayer.ReplayAsync(root, journal, cache, hook, warnings, _options.Time).ConfigureAwait(false);
-        foreach (var path in replay.Inconsistent)
-            warnings.Add(new PatchWarning(path, "Not committed (the staged file is missing, or the path runs through a link); the install version was cleared."));
-
         UpdateCacheForCommitted(root, plan, replay.Inconsistent, cache);
         foreach (var path in plan.Deletes) cache.Remove(path);
         SaveCache(root, cache, warnings);
         SaveRelease(root, release, warnings);
         RestoreExecutableBits(root, release, plan, warnings);
 
+        // Replay has cleared the installed version and preserved the old base hashes for retry.
+        // Only a new plan can finish these moves. A normal return would tell launchers it is safe to start.
+        if (replay.Inconsistent.Count != 0) throw new PatchIncompleteException(replay.Inconsistent);
+
+        plan = plan.WithOldNameDeletes(replay.OldNamesDeleted);
         ReportCompleted(progress, counters.Snapshot(PatchEnginePhase.Complete) with { FilesComplete = plan.Staged.Count }, warnings);
         return new RunOutcome(new PatchResult
         {
@@ -427,7 +430,10 @@ internal sealed class PatchEngine
         var plan = PatchPlanner.Plan(release, index, snapshot, state, PlannerOptions(restoreModified: false));
         warnings.AddRange(plan.Warnings);
         AddSkippedDeleteWarnings(root, plan, warnings);
-        return AddBlockingDeletes(root, plan, state, scope);
+        plan = AddBlockingDeletes(root, plan, state, scope);
+        var oldNames = FindOldNames(root, release, state);
+        oldNames.RemoveAll(path => !FileHash.Matches(ManifestPath.Resolve(root, path), state.OriginalHashes[path]));
+        return plan.WithOldNameDeletes(oldNames);
     }
 
     /// <summary>The install is already committed: a failing callback must not turn the patch into a failure.</summary>
@@ -571,9 +577,9 @@ internal sealed class PatchEngine
         var live = new HashSet<string>(plan.Release.Manifest.Files.Where(f => f.Strategy != UpdateStrategy.Delete)
             .Select(f => f.Path), StringComparer.OrdinalIgnoreCase);
         // Names found on disk must match the recorded path exactly (ordinal): on a case-sensitive file system `a/X`
-        // beside a managed `a/x` is the player's, and on a case-insensitive one a case mismatch is a conservative
-        // conflict (the engine writes the recorded spelling, so it does not arise from its own commits).
+        // beside a managed `a/x` is the player's. The new target can spell a blocking directory differently.
         var managed = new HashSet<string>(state.ManagedFiles, StringComparer.Ordinal);
+        long? entryLimit = null;
 
         bool Qualifies(string path) =>
             !live.Contains(path) && managed.Contains(path) && (scope.Mode != ManagedMode.Rules || scope.Contains(path));
@@ -609,9 +615,8 @@ internal sealed class PatchEngine
 
             var full = ManifestPath.Resolve(root, path);
             if (!Directory.Exists(full) || InstallPathGuard.IsEmptyRealDirectory(full)) continue;
-            if (InstallPathGuard.FindLink(root, path, includeLeaf: true) is not null) continue;
-            if (!InstallPathGuard.ExistsWithExactName(root, path)) continue;
-            if (!InstallPathGuard.TryListFiles(root, path, managed.Count, out var below)) continue;
+            entryLimit ??= InstallPathGuard.EntryLimit(managed);
+            if (!InstallPathGuard.TryListFiles(root, path, managed, entryLimit.Value, out var below)) continue;
             if (below.All(Qualifies) && below.All(AsInstalled)) blocking.AddRange(below);
         }
         return PatchPlanner.WithBlockingParentDeletes(plan, blocking);
@@ -635,7 +640,8 @@ internal sealed class PatchEngine
         foreach (var path in state.ManagedFiles)
         {
             if (!listed.TryGetValue(path, out var now) || now == path || !state.OriginalHashes.ContainsKey(path)) continue;
-            if (InstallPathGuard.IsLinkOrUnderLink(root, path) || !InstallPathGuard.ExistsWithExactName(root, path)) continue;
+            if (InstallPathGuard.IsLinkOrUnderLink(root, path) || !File.Exists(ManifestPath.Resolve(root, path))
+                || !InstallPathGuard.ExistsWithExactName(root, path)) continue;
             if (!File.Exists(ManifestPath.Resolve(root, now)) || InstallPathGuard.ExistsWithExactName(root, now)) old.Add(path);
         }
         return old;
@@ -1013,6 +1019,14 @@ public sealed class PatchDownloadException(int undeliveredChunks, Exception firs
     : IOException($"{undeliveredChunks} chunk(s) could not be downloaded: {first.Message}", first)
 {
     public int UndeliveredChunks { get; } = undeliveredChunks;
+}
+
+/// <summary>Some files could not be installed during commit. Other files may already be updated. Retry before launching.</summary>
+public sealed class PatchIncompleteException(IReadOnlyList<string> paths)
+    : IOException($"The update is incomplete. Retry before launching to install {string.Join(", ", paths)}.")
+{
+    /// <summary>Manifest paths whose replacements could not be committed.</summary>
+    public IReadOnlyList<string> Paths { get; } = paths;
 }
 
 /// <summary>

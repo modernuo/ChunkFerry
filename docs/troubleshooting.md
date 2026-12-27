@@ -28,11 +28,13 @@ The command ran but could not finish. The error code says why; common ones:
 | `publish.nothingStaged` | No staged version newer than the live one. | `build` a new version first, or `publish -v <version>` to publish a specific one. |
 | `publish.versionConflict` | The CDN already holds this version with different content. | Publish under a new version number; `--force` only if you know no player has fetched it. |
 | `promote.targetLive` | `promote` would replace the live version of the target channel. | Promote under a new version name with `--as`. |
+| `promote.wasLive` | The target version was previously live, even if cleanup removed its folder. | Choose a new name with `--as`. |
 | `publish.wasLive` | The version was live before, and versions only go forward. | [Publish its files as a new version](quickstart.md#go-back-to-an-earlier-version). |
-| `republish.notAvailable` | The version's files are neither in the workspace nor on the CDN. | Restore its folder, or `build` its files as a new version. |
+| `republish.notAvailable` | The local files are missing and the remote files are missing or cannot be checked against the original publish record. | Restore the original version folder from backup, or `build` its files as a new version. |
 | `install.locked` | Another ChunkFerry process is using the install. | See [install locked](#install-locked). |
 | `install.diskFull` | Not enough free space for the update. | See [not enough disk space](#not-enough-disk-space). |
 | `install.filesInUse`, `install.pendingCommit` | The game, or a scanner, holds files open. | See [files locked by the game or antivirus](#files-locked-by-the-game-or-antivirus). |
+| `install.incomplete` | A staged replacement disappeared or could not be installed. Other files may have changed. | Repeat `patch` or `repair` and wait for success before launching. |
 
 ### exit 2: `Usage`
 
@@ -77,8 +79,8 @@ A network or storage request failed after retries (`network.failed`, `network.ti
 `network.cdnError`, `publish.uploadFailed`, `publish.targetUnreachable`). Check the connection, the endpoint and the
 credentials, then run the same command again:
 
-- `publish` resumes: objects that are already uploaded are skipped, and `channel.json` still points at the previous
-  version until the upload completes.
+- Retry `publish` with the same workspace, version, target, signing key and options. Keep `--skip-channel-json`
+  for a staged upload. Until the remote has the matching manifest, a retry uploads the bundles again.
 - `patch` resumes: chunks it already downloaded and verified are kept. If it was killed, about the last 16 MiB or
   2 seconds may be downloaded again.
 
@@ -163,9 +165,8 @@ whose `Content-Range` and length match exactly what it asked for, with no `Conte
 Updating replaces files in place, so it fails if another program holds them open: usually the running game, sometimes
 an antivirus or backup tool scanning freshly written files.
 
-- `install.filesInUse` (exit 1): "These files are open in another program (is the game running?)". Found before
-  anything is changed; the downloaded data is kept. Close the game and run again; the next run starts committing at
-  once.
+- `install.filesInUse` (exit 1) can occur while checking an obsolete file or before committing an update.
+  Close the game and run again. Previously downloaded data is kept.
 - `install.pendingCommit` (exit 1): files were locked half-way through applying the update. Close the program and run
   `patch` (or `repair`) again; it finishes the update from its journal.
 
@@ -180,9 +181,8 @@ Every step is resumable, so after a crash, a power cut or a killed process you r
   half-applied update (the `patch: recovering` step), then downloads only what is still missing (about the last 16 MiB
   or 2 seconds before the crash may be downloaded again). No file is left
   half old, half new. Do not delete `.chunkferry/` while an update is pending: it holds that journal.
-- **`publish`**: run `chunkferry publish` again. A bare `publish` picks up a version whose publish failed or was
-  interrupted, skips objects that are already uploaded, and writes `channel.json` last, so players never see a
-  version whose files are not all there.
+- For **`publish`**, repeat the original command with the same options. If **`republish`** already made its new
+  version, resume with `publish -c <channel> -v <new version>` in the same workspace using the same target and key.
 - **`init --quickstart`**: run it again with the same arguments; it reuses the key and the build it already made.
 
 ### Promote interrupted

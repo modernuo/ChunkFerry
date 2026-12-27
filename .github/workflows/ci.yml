@@ -53,10 +53,12 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
 
-      # NativeAOT for the runner's RID only; release.yml builds all five RIDs.
+      # Apply the release warning checks on each runner's native RID before tagging.
       - name: Publish CLI (NativeAOT)
         shell: bash
-        run: dotnet publish ChunkFerry.CLI -c Release --use-current-runtime -o out-cli -v q -clp:ErrorsOnly
+        run: |
+          dotnet publish ChunkFerry.CLI -c Release --use-current-runtime -p:TreatWarningsAsErrors=true -o out-cli 2>&1 | tee publish.log
+          bash tools/release/check-aot-warnings.sh publish.log
 
       # Quickstart walkthrough against the AOT binary: pwsh script on Windows, bash script elsewhere.
       - name: Smoke test (quickstart walkthrough)

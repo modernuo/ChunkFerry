@@ -103,7 +103,7 @@ public sealed record VersionsCleanupResult(
 /// only replaced with <paramref name="Reconfigure"/>.
 /// </param>
 /// <param name="ProjectId">Machine-readable id of a new workspace. Null: derived from the name.</param>
-/// <param name="InputPath">Default build input folder of a new workspace.</param>
+/// <param name="InputPath">Default build input folder. An existing default is preserved.</param>
 public sealed record InitRequest(
     string Folder,
     string? Name = null,
@@ -120,7 +120,7 @@ public sealed record StorageSettings(string Endpoint, string Bucket, string Regi
 
 /// <param name="Channel">The workspace's default channel.</param>
 /// <param name="AlreadyExisted">A workspace was already there; it was not overwritten.</param>
-/// <param name="Updated">The workspace config was written (a new workspace, or storage or signing applied).</param>
+/// <param name="Updated">The workspace config was written (new workspace, storage, signing or default input).</param>
 /// <param name="StorageConfigured">The default channel's publish profile names real storage (not the placeholder).</param>
 public sealed record InitResult(
     string WorkspacePath,
