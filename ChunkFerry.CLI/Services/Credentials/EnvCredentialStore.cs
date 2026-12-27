@@ -6,19 +6,14 @@ namespace ChunkFerry.CLI.Services.Credentials;
 /// </summary>
 public sealed class EnvCredentialStore(Func<string, string?> getenv) : ICredentialStore
 {
-    public const string Endpoint = "CHUNKFERRY_S3_ENDPOINT";
-    public const string Bucket = "CHUNKFERRY_S3_BUCKET";
     public const string Region = "CHUNKFERRY_S3_REGION";
     public const string AccessKey = "CHUNKFERRY_S3_ACCESS_KEY";
     public const string SecretKey = "CHUNKFERRY_S3_SECRET_KEY";
     public const string SessionToken = "CHUNKFERRY_S3_SESSION_TOKEN";
-    public const string Prefix = "CHUNKFERRY_S3_PREFIX";
-    public const string PublicUrl = "CHUNKFERRY_S3_PUBLIC_URL";
 
     public const string DefaultRegion = "us-east-1";
 
-    public static IReadOnlyList<string> AllVariables { get; } =
-        [Endpoint, Bucket, Region, AccessKey, SecretKey, SessionToken, Prefix, PublicUrl];
+    public static IReadOnlyList<string> AllVariables { get; } = [Region, AccessKey, SecretKey, SessionToken];
 
     public string Description => "environment variables (CHUNKFERRY_S3_*)";
 
@@ -43,14 +38,10 @@ public sealed class EnvCredentialStore(Func<string, string?> getenv) : ICredenti
 
         return CredentialLoad.Found(new S3Credentials
         {
-            Endpoint = Get(Endpoint),
-            Bucket = Get(Bucket),
             Region = Get(Region) ?? DefaultRegion,
             AccessKey = accessKey,
             SecretKey = secretKey,
-            SessionToken = Get(SessionToken),
-            Prefix = Get(Prefix),
-            PublicUrl = Get(PublicUrl)
+            SessionToken = Get(SessionToken)
         });
     }
 

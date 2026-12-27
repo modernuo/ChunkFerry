@@ -53,14 +53,10 @@ public static class CredentialEntry
 
         return new S3Credentials
         {
-            Endpoint = entered.Endpoint,
-            Bucket = entered.Bucket,
             Region = entered.Region,
             AccessKey = entered.AccessKey,
             SecretKey = entered.SecretKey,
             SessionToken = entered.SessionToken, // never the stored one: it belongs to the old keys
-            Prefix = entered.Prefix,
-            PublicUrl = entered.PublicUrl,
             CloudflareToken = token,
         };
     }

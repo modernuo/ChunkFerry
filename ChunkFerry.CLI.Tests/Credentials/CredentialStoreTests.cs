@@ -24,14 +24,10 @@ public class CredentialStoreTests : IDisposable
 
     private static S3Credentials Sample() => new()
     {
-        Endpoint = "https://s3.example.com",
-        Bucket = "bucket",
         Region = "auto",
         AccessKey = "AKIA_FILE",
         SecretKey = "secret-file",
         SessionToken = "token-file",
-        Prefix = "game",
-        PublicUrl = "https://cdn.example.com",
         CloudflareToken = "cf-token"
     };
 
@@ -39,21 +35,41 @@ public class CredentialStoreTests : IDisposable
     public void Env_AllSet_Loads()
     {
         var store = new EnvCredentialStore(Env(
-            ("CHUNKFERRY_S3_ENDPOINT", "https://e"),
-            ("CHUNKFERRY_S3_BUCKET", "b"),
             ("CHUNKFERRY_S3_REGION", "eu-west-1"),
             ("CHUNKFERRY_S3_ACCESS_KEY", "AK"),
-            ("CHUNKFERRY_S3_SECRET_KEY", "SK"),
-            ("CHUNKFERRY_S3_PREFIX", "p"),
-            ("CHUNKFERRY_S3_PUBLIC_URL", "https://cdn")));
+            ("CHUNKFERRY_S3_SECRET_KEY", "SK")));
 
         var load = store.Load();
 
         Assert.Null(load.Error);
         var c = Assert.IsType<S3Credentials>(load.Credentials);
-        Assert.Equal(("https://e", "b", "eu-west-1", "AK", "SK", "p", "https://cdn"),
-            (c.Endpoint, c.Bucket, c.Region, c.AccessKey, c.SecretKey, c.Prefix, c.PublicUrl));
+        Assert.Equal(("eu-west-1", "AK", "SK"), (c.Region, c.AccessKey, c.SecretKey));
         Assert.True(store.IsConfigured);
+    }
+
+    [Theory]
+    [InlineData("CHUNKFERRY_S3_ENDPOINT")]
+    [InlineData("CHUNKFERRY_S3_BUCKET")]
+    [InlineData("CHUNKFERRY_S3_PREFIX")]
+    [InlineData("CHUNKFERRY_S3_PUBLIC_URL")]
+    public void Env_WhereToPublish_IsNotReadFromTheEnvironment(string variable)
+    {
+        Assert.False(new EnvCredentialStore(Env((variable, "x"))).IsConfigured);
+        Assert.DoesNotContain(variable, EnvCredentialStore.AllVariables);
+    }
+
+    [Fact]
+    public void File_WithTheOldStorageFields_StillLoads()
+    {
+        var path = P("credentials.json");
+        File.WriteAllText(path, """
+            {"endpoint":"https://e","bucket":"b","region":"auto","accessKey":"AK","secretKey":"SK","prefix":"p","publicUrl":"https://cdn"}
+            """);
+
+        var load = new PosixFileCredentialStore(path).Load();
+
+        Assert.Null(load.Error);
+        Assert.Equal(("auto", "AK", "SK"), (load.Credentials!.Region, load.Credentials.AccessKey, load.Credentials.SecretKey));
     }
 
     [Fact]
@@ -128,8 +144,6 @@ public class CredentialStoreTests : IDisposable
         Assert.Null(load.Error);
         Assert.Equal("AK_ENV", load.Credentials!.AccessKey);
         // No merging: fields the environment does not set stay unset rather than coming from the file.
-        Assert.Null(load.Credentials.Endpoint);
-        Assert.Null(load.Credentials.Bucket);
         Assert.Null(load.Credentials.CloudflareToken);
         Assert.Null(load.Credentials.SessionToken);
     }
