@@ -67,7 +67,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   replayed signed file cannot downgrade an installed client.
 - Private keys from `chunkferry keygen` are DPAPI-protected on Windows by default, and `0600` PEM files on Linux and
   macOS. `--plaintext` writes a portable PEM, and CI can pass the key in `CHUNKFERRY_SIGNING_KEY`.
-  `chunkferry key export` writes a password-protected backup that `key import` restores on any PC. See
+  `chunkferry key export` writes a password-protected backup that `key import` restores on any PC, also
+  when its keyboard enters accented letters in the password differently. See
   [signing and keys](docs/signing-and-keys.md).
 
 #### SDK (`ChunkFerry.SDK`)
