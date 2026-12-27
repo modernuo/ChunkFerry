@@ -506,11 +506,11 @@ internal sealed class StagingArea : IAsyncDisposable
     /// <summary>Install-root-relative path of the <c>.part</c>, e.g. <c>.chunkferry/staging/f000012.part</c>.</summary>
     public string GetStagedRelativePath(int fileIndex) => $"{InstallLayout.StateDirectory}/staging/{PartName(fileIndex)}";
 
-    /// <summary>Bytes already allocated for a staged file: its <c>.part</c> length, at most <paramref name="size"/>.</summary>
+    /// <summary>Bytes the <c>.part</c> of a staged file takes on the disk, at most <paramref name="size"/>.</summary>
     internal long GetAllocatedBytes(int fileIndex, long size)
     {
         var info = new FileInfo(GetStagedPath(fileIndex));
-        return info.Exists ? Math.Clamp(info.Length, 0, size) : 0;
+        return info.Exists ? Math.Clamp(AllocatedSize.Get(info), 0, size) : 0;
     }
 
     /// <summary>Closes all handles and deletes the staging directory. The area cannot be used afterwards.</summary>
