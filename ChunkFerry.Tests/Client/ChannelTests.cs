@@ -39,10 +39,10 @@ public sealed class ChannelTests : IDisposable
         File.WriteAllBytes(path + ".sig", SignatureEnvelope.Serialize([EnvelopeSigner.Sign(File.ReadAllBytes(path), _key)]));
     }
 
-    private ChunkFerryClient Client(string? expectedChannelId = null) => new(_fx.Storage,
+    private ChunkFerryClient Client(string? expectedChannelId = null, bool signed = true, params TrustedKey[] keys) => new(_fx.Storage,
         new PatchClientOptions
         {
-            TrustedKeys = [_key.PublicKey], Retry = EngineScenario.NoDelayRetry, MaxConcurrency = 2,
+            RequireSignature = signed, TrustedKeys = keys.Length > 0 ? keys : [_key.PublicKey], Retry = EngineScenario.NoDelayRetry, MaxConcurrency = 2,
             ExpectedChannelId = expectedChannelId,
         });
 
@@ -125,6 +125,72 @@ public sealed class ChannelTests : IDisposable
         using var client = Client(expectedChannelId: "prod");
 
         Assert.Equal("prod", (await client.GetCurrentReleaseAsync(ct: Ct)).ChannelId);
+    }
+
+    private async Task RefusedWithoutARequest<T>(ChunkFerryClient client, ChannelInfo channel, Action<T> check) where T : Exception
+    {
+        var before = _fx.Cdn.Requests.Count;
+        check(await Assert.ThrowsAsync<T>(() => client.GetChannelReleaseAsync(channel, Ct)));
+        check(await Assert.ThrowsAsync<T>(() => client.GetChannelUpdateAsync(channel, Path.Combine(_fx.Tree.Root, "install"), Ct)));
+        Assert.Equal(before, _fx.Cdn.Requests.Count);
+    }
+
+    [Fact]
+    public async Task SuppliedChannel_ReadWithoutSignatures_Refused()
+    {
+        await BuildSignedAsync("1.0.0");
+        // Genuine signed manifest, invented sequence, no signature on channel.json.
+        File.WriteAllText(ChannelFile, Channel("1.0.0", ManifestSha(_fx.VersionDirectory("1.0.0")), sequence: 999_999));
+        using var unsigned = Client(signed: false);
+        var channel = await unsigned.GetChannelAsync(Ct);
+        using var client = Client(expectedChannelId: "prod");
+
+        await RefusedWithoutARequest<ManifestSignatureException>(client, channel, ex =>
+        {
+            Assert.Equal(SignatureFailure.Missing, ex.Reason);
+            Assert.Contains("GetChannelAsync", ex.Message);
+        });
+        Assert.Equal(999_999, (await unsigned.GetChannelReleaseAsync(channel, Ct)).ChannelSequence);
+    }
+
+    [Fact]
+    public async Task SuppliedChannel_VerifiedWithAKeyThisClientDoesNotTrust_Refused()
+    {
+        await BuildSignedAsync("1.0.0");
+        WriteSigned(ChannelFile, Channel("1.0.0", ManifestSha(_fx.VersionDirectory("1.0.0"))));
+        using var other = SigningKey.Generate();
+        using var both = Client(keys: [_key.PublicKey, other.PublicKey]);
+        using var one = Client();
+
+        await RefusedWithoutARequest<ManifestSignatureException>(one, await both.GetChannelAsync(Ct),
+            ex => Assert.Equal(SignatureFailure.NoTrustedSignature, ex.Reason));
+        // The other way round, everything the first client trusts is trusted here too.
+        Assert.Equal("prod", (await both.GetChannelReleaseAsync(await one.GetChannelAsync(Ct), Ct)).ChannelId);
+    }
+
+    [Fact]
+    public async Task SuppliedChannel_SameKeysParsedAgain_Loads()
+    {
+        await BuildSignedAsync("1.0.0");
+        WriteSigned(ChannelFile, Channel("1.0.0", ManifestSha(_fx.VersionDirectory("1.0.0")), sequence: 5));
+        using var first = Client();
+        using var second = Client(keys: TrustedKey.FromSpki(_key.PublicKey.Spki.Span));
+
+        Assert.Equal(5, (await second.GetChannelReleaseAsync(await first.GetChannelAsync(Ct), Ct)).ChannelSequence);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SuppliedChannel_NotTheExpectedOne_Refused(bool signed)
+    {
+        await BuildSignedAsync("1.0.0");
+        WriteSigned(ChannelFile, Channel("1.0.0", ManifestSha(_fx.VersionDirectory("1.0.0")), channelId: "beta"));
+        using var any = Client(signed: signed);
+        using var client = Client(expectedChannelId: "prod", signed: signed);
+
+        await RefusedWithoutARequest<ChannelMismatchException>(client, await any.GetChannelAsync(Ct),
+            ex => Assert.Equal(("prod", "beta"), (ex.ExpectedChannelId, ex.ChannelId)));
     }
 
     [Theory]

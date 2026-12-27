@@ -22,7 +22,9 @@ namespace ChunkFerry.SDK.Release;
 /// </summary>
 public sealed class ReleaseBuilder
 {
+    // Chunks compressed at a time. The byte limit matters only for format plugins and large chunking sizes.
     private const int BatchSize = 256;
+    private const long BatchBytes = 64L << 20;
 
     private static readonly GlobPattern StateDirectory = GlobPattern.Parse(".chunkferry/**");
 
@@ -160,10 +162,15 @@ public sealed class ReleaseBuilder
             {
                 var raw = new byte[BatchSize][];
                 var frames = new byte[BatchSize][];
-                for (var start = 0; start < firstUse.Count; start += BatchSize)
+                for (int start = 0, count; start < firstUse.Count; start += count)
                 {
                     ct.ThrowIfCancellationRequested();
-                    var count = Math.Min(BatchSize, firstUse.Count - start);
+                    count = 0;
+                    for (long bytes = 0; count < BatchSize && start + count < firstUse.Count; count++)
+                    {
+                        bytes += firstUse[start + count].Length;
+                        if (count > 0 && bytes > BatchBytes) break;
+                    }
                     for (var k = 0; k < count; k++)
                     {
                         var u = firstUse[start + k];
