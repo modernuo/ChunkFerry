@@ -21,6 +21,9 @@ public sealed class UnsafeManifestPathException : FormatException
 /// </summary>
 public static class ManifestPath
 {
+    /// <summary>The longest path accepted, in characters.</summary>
+    public const int MaxLength = 1024;
+
     private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
@@ -39,6 +42,11 @@ public static class ManifestPath
         if (string.IsNullOrEmpty(relativePath))
         {
             reason = "path is empty";
+            return false;
+        }
+        if (relativePath.Length > MaxLength)
+        {
+            reason = $"is longer than {MaxLength} characters";
             return false;
         }
 

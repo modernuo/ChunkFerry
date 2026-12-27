@@ -4,6 +4,13 @@ namespace ChunkFerry.Tests;
 
 public class ManifestPathTests
 {
+    [Fact]
+    public void IsValid_LimitsTheLength()
+    {
+        Assert.True(ManifestPath.IsValid(new string('a', ManifestPath.MaxLength), out _));
+        Assert.False(ManifestPath.IsValid(new string('a', ManifestPath.MaxLength + 1), out _));
+    }
+
     [Theory]
     [InlineData("../x")]
     [InlineData("a/../../x")]

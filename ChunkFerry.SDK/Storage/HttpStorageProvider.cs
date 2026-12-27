@@ -284,7 +284,8 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
         RejectContentEncoding(response);
 
         var contentRange = response.Content.Headers.ContentRange;
-        if (contentRange?.From != offset || contentRange.To != last)
+        if (contentRange?.From != offset || contentRange.To != last
+            || !string.Equals(contentRange.Unit, "bytes", StringComparison.OrdinalIgnoreCase))
             throw new RangeNotSatisfiedException(
                 $"Requested bytes {offset}-{last} but server returned Content-Range '{contentRange}'.");
 

@@ -31,8 +31,9 @@ internal sealed record CommitJournal(
 /// <summary>Reads and writes <c>.chunkferry/journal.json</c>. The file is untrusted on read.</summary>
 internal static partial class CommitJournalStore
 {
-    // A larger file is treated as corrupt without being read.
-    internal const long MaxJournalBytes = 64L * 1024 * 1024;
+    // A larger file is treated as corrupt without being read. The journal repeats each path and hash of the manifest a few
+    // times, so its limit is well above the manifest's 64 MiB: a journal this client wrote is never refused.
+    internal const long MaxJournalBytes = 512L * 1024 * 1024;
 
     /// <summary>
     /// Writes the journal atomically (tmp, fsync, rename, directory fsync). Once this returns the commit is decided.

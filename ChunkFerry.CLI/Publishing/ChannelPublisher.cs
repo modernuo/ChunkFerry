@@ -105,6 +105,8 @@ public static class ChannelPublisher
         return JsonSerializer.SerializeToUtf8Bytes(channelJson, WorkspaceJsonContext.Default.ChannelJson);
     }
 
+    internal const long MaxRemoteSequence = 1L << 48;
+
     /// <summary>Lowercase hex SHA-256 of manifest bytes, as channel.json records it.</summary>
     public static string ManifestSha256(ReadOnlySpan<byte> manifestBytes) => Convert.ToHexStringLower(SHA256.HashData(manifestBytes));
 
@@ -137,6 +139,7 @@ public static class ChannelPublisher
     /// channel.json was deleted). Signs those exact bytes when keys are configured and uploads .sig then channel.json.
     /// </summary>
     /// <returns>The sequence written.</returns>
+    /// <exception cref="IOException">The target's sequence is so high that no later release could follow.</exception>
     public static async Task<long> UpdateChannelJsonAsync(
         IUploadTarget target,
         string channelId,
@@ -153,7 +156,12 @@ public static class ChannelPublisher
         CancellationToken ct = default)
     {
         var path = Join(channelPrefix, ChannelJsonFileName);
-        var sequence = Math.Max(await ReadRemoteSequenceAsync(target, path, ct), lastSequence) + 1;
+        var remote = await ReadRemoteSequenceAsync(target, path, ct);
+        // Clients refuse a lower sequence for good, so a damaged or tampered file must not push it near the end.
+        if (remote > MaxRemoteSequence)
+            throw new IOException($"{path} on the remote has sequence {remote}, which cannot be right. Check who can write to the "
+                + "bucket, then delete that file and publish again.");
+        var sequence = Math.Max(remote, lastSequence) + 1;
         var json = BuildChannelJsonBytes(channelId, version, manifestSha256, sequence, size, fileCount, now, updates, requires);
         var signature = signing.IsSigned ? ArtifactSigner.SignBytes(json, signing) : null;
         await ReleaseUploadPlan.PublishChannelJsonAsync(target, path, json, signature, ct);

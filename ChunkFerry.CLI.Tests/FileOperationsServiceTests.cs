@@ -78,6 +78,32 @@ public class FileOperationsServiceTests : IDisposable
     #region SetStrategyAsync Tests
 
     [Fact]
+    public async Task SetStrategy_LeavesRemovedFilesAlone()
+    {
+        await SetupVersionWithFilesAsync("prod", "1.0.0",
+            ("game.exe", 10000, "hash1", UpdateStrategy.Delta), ("old.dat", 0, "hash2", UpdateStrategy.Delete));
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.False((await _service.SetStrategyAsync("prod", "1.0.0", "old.dat", UpdateStrategy.CreateOnly, cancellationToken: ct)).Success);
+        var batch = await _service.SetStrategyBatchAsync("prod", "1.0.0", "**", UpdateStrategy.CreateOnly, null, ct);
+
+        Assert.Equal((1, 0), (batch.SuccessCount, batch.FailedCount));
+        Assert.Equal(UpdateStrategy.Delete, (await _service.ListFilesAsync("prod", "1.0.0", ct)).Single(f => f.Path == "old.dat").Strategy);
+    }
+
+    [Fact]
+    public async Task SetStrategy_WhileTheVersionIsPublished_Fails()
+    {
+        await SetupVersionWithFilesAsync("prod", "1.0.0", ("game.exe", 10000, "hash1", UpdateStrategy.Delta));
+        using var held = BuildLock.TryAcquire(_workspace.GetVersionPath("prod", "1.0.0"));
+
+        var result = await _service.SetStrategyAsync("prod", "1.0.0", "game.exe", UpdateStrategy.CreateOnly,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+    }
+
+    [Fact]
     public async Task SetStrategyAsync_ChangesStrategy()
     {
         await SetupVersionWithFilesAsync("prod", "1.0.0",

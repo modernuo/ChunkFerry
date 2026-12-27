@@ -10,7 +10,7 @@ internal sealed record InstallState
     internal const int CurrentFormat = 2;
 
     /// <summary>Upper bound on <c>state.json</c>; a larger file is ignored without being read.</summary>
-    internal const long MaxStateBytes = 64L * 1024 * 1024;
+    internal const long MaxStateBytes = 512L * 1024 * 1024;
 
     public int Format { get; init; } = CurrentFormat;
     public string? Version { get; init; }

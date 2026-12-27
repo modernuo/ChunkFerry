@@ -102,6 +102,21 @@ public sealed class RollbackTests : IDisposable
     }
 
     [Fact]
+    public async Task Rollback_RemoteSequenceNearTheEnd_Refused_NothingUploaded()
+    {
+        await InitSignedAsync();
+        await PublishAsync("1.0.0", "1.0.1");
+        _remote.Remote["prod/channel.json"] = "{\"sequence\":9223372036854775807}"u8.ToArray();
+        var uploads = _remote.Log.Count;
+
+        var result = await RollbackAsync();
+
+        Assert.False(result.Ok);
+        Assert.Contains("sequence", result.Error!.Message);
+        Assert.Equal(uploads, _remote.Log.Count);
+    }
+
+    [Fact]
     public async Task Rollback_ExplicitVersion()
     {
         await InitAsync();

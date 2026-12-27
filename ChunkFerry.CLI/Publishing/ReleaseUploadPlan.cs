@@ -320,9 +320,11 @@ public static class ReleaseUploadPlan
                 {
                     await target.UploadAsync(item, progressFor?.Invoke(item), ct);
                     var after = await target.StatAsync(item.RemotePath, ct);
-                    if (after is { } a && a.Size != localSize)
+                    if (after is not { } a)
+                        throw new IOException("the file is not on the remote after its upload");
+                    if (a.Size != localSize)
                         throw new IOException($"remote size {a.Size} differs from local size {localSize}");
-                    result = new UploadedObject(item, localSize, after?.ETag ?? "", Skipped: false);
+                    result = new UploadedObject(item, localSize, a.ETag, Skipped: false);
                 }
                 results.Add(result);
                 onCompleted?.Invoke(result);

@@ -15,7 +15,8 @@ public sealed class ReleaseBuilderTests : IDisposable
 
     public void Dispose() => _tree.Dispose();
 
-    private static ReleaseBuildOptions Opts(long bundle = 64L << 20, DateTime? date = null, IReadOnlyList<string>? exclude = null) => new()
+    private static ReleaseBuildOptions Opts(long bundle = 64L << 20, DateTime? date = null, IReadOnlyList<string>? exclude = null,
+        IReadOnlyList<string>? excludePaths = null) => new()
     {
         Chunking = new ChunkingOptions { MinSize = 256, AverageSize = 512, MaxSize = 1024 },
         CompressionLevel = 3,
@@ -23,6 +24,7 @@ public sealed class ReleaseBuilderTests : IDisposable
         BuildDate = date ?? new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
         MaxConcurrency = 4,
         ExcludePatterns = exclude ?? ["*.log"],
+        ExcludePaths = excludePaths ?? [],
     };
 
     private Task<ReleaseBuildResult> Build(ReleaseBuildOptions o, string out_ = "out",
@@ -47,6 +49,40 @@ public sealed class ReleaseBuilderTests : IDisposable
         ReleaseValidator.Validate(r.Manifest, ReadTable(r));
         Assert.Equal(["a.bin", "sub/b.bin"], r.Manifest.Files.Select(f => f.Path));
         Assert.Empty(Directory.GetFiles(o, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("game")]
+    public async Task Build_SourceIsOrIsInsideTheOutput_Refused_AndDeletesNothing(string below)
+    {
+        _tree.Add("game/bundles/a.bin", TestTrees.Random(5000, 1));
+        await Assert.ThrowsAsync<ArgumentException>(() => new ReleaseBuilder(new FastCDCChunker())
+            .BuildAsync(Path.Combine(_tree.Source, below), _tree.Source, "1.0.0", Opts(), null, CancellationToken.None));
+        Assert.True(File.Exists(Path.Combine(_tree.Source, "game", "bundles", "a.bin")));
+    }
+
+    [Fact]
+    public async Task Build_LinkToAnExcludedFolder_IsNotReleased()
+    {
+        _tree.Add("a.bin", TestTrees.Random(5000, 1));
+        var outside = Directory.CreateTempSubdirectory("cf-keys-").FullName;
+        var link = Path.Combine(_tree.Source, "linked");
+        try
+        {
+            File.WriteAllText(Path.Combine(outside, "release.key"), "secret");
+            File.WriteAllText(Path.Combine(outside, "shared.bin"), "content");
+            if (!TestLinks.TryDirectoryLink(link, outside)) Assert.Skip("Cannot create a directory link here (no privilege).");
+
+            var r = await Build(Opts(excludePaths: [Path.Combine(outside, "release.key")]));
+
+            Assert.Equal(["a.bin", "linked/shared.bin"], r.Manifest.Files.Select(f => f.Path));
+        }
+        finally
+        {
+            if (Directory.Exists(link)) Directory.Delete(link);
+            Directory.Delete(outside, true);
+        }
     }
 
     [Fact]
