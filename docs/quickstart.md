@@ -12,7 +12,8 @@ shortened to `C:\work`, progress lines trimmed).
 6. [What you get](#what-you-get)
 7. [Credentials](#credentials)
 8. [Publishing the next version](#publishing-the-next-version)
-9. [Promote and roll back](#promote-and-roll-back)
+9. [Promote](#promote)
+10. [Go back to an earlier version](#go-back-to-an-earlier-version)
 10. [CI and scripts](#ci-and-scripts)
 
 ## Before you start
@@ -222,7 +223,7 @@ for them in this order:
    `CHUNKFERRY_S3_PUBLIC_URL`). When any of them is set, the environment is used alone. Use this in CI, and on Linux
    and macOS.
 2. **The credential store**, written only when you answer yes to `Save the credentials to <store>? [Y/n]` after
-   `publish` (or `rollback`) asked for them in a terminal:
+   `publish` (or `republish`) asked for them in a terminal:
    - Windows: `%USERPROFILE%\.chunkferry\credentials.protected`, encrypted with DPAPI so only your Windows user on this
      machine can read it.
    - Linux and macOS: `$XDG_CONFIG_HOME/chunkferry/credentials.json` (default `~/.config/chunkferry/credentials.json`).
@@ -266,7 +267,7 @@ channel.json: C:\work\cdn\prod\channel.json
 Players now receive this version.
 ```
 
-Without a bucket, add `--target dir:../cdn` to every `publish` and `rollback`. With a bucket configured, neither needs
+Without a bucket, add `--target dir:../cdn` to every `publish` and `republish`. With a bucket configured, neither needs
 `--target`. Each channel has a version pattern in
 `chunkferry.workspace.json` (`versionPattern`); by default `prod` takes `1.2.3`, `beta` takes `1.2.3-beta.1` and `dev`
 takes any name. Only `build` checks the pattern: `promote` and `publish` take a built version as it is, so a promoted
@@ -300,7 +301,7 @@ Elapsed:         00:00:00
 
 `chunkferry status` shows each channel's live version, and `status --versions` lists the built ones.
 
-## Promote and roll back
+## Promote
 
 **Promote** copies a built version into another channel as a staged version, for example to test on `beta` what you
 will ship on `prod`, or the other way round. It is local only; `publish` then uploads it and signs it again:
@@ -315,43 +316,20 @@ Next: chunkferry publish --channel beta --version 1.0.1
 
 Use `--as <version>` to give it another name in the target channel.
 
-**Roll back** points a channel back at a version it published before. Only `channel.json` (and its signature) is
-rewritten; nothing is deleted from the CDN, and the version's files must still be there:
+Files that earlier `beta` versions have and the promoted version does not are deleted on players' PCs, as with `build`.
+
+## Go back to an earlier version
+
+Versions only go forward: an install never moves to an older release. To take back a bad `1.0.1`, publish the files of
+`1.0.0` again as a new version:
 
 ```
-C:\work\shard> chunkferry rollback --to 1.0.0 --target dir:../cdn
-Rolled back prod: 1.0.1 -> 1.0.0. Players now receive 1.0.0.
+C:\work\shard> chunkferry republish 1.0.0 --as 1.0.2 --target dir:../cdn
 ```
 
-In a terminal you can leave out `--to`: `rollback` then shows the previous version and asks before it changes
-anything.
-
-### Files a rollback leaves behind
-
-A rollback is quick, but it cannot delete files. A file that only the newer version has (say `plugins/new.dll` in
-`1.0.1`) stays on the PCs of players who installed that version, because `1.0.0` does not know it. This matters for games that
-load every file in a folder. `rollback` warns with `rollback.filesLeft` and names some of the files.
-
-To delete those files too, do not roll back. Publish the old content as a **new version** instead: `build` compares it
-with the channel's previous version and lists the dropped files as deleted.
-
-```
-C:\work\shard> chunkferry build --version 1.0.2 --source C:\work\game-1.0.0
-C:\work\shard> chunkferry publish --version 1.0.2
-```
-
-No copy of the old files? Download them from the channel into an empty folder and use that as `--source`:
-
-```
-C:\work\shard> chunkferry patch --url https://cdn.example.com/prod --install C:\work\game-1.0.0 --version 1.0.0 --trusted-key chunkferry-signing.key.pub.pem
-```
-
-Choose before you roll back: once a player has updated to the rolled back version, ChunkFerry no longer knows that the
-extra files came from it, and later versions leave them alone as it does with any file of the player.
-
-`promote` has the same limit: the promoted version does not know the files that only the target channel's versions
-have, and warns with `promote.filesLeft`. To delete them, build the same source folder in the target channel under a new
-version (`chunkferry build --channel prod ...`) and publish that instead of the promoted one.
+In a terminal it first shows what it will do and asks. You do not need the old source folder. Players on `1.0.1` download
+only what differs, and files that only `1.0.1` had are deleted. Bundles that are already in your bucket are copied there,
+not uploaded again. If it is interrupted, finish it with `chunkferry publish --version 1.0.2`.
 
 ## CI and scripts
 
@@ -367,14 +345,14 @@ restores and saves again. In a fresh copy without it, deleted files stay on play
 
 | Under `channels/<channel>/` | Needed for |
 |---|---|
-| `channel.json` | The live version, the publish history and the last `sequence`. `rollback` and update packs use the history. |
+| `channel.json` | The live version, the publish history and the last `sequence`. `republish` and update packs use the history. |
 | `versions/<last built version>/`: `manifest.json.zst` and `version.json` | `build`: which files were deleted since. After a `promote`, also the version before the promoted one. |
 | `versions/<version>/`, complete, for the last three published versions | `publish`: the update packs. Without them players download more. |
 
 `chunkferry versions cleanup` removes older version folders. The `.chunkferry/` folder of the workspace may be lost.
 
 **Run only one job per channel at a time**, from `build` to the end of `publish`, and the same for `promote` and
-`rollback`. The version lock works only inside one workspace folder: two build servers that publish at the same time
+`republish`. The version lock works only inside one workspace folder: two build servers that publish at the same time
 can both write the same `sequence`, and the last one wins. On GitHub Actions, put this in the workflow (or the job):
 
 ```yaml

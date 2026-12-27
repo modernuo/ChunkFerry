@@ -82,7 +82,7 @@ internal sealed class RecordingServices : IOwnerServices, IWorkspaceService, IRe
         "prod/versions/1.0.0", null, true, false, [], []);
 
     public static readonly PromoteResult PromoteSample = new("1.0.0", "prod", "beta", "1.0.0", false);
-    public static readonly RollbackResult RollbackSample = new("prod", "1.0.1", "1.0.0");
+    public static readonly RepublishResult RepublishSample = new("prod", "1.0.0", "1.0.2", "1.0.1", false, PublishSample);
     public static readonly KeygenResult KeygenSample = new("k1", "/k.key", "/k.key.pub.pem", "AAAA", false);
     public static readonly KeyBackupResult KeyBackupSample = new("k1", "/k.key", "/usb/k.keybackup");
     public static readonly SignResult SignSample = new(["/m.json.sig"], ["k1"]);
@@ -124,8 +124,8 @@ internal sealed class RecordingServices : IOwnerServices, IWorkspaceService, IRe
 
     public Task<ServiceResult<PromoteResult>> PromoteAsync(PromoteRequest r, CancellationToken ct) => Handle(r, PromoteSample, null, ct);
 
-    public Task<ServiceResult<RollbackResult>> RollbackAsync(RollbackRequest r, CancellationToken ct) =>
-        Handle(r, RollbackSample, null, ct);
+    public Task<ServiceResult<RepublishResult>> RepublishAsync(RepublishRequest r, IProgress<OwnerEvent>? p, CancellationToken ct) =>
+        Handle(r, RepublishSample, p, ct);
 
     public ServiceResult<KeygenResult> Keygen(KeygenRequest r) => Handle(r, KeygenSample, null, CancellationToken.None).Result;
 

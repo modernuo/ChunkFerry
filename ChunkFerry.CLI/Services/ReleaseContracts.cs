@@ -2,7 +2,7 @@ using ChunkFerry.Common.Release;
 
 namespace ChunkFerry.CLI.Services;
 
-/// <summary><c>build</c>, <c>publish</c>, <c>promote</c> and <c>rollback</c>.</summary>
+/// <summary><c>build</c>, <c>publish</c>, <c>promote</c> and <c>republish</c>.</summary>
 public interface IReleaseService
 {
     Task<ServiceResult<BuildResult>> BuildAsync(BuildRequest r, IProgress<OwnerEvent>? p, CancellationToken ct);
@@ -11,7 +11,7 @@ public interface IReleaseService
 
     Task<ServiceResult<PromoteResult>> PromoteAsync(PromoteRequest r, CancellationToken ct);
 
-    Task<ServiceResult<RollbackResult>> RollbackAsync(RollbackRequest r, CancellationToken ct);
+    Task<ServiceResult<RepublishResult>> RepublishAsync(RepublishRequest r, IProgress<OwnerEvent>? p, CancellationToken ct);
 }
 
 /// <summary>
@@ -123,6 +123,7 @@ public sealed record PublishRequest(
 /// <param name="ChannelJsonUrl">Public URL (or, for a folder target, path) of channel.json.</param>
 /// <param name="ChannelJsonUpdated">False with <see cref="PublishRequest.SkipChannelJson"/>.</param>
 /// <param name="UpdatePacks">Size in bytes of each update pack, from the most recently published earlier version back.</param>
+/// <param name="CopiedObjects">Objects copied on the target from the version a republished one was made from.</param>
 public sealed record PublishResult(
     int UploadedObjects,
     int SkippedObjects,
@@ -135,7 +136,8 @@ public sealed record PublishResult(
     bool ChannelJsonUpdated,
     bool Signed,
     IReadOnlyList<string> KeyIds,
-    IReadOnlyList<long> UpdatePacks);
+    IReadOnlyList<long> UpdatePacks,
+    int CopiedObjects = 0);
 
 /// <summary>
 /// Copies a built <paramref name="Version"/> of <paramref name="FromChannel"/> into <paramref name="ToChannel"/> as a staged
@@ -154,28 +156,24 @@ public sealed record PromoteRequest(
 public sealed record PromoteResult(string NewVersion, string Channel, string SourceChannel, string SourceVersion, bool Replaced);
 
 /// <summary>
-/// Points <paramref name="Channel"/> back at a version that was already published to it: <c>channel.json</c> (and its
-/// <c>.sig</c>) is rebuilt, re-signed and uploaded; no other object is uploaded and nothing remote is deleted.
+/// Publishes the content of <paramref name="Version"/>, an earlier version of <paramref name="Channel"/>, as the new version
+/// <paramref name="As"/>: the way to take back a bad release, since versions only go forward.
 /// </summary>
 /// <param name="Channel">Null or empty: the workspace's default channel.</param>
-/// <param name="ToVersion">
-/// Null or empty: the previous published version (the newest one in the channel's history below the live one that has not
-/// itself been rolled back from).
-/// </param>
 /// <param name="Target">As <see cref="PublishRequest.Target"/>.</param>
 /// <param name="SigningKeyPath">As <see cref="BuildRequest.SigningKeyPath"/>.</param>
-/// <param name="DryRun">
-/// Run every check (target resolution, remote presence and signature, lock, credentials) and return the rollback that would
-/// happen; nothing is uploaded or recorded. Used to confirm before rolling back.
-/// </param>
-public sealed record RollbackRequest(
+/// <param name="DryRun">Run the checks and report what would be published; nothing is written or uploaded.</param>
+public sealed record RepublishRequest(
     string WorkspacePath,
-    string Channel,
-    string? ToVersion,
+    string? Channel,
+    string Version,
+    string As,
     PublishTarget Target,
     string? SigningKeyPath = null,
     bool DryRun = false);
 
-/// <param name="From">The version that was live before the rollback (now RolledBack).</param>
-/// <param name="To">The version channel.json now points at (now Live).</param>
-public sealed record RollbackResult(string Channel, string From, string To);
+/// <param name="SourceVersion">The version whose content was published again.</param>
+/// <param name="Version">The new version, now live.</param>
+/// <param name="ReplacedVersion">The version that was live before.</param>
+/// <param name="Publish">What <c>publish</c> reports; null for a dry run.</param>
+public sealed record RepublishResult(string Channel, string SourceVersion, string Version, string ReplacedVersion, bool DryRun, PublishResult? Publish);

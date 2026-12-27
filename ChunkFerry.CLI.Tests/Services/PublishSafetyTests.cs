@@ -2,12 +2,11 @@ using ChunkFerry.CLI.Services;
 using ChunkFerry.CLI.Services.Credentials;
 using ChunkFerry.CLI.Signing;
 using ChunkFerry.CLI.Workspace;
-using ChunkFerry.Common.Release;
 using ChunkFerry.Common.Signing;
 
 namespace ChunkFerry.CLI.Tests.Services;
 
-/// <summary>What publish, rollback and promote guarantee when something is damaged, interrupted or left over.</summary>
+/// <summary>What publish and promote guarantee when something is damaged, interrupted or left over.</summary>
 [Collection(SigningEnvironmentCollection.Name)]
 public sealed class PublishSafetyTests : IDisposable
 {
@@ -210,22 +209,6 @@ public sealed class PublishSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task Rollback_InterruptedBeforeChannelJson_ClientsStillAcceptTheOldOne()
-    {
-        await InitSignedAsync("a.key");
-        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)));
-        await PublishAsync("1.0.0");
-        await BuildAsync("1.0.1", "prod", ("a.bin", Data(2)));
-        await PublishAsync("1.0.1");
-        _remote.FailOn = path => path == Pointer ? new IOException("cut off") : null;
-
-        var rollback = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", "1.0.0", PublishTarget.ChannelProfile), Ct);
-
-        Assert.Equal("rollback.channelJsonFailed", rollback.Error?.Code);
-        AssertClientAccepts("keys/a.key");
-    }
-
-    [Fact]
     public async Task Publish_Interrupted_DuringKeyRotation_EveryClientStillAcceptsTheOldOne()
     {
         var manager = await InitSignedAsync("a.key", "b.key");
@@ -298,74 +281,52 @@ public sealed class PublishSafetyTests : IDisposable
         [("a.bin", Data(1)), .. Enumerable.Range(0, count).Select(i => ($"plugins/{i}.dll", Data(50 + i, 5_000)))];
 
     [Fact]
-    public async Task Rollback_WarnsAboutFilesOnlyTheNewerVersionHas_AndTheyStay()
+    public async Task Promote_DeletesTheFilesOnlyTheTargetChannelHas()
     {
-        await InitAsync();
+        var manager = await InitAsync();
         var target = new PublishTarget(Directory: Cdn);
-        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)));
-        await PublishAsync("1.0.0", target);
-        await BuildAsync("1.0.1", "prod", WithPlugins(5));
-        await PublishAsync("1.0.1", target);
-        await PatchAsync(Install);
-
-        var request = new RollbackRequest(Workspace, "prod", "1.0.0", target);
-        var preview = await _service.RollbackAsync(request with { DryRun = true }, Ct);
-        var rollback = await _service.RollbackAsync(request, Ct);
-
-        foreach (var result in new[] { preview, rollback })
-        {
-            var warning = Assert.Single(result.Warnings, w => w.Code == "rollback.filesLeft");
-            Assert.Contains("5 files", warning.Message);
-            Assert.Contains("plugins/0.dll, plugins/1.dll, plugins/2.dll and 2 more", warning.Message);
-        }
-        await PatchAsync(Install);
-        Assert.True(Installed("plugins/0.dll"));
-
-        // Now the install no longer knows the file: a later version that lists it as deleted keeps it too.
-        await BuildAsync("1.0.2", "prod", ("a.bin", Data(1)));
-        await PublishAsync("1.0.2", target);
-        await PatchAsync(Install);
-        Assert.True(Installed("plugins/0.dll"));
-    }
-
-    [Fact]
-    public async Task OldContentAsANewVersion_RemovesTheFilesTheNewerVersionAdded()
-    {
-        await InitAsync();
-        var target = new PublishTarget(Directory: Cdn);
-        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)));
-        await PublishAsync("1.0.0", target);
-        await BuildAsync("1.0.1", "prod", WithPlugins(2));
-        await PublishAsync("1.0.1", target);
-        await PatchAsync(Install);
-
-        // As documented: get the old files from the CDN, and build them as a new version.
-        var old = Path.Combine(_root, "old");
-        await PatchAsync(old, "1.0.0");
-        await BuildFromAsync("1.0.2", "prod", old);
-        await PublishAsync("1.0.2", target);
-        await PatchAsync(Install);
-
-        Assert.False(Directory.Exists(Path.Combine(Install, "plugins")));
-        Assert.Equal(Data(1), File.ReadAllBytes(Path.Combine(Install, "a.bin")));
-        Assert.DoesNotContain(ReleaseMetadata.DecodeManifest(File.ReadAllBytes(Path.Combine(Cdn, "prod/versions/1.0.2/manifest.json.zst"))).Files,
-            f => f.Path.StartsWith(".chunkferry", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task Promote_WarnsAboutFilesOnlyTheLiveVersionHas()
-    {
-        await InitAsync();
         await BuildAsync("1.0.0", "prod", WithPlugins(1));
-        await PublishAsync("1.0.0");
-        await BuildAsync("2.0.0-beta.1", "beta", ("a.bin", Data(2)));
+        await PublishAsync("1.0.0", target);
+        await PatchAsync(Install);
+        await BuildAsync("1.1.0-beta.1", "beta", ("a.bin", Data(2)));
 
-        var promote = await _service.PromoteAsync(new PromoteRequest(Workspace, "2.0.0-beta.1", "beta", "prod", As: "2.0.0"), Ct);
-
+        // The same version name: the manifest changes anyway, so beta's signature must not stay.
+        File.WriteAllText(manager.GetManifestPath("beta", "1.1.0-beta.1") + ".sig", "[]");
+        var promote = await _service.PromoteAsync(new PromoteRequest(Workspace, "1.1.0-beta.1", "beta", "prod"), Ct);
         Assert.True(promote.Ok, promote.Error?.Message);
-        var warning = Assert.Single(promote.Warnings, w => w.Code == "promote.filesLeft");
-        Assert.Contains("1 file", warning.Message);
-        Assert.Contains("plugins/0.dll", warning.Message);
+        Assert.Empty(promote.Warnings);
+        Assert.False(File.Exists(manager.GetManifestPath("prod", "1.1.0-beta.1") + ".sig"));
+        await PublishAsync("1.1.0-beta.1", target);
+        await PatchAsync(Install);
+
+        Assert.False(Installed("plugins/0.dll"));
+        Assert.Equal(Data(2), File.ReadAllBytes(Path.Combine(Install, "a.bin")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // rebuilt since: still a version players already had
+    public async Task Publish_AVersionThatWasLiveBefore_Refused_TheLiveOneIsNot(bool rebuilt)
+    {
+        var manager = await InitAsync();
+        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)));
+        await PublishAsync("1.0.0");
+        await BuildAsync("1.0.1", "prod", ("a.bin", Data(2)));
+        await PublishAsync("1.0.1");
+        if (rebuilt)
+        {
+            var source = ReleaseTestHelper.WriteTree(Path.Combine(_root, "again"), ("a.bin", Data(3)));
+            Assert.True((await _service.BuildAsync(new BuildRequest(Workspace, source, "1.0.0", "prod", CompressionLevel: 3, Force: true), null, Ct)).Ok);
+        }
+        var uploads = _remote.Log.Count;
+
+        var old = await TryPublishAsync("1.0.0", force: true);
+
+        Assert.Equal((ExitCodes.Failure, "publish.wasLive"), (old.ExitCode, old.Error?.Code));
+        Assert.Contains("chunkferry republish 1.0.0 -c prod --as", old.Error!.Hint);
+        Assert.Equal(uploads, _remote.Log.Count);
+        await PublishAsync("1.0.1");
+        Assert.Equal("1.0.1", (await manager.LoadChannelStateAsync("prod", Ct))!.Current!.Version);
     }
 
     [Fact]
@@ -404,23 +365,6 @@ public sealed class PublishSafetyTests : IDisposable
         await PatchAsync(Install);
 
         Assert.False(Installed("beta.dll"));
-    }
-
-    [Fact]
-    public async Task RollbackAndPromote_WithNothingLeftBehind_DoNotWarn()
-    {
-        await InitAsync();
-        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)), ("b.bin", Data(3)));
-        await PublishAsync("1.0.0");
-        await BuildAsync("1.0.1", "prod", ("a.bin", Data(2)));
-        await PublishAsync("1.0.1");
-        await BuildAsync("2.0.0-beta.1", "beta", ("a.bin", Data(4)));
-
-        var promote = await _service.PromoteAsync(new PromoteRequest(Workspace, "2.0.0-beta.1", "beta", "prod", As: "2.0.0"), Ct);
-        var rollback = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", "1.0.0", PublishTarget.ChannelProfile), Ct);
-
-        Assert.True(promote.Ok && rollback.Ok);
-        Assert.DoesNotContain(promote.Warnings.Concat(rollback.Warnings), w => w.Code.EndsWith("filesLeft", StringComparison.Ordinal));
     }
 
     #endregion

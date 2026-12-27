@@ -46,10 +46,11 @@ public static class TuiForms
                 new("as", "As version", FieldKind.Text, Hint: "empty: the same name"),
                 new("force", "Replace if it exists", FieldKind.Toggle),
             ]),
-            FormKind.Rollback => new FormState(kind, "Roll back a channel",
+            FormKind.Republish => new FormState(kind, "Publish an earlier version again",
             [
                 new("channel", "Channel", FieldKind.Text, ws.CurrentChannel),
-                new("to", "To version", FieldKind.Text, RollbackTarget(ws), Hint: "empty: the previous published version"),
+                new("version", "Files of version", FieldKind.Text, EarlierVersion(ws)),
+                new("as", "As new version", FieldKind.Text),
                 new("target", "Target", FieldKind.Text, Hint: "empty: the channel's profile; or dir:<folder>"),
             ]),
             FormKind.Quickstart => new FormState(kind, "Quickstart: init, keygen, build and publish",
@@ -130,8 +131,8 @@ public static class TuiForms
                 PublishTarget.Parse(Optional("target")), On("force"), SkipChannelJson: On("skipChannelJson"))),
             FormKind.Promote => new PromoteCommand(new PromoteRequest(ws, Text("version"), Text("from"), Text("to"),
                 Optional("as"), On("force"))),
-            // The preview first: the owner confirms the resolved rollback before anything is uploaded.
-            FormKind.Rollback => new RollbackCommand(new RollbackRequest(ws, Text("channel"), Optional("to"),
+            // The preview first: the owner confirms before anything is uploaded.
+            FormKind.Republish => new RepublishCommand(new RepublishRequest(ws, Optional("channel"), Text("version"), Text("as"),
                 PublishTarget.Parse(Optional("target")), DryRun: true)),
             // No target: the service reports it missing (as `init --quickstart` without --target).
             FormKind.Quickstart => new QuickstartCommand(new QuickstartRequest(Text("workspace"), Text("source"),
@@ -168,8 +169,8 @@ public static class TuiForms
         _ => PlayerAction.Scan,
     };
 
-    /// <summary>The highlighted version when it is not the live one (empty: the service picks the previous one).</summary>
-    private static string RollbackTarget(WorkspaceState ws) =>
+    /// <summary>The highlighted version when it is not the live one.</summary>
+    private static string EarlierVersion(WorkspaceState ws) =>
         ws.CurrentVersion is { } v && v != ws.Channel?.CurrentVersion ? v : "";
 
     private static string DefaultKeyPath(WorkspaceState ws) => KeyService.DefaultKeyPath(ws.Found ? ws.Path : null);

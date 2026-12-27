@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using ChunkFerry.CLI.Signing;
 using ChunkFerry.CLI.Storage;
@@ -11,16 +12,18 @@ namespace ChunkFerry.CLI.Publishing;
 
 /// <summary>One object to upload. <paramref name="SkipIfSameSize"/> is false for objects that must always be rewritten.</summary>
 /// <param name="Existing">The object already on the remote that makes this upload unnecessary, when that is known.</param>
+/// <param name="CopyFrom">An object on the remote that should have the same content: it is copied when the target can do that.</param>
 public sealed record UploadItem(
     string LocalPath,
     string RemotePath,
     string ContentType,
     string CacheControl,
     bool SkipIfSameSize = true,
-    (long Size, string ETag)? Existing = null);
+    (long Size, string ETag)? Existing = null,
+    string? CopyFrom = null);
 
-/// <summary>An uploaded or skipped object, with the remote ETag when known.</summary>
-public sealed record UploadedObject(UploadItem Item, long Size, string ETag, bool Skipped);
+/// <summary>An uploaded, copied or skipped object, with the remote ETag when known.</summary>
+public sealed record UploadedObject(UploadItem Item, long Size, string ETag, bool Skipped, bool Copied = false);
 
 /// <summary>Raised when one object fails; names the remote object. channel.json must not be touched after this.</summary>
 public sealed class UploadFailedException(UploadItem item, Exception inner)
@@ -41,6 +44,12 @@ public interface IUploadTarget
     Task<byte[]?> ReadAsync(string remotePath, long maxBytes, CancellationToken ct);
 
     Task UploadBytesAsync(string remotePath, byte[] data, string contentType, string cacheControl, CancellationToken ct);
+
+    /// <summary>Whether <see cref="CopyAsync"/> works; without it every object is uploaded.</summary>
+    bool CanCopy => false;
+
+    /// <summary>Copies <paramref name="fromPath"/> on the remote to the item's path, with the item's headers.</summary>
+    Task CopyAsync(string fromPath, UploadItem item, CancellationToken ct) => throw new NotSupportedException();
 }
 
 /// <summary>A different build already occupies this version on the remote.</summary>
@@ -280,6 +289,12 @@ public static class ReleaseUploadPlan
         return result;
     }
 
+    /// <summary><paramref name="plan"/> with its bundles copied from the version at <paramref name="sourceVersionPrefix"/>.</summary>
+    internal static IReadOnlyList<UploadItem> WithCopySource(IReadOnlyList<UploadItem> plan, string sourceVersionPrefix) =>
+        [.. plan.Select(i => IsBundle(i)
+            ? i with { CopyFrom = $"{sourceVersionPrefix}/{ReleaseLayout.BundlesDirectory}/{Path.GetFileName(i.LocalPath)}" }
+            : i)];
+
     private static bool IsBundle(UploadItem item) =>
         item.RemotePath.EndsWith($"/{ReleaseLayout.BundlesDirectory}/{Path.GetFileName(item.LocalPath)}", StringComparison.Ordinal);
 
@@ -366,6 +381,7 @@ public static class ReleaseUploadPlan
     /// Uploads <paramref name="plan"/> strictly in order, stopping at the first failure (as <see cref="UploadFailedException"/>).
     /// Objects already present with an equal size are skipped unless <paramref name="force"/> or the item opts out.
     /// </summary>
+    /// <param name="onCopyFailed">An object could not be copied on the remote (and why); it is uploaded instead.</param>
     public static async Task<IReadOnlyList<UploadedObject>> ExecuteAsync(
         IReadOnlyList<UploadItem> plan,
         IUploadTarget target,
@@ -373,6 +389,7 @@ public static class ReleaseUploadPlan
         Action<UploadItem>? onStarted = null,
         Action<UploadedObject>? onCompleted = null,
         Func<UploadItem, IProgress<UploadProgress>?>? progressFor = null,
+        Action<UploadItem, string>? onCopyFailed = null,
         CancellationToken ct = default)
     {
         var results = new List<UploadedObject>(plan.Count);
@@ -388,6 +405,11 @@ public static class ReleaseUploadPlan
                 if (existing is { } e && e.Size == localSize)
                 {
                     result = new UploadedObject(item, localSize, e.ETag, Skipped: true);
+                }
+                else if (!force && item.CopyFrom is not null && target.CanCopy
+                         && await TryCopyAsync(item, localSize, target, onCopyFailed, ct) is { } etag)
+                {
+                    result = new UploadedObject(item, localSize, etag, Skipped: false, Copied: true);
                 }
                 else
                 {
@@ -410,6 +432,38 @@ public static class ReleaseUploadPlan
         return results;
     }
 
+    /// <summary>The ETag of the copy, or null when the object must be uploaded.</summary>
+    private static async Task<string?> TryCopyAsync(UploadItem item, long localSize, IUploadTarget target,
+        Action<UploadItem, string>? onFailed, CancellationToken ct)
+    {
+        try
+        {
+            string problem;
+            if (await target.StatAsync(item.CopyFrom!, ct) is not { } source) problem = "it is not on the remote any more";
+            else if (source.Size != localSize || !await MatchesAsync(source.ETag, item.LocalPath, ct)) problem = "the copy on the remote is damaged";
+            else
+            {
+                await target.CopyAsync(item.CopyFrom!, item, ct);
+                if (await target.StatAsync(item.RemotePath, ct) is { } copy && copy.Size == localSize) return copy.ETag;
+                problem = "the remote did not copy all of it";
+            }
+            onFailed?.Invoke(item, problem);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            onFailed?.Invoke(item, ex.Message);
+        }
+        return null;
+    }
+
+    /// <summary>False when the ETag is an MD5 (not so for a multipart upload) and not that of the local file.</summary>
+    private static async Task<bool> MatchesAsync(string etag, string localPath, CancellationToken ct)
+    {
+        if (etag.Length != 32 || !etag.All(char.IsAsciiHexDigit)) return true;
+        await using var file = File.OpenRead(localPath);
+        return string.Equals(etag, Convert.ToHexString(await MD5.HashDataAsync(file, ct)), StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary><see cref="IUploadTarget"/> over an S3-compatible bucket.</summary>
     public sealed class S3Target(S3Client client) : IUploadTarget
     {
@@ -421,6 +475,11 @@ public static class ReleaseUploadPlan
 
         public Task UploadAsync(UploadItem item, IProgress<UploadProgress>? progress, CancellationToken ct) =>
             client.UploadFileAsync(item.LocalPath, item.RemotePath, item.ContentType, progress, ct, item.CacheControl);
+
+        public bool CanCopy => true;
+
+        public Task CopyAsync(string fromPath, UploadItem item, CancellationToken ct) =>
+            client.CopyObjectAsync(fromPath, item.RemotePath, item.ContentType, item.CacheControl, ct);
 
         public Task<byte[]?> ReadAsync(string remotePath, long maxBytes, CancellationToken ct) =>
             client.GetObjectBytesAsync(remotePath, maxBytes, ct);

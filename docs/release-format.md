@@ -19,7 +19,7 @@ is immutable once published, so it can be cached forever; only `channel.json` an
 
 ## `channel.json`
 
-Written by `chunkferry publish` and `rollback` (`ChunkFerry.CLI/Cdn/ChannelJson.cs`; `promote` only stages a version
+Written by `chunkferry publish` and `republish` (`ChunkFerry.CLI/Cdn/ChannelJson.cs`; `promote` only stages a version
 locally, and the following `publish` writes channel.json). The SDK reads the fields below and ignores
 everything else (`ChannelParser.Parse`), so the CLI may add fields freely:
 
@@ -180,7 +180,7 @@ untrusted input too: an oversized, corrupt or unknown-version state or journal i
 ## Required features
 
 `requires` lists what a client must know beyond this page: at most 32 different names of 1 to 64 characters out of
-`a-z 0-9 . -`. The builder writes what the release really uses, and `publish` and `rollback` copy the list to `channel.json`.
+`a-z 0-9 . -`. The builder writes what the release really uses, and `publish` and `republish` copy the list to `channel.json`.
 A client that does not know a name refuses the release as too new (`ClientTooOldException`), which is not the same as a damaged one.
 It checks the list only after the file's signature, so nobody else can send players to a "new launcher". A malformed list
 makes the file invalid. **1.0 defines no features**, so it writes no list and refuses every name.

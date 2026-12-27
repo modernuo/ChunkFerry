@@ -175,8 +175,8 @@ workspace keys and replaces any `.sig` that `sign` wrote. To sign published rele
 `channel.json` and every `.sig` are uploaded with `Cache-Control: no-cache`, so a re-signed release reaches clients
 right away. Release content is immutable and cached for a year.
 
-`channel.json.sig` holds the signatures of the new `channel.json` and those of the one it replaces. If a publish or
-rollback stops between steps 4 and 5, clients therefore still accept the old `channel.json`. The next publish drops the
+`channel.json.sig` holds the signatures of the new `channel.json` and those of the one it replaces. If a publish
+stops between steps 4 and 5, clients therefore still accept the old `channel.json`. The next publish drops the
 older signatures. Only signatures that verify with the workspace's keys are kept, up to the limit of 8 in one file.
 
 The file and its `.sig` are separate objects, so for a moment a client can see a new file with an old signature
@@ -383,7 +383,7 @@ Signing protects against:
 
 Signing does not protect against:
 
-- **Replay to a fresh install.** Every `channel.json` carries a `sequence` that each publish and rollback raises,
+- **Replay to a fresh install.** Every `channel.json` carries a `sequence` that each publish raises,
   and an install records the highest one it was updated from. Patch and repair refuse a lower sequence of the same
   channel (`StaleChannelException`, CLI `channel.replayed`) before touching a file, so an installed client cannot be
   downgraded by replaying an old signed `channel.json`. A new install has no record yet: an attacker who controls

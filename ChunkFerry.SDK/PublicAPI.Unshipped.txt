@@ -564,8 +564,8 @@ override ChunkFerry.SDK.Release.UpdatePack.GetHashCode() -> int
 override ChunkFerry.SDK.Release.UpdatePack.ToString() -> string!
 static ChunkFerry.SDK.Release.UpdatePack.operator !=(ChunkFerry.SDK.Release.UpdatePack? left, ChunkFerry.SDK.Release.UpdatePack? right) -> bool
 static ChunkFerry.SDK.Release.UpdatePack.operator ==(ChunkFerry.SDK.Release.UpdatePack? left, ChunkFerry.SDK.Release.UpdatePack? right) -> bool
+static ChunkFerry.SDK.Release.ReleaseBuilder.RewriteAsync(string! releaseDirectory, string! version, System.DateTime? buildDate, ChunkFerry.Common.Release.ReleaseManifest? previous, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<ChunkFerry.Common.Release.ReleaseManifest!>!
 static ChunkFerry.SDK.Release.UpdatePackBuilder.BuildAsync(string! oldReleaseDirectory, string! newReleaseDirectory, ChunkFerry.SDK.Release.UpdatePackOptions? options = null, System.IProgress<double>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ChunkFerry.SDK.Release.UpdatePack?>!
-static ChunkFerry.SDK.Release.UpdatePackBuilder.Find(string! releaseDirectory, System.Collections.Generic.IEnumerable<string!>! oldReleaseDirectories) -> System.Collections.Generic.IReadOnlyList<ChunkFerry.SDK.Release.UpdatePack!>!
 static ChunkFerry.SDK.Release.UpdatePackBuilder.GetReleaseSha256(string! releaseDirectory) -> string?
 ChunkFerry.SDK.Release.DamagedReleaseException
 ChunkFerry.SDK.Release.DamagedReleaseException.ReleaseDirectory.get -> string!

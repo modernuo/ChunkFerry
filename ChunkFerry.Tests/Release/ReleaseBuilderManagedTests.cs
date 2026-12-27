@@ -303,4 +303,25 @@ public sealed class ReleaseBuilderManagedTests : IDisposable
         Assert.Equal(UpdateStrategy.Delta, Entry(v3, after).Strategy);
         ReleaseValidator.Validate(v3.Manifest, ReadTable(v3, "v3"));
     }
+    [Fact]
+    public async Task Rewrite_GivesWhatABuildOfTheSameFilesGives()
+    {
+        _tree.Add("b.bin", TestTrees.Random(3000, 1));
+        _tree.Add("z.bin", TestTrees.Random(3000, 2));
+        await Build(Opts());
+        _tree.Add("a.bin", TestTrees.Random(3000, 3));
+        _tree.Add("m/c.bin", TestTrees.Random(3000, 4));
+        var newer = await Build(Opts(), "1.0.1", "newer");
+        Remove("a.bin");
+        Remove("m/c.bin");
+        await Build(Opts(previous: newer.Manifest), "1.0.2", "built");
+        File.WriteAllText(Path.Combine(_tree.Output("out"), "manifest.json.zst.sig"), "stale");
+
+        var manifest = await ReleaseBuilder.RewriteAsync(_tree.Output("out"), "1.0.2", null, newer.Manifest, CancellationToken.None);
+
+        Assert.Equal(["a.bin", "m/c.bin"], manifest.Files.Where(f => f.Strategy == UpdateStrategy.Delete).Select(f => f.Path));
+        foreach (var file in new[] { "manifest.json.zst", "chunks.bin.zst" })
+            Assert.Equal(File.ReadAllBytes(Path.Combine(_tree.Output("built"), file)), File.ReadAllBytes(Path.Combine(_tree.Output("out"), file)));
+        Assert.False(File.Exists(Path.Combine(_tree.Output("out"), "manifest.json.zst.sig")));
+    }
 }

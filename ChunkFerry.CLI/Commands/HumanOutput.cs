@@ -152,7 +152,8 @@ internal static class HumanOutput
 
     public static void Publish(TextWriter output, PublishResult result)
     {
-        output.WriteLine($"Published {result.Channel}/{result.Version}: {result.UploadedObjects} uploaded ({FormatBytes(result.UploadedBytes)}), {result.SkippedObjects} already there.");
+        output.WriteLine($"Published {result.Channel}/{result.Version}: {result.UploadedObjects} uploaded ({FormatBytes(result.UploadedBytes)}), " +
+                         (result.CopiedObjects > 0 ? $"{result.CopiedObjects} copied on the remote, " : "") + $"{result.SkippedObjects} already there.");
         output.WriteLine(result.Signed ? $"Signed by: {string.Join(", ", result.KeyIds)}" : "Unsigned release.");
         if (result.UpdatePacks.Count > 0)
             output.WriteLine($"Update packs: {result.UpdatePacks.Count} (newest earlier version first: {string.Join(", ", result.UpdatePacks.Select(FormatBytes))})");
@@ -174,8 +175,16 @@ internal static class HumanOutput
         output.WriteLine($"Next: chunkferry publish --channel {result.Channel} --version {result.NewVersion}");
     }
 
-    public static void Rollback(TextWriter output, RollbackResult result) =>
-        output.WriteLine($"Rolled back {result.Channel}: {result.From} -> {result.To}. Players now receive {result.To}.");
+    public static void Republish(TextWriter output, RepublishResult result)
+    {
+        if (result.Publish is not { } publish)
+        {
+            output.WriteLine($"Dry run - {result.Channel}/{result.SourceVersion} would be published again as {result.Version}, replacing {result.ReplacedVersion}.");
+            return;
+        }
+        output.WriteLine($"{result.Channel}/{result.Version} has the files of {result.SourceVersion} and replaces {result.ReplacedVersion}.");
+        Publish(output, publish);
+    }
 
     private static void WriteComparison(TextWriter output, BuildComparison? c)
     {

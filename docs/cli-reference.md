@@ -10,7 +10,7 @@ chunkferry <command> [options]
 | Group | Commands |
 |---|---|
 | Workspace | [`init`](#chunkferry-init), [`status`](#chunkferry-status), [`files`](#chunkferry-files), [`versions`](#chunkferry-versions-cleanup) |
-| Release | [`analyze`](#chunkferry-analyze), [`build`](#chunkferry-build), [`publish`](#chunkferry-publish), [`promote`](#chunkferry-promote), [`rollback`](#chunkferry-rollback) |
+| Release | [`analyze`](#chunkferry-analyze), [`build`](#chunkferry-build), [`publish`](#chunkferry-publish), [`promote`](#chunkferry-promote), [`republish`](#chunkferry-republish) |
 | Keys | [`keygen`](#chunkferry-keygen), [`key export`](#chunkferry-key-export), [`key import`](#chunkferry-key-import), [`sign`](#chunkferry-sign) |
 | Player-side tools | [`patch`](#chunkferry-patch), [`repair`](#chunkferry-repair), [`scan`](#chunkferry-scan), [`verify`](#chunkferry-verify) |
 | UI | [`tui`](#chunkferry-tui) |
@@ -32,7 +32,7 @@ Every command accepts these (they may come before or after the command name).
 
 Prompts that exist in a terminal session (and nowhere else): `publish` (and `init --quickstart` at its publish step)
 asks for missing S3 credentials once and then whether to save them (see [credentials](#credentials)); `promote` asks before replacing an existing target version;
-`rollback` without `--to` shows the planned rollback and asks for confirmation (declining is exit 130, `cancelled`).
+`republish` shows what it will publish and asks for confirmation (declining is exit 130, `cancelled`).
 
 ## Exit codes
 
@@ -219,7 +219,7 @@ Deletes old local version folders of a channel to free disk space. Keeps the `--
 time, else build time) and never deletes a version that is `Building`, `Staged`, `Publishing` or `Live`, the channel's
 current version or one its history records as live (whatever its `version.json` says), a version whose `version.json`
 is missing or unreadable, or one whose folder is locked by a running build. Remote objects are never deleted, and the channel history keeps the versions, so
-`rollback` to one still works while its objects are on the remote. Listing versions is `status --versions`.
+`republish` still works while their objects are on the remote. Listing versions is `status --versions`.
 (`versions check`, which compared the local and remote listings, needed S3 credentials and a full remote listing; it
 is not part of v1.)
 
@@ -316,7 +316,7 @@ once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses th
 
 | Option | Meaning |
 |---|---|
-| `--version`, `-v` | Version to publish. Default: the channel's newest version (by build time) that is staged, or whose publish failed or was interrupted (so a re-run resumes it), and newer than the live version. A bare `publish` never moves a channel backwards: if the only candidates are not newer than the live version, it is exit 1 `publish.nothingStaged` naming them; publish one with `-v` if you mean it (`rollback` is the tool for going back). |
+| `--version`, `-v` | Version to publish. Default: the channel's newest version (by build time) that is staged, or whose publish failed or was interrupted (so a re-run resumes it), and newer than the live version. A bare `publish` never moves a channel backwards: if the only candidates are not newer than the live version, it is exit 1 `publish.nothingStaged` naming them; publish one with `-v` if you mean it. A version that was live before and is not live now is always refused (exit 1 `publish.wasLive`); use [`republish`](#chunkferry-republish) to go back. |
 | `--channel`, `-c` | Channel. Default: the workspace's default channel. |
 | `--target` | `dir:<folder>` (a local mirror, tests, quickstart) or a publish profile name. Default: the channel's profile. |
 | `--force` | Re-upload everything, even over a different build already published as this version. Also replaces a file on the remote that is damaged but has the right size. |
@@ -324,7 +324,7 @@ once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses th
 | `--skip-channel-json` | Upload the version but leave `channel.json` alone (stage now, publish again later to flip). |
 
 ```json
-{"command":"publish","ok":true,"exitCode":0,"data":{"uploadedObjects":4,"skippedObjects":0,"uploadedBytes":251815,"channelJsonUrl":"https://cdn.example.com/prod/channel.json","channel":"prod","version":"1.0.0","remotePath":"prod/versions/1.0.0","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json.zst","channelJsonUpdated":true,"signed":true,"keyIds":["a0a915ed933501c5"],"updatePacks":[]},"error":null,"warnings":[]}
+{"command":"publish","ok":true,"exitCode":0,"data":{"uploadedObjects":4,"skippedObjects":0,"uploadedBytes":251815,"channelJsonUrl":"https://cdn.example.com/prod/channel.json","channel":"prod","version":"1.0.0","remotePath":"prod/versions/1.0.0","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json.zst","channelJsonUpdated":true,"signed":true,"keyIds":["a0a915ed933501c5"],"updatePacks":[],"copiedObjects":0},"error":null,"warnings":[]}
 ```
 
 Before it uploads anything, `publish` reads the bundles it is about to upload and checks every chunk in them. A damaged one
@@ -336,8 +336,7 @@ is exit 4 `release.invalid`. Bundles the remote already has with the same size a
 in the workspace. Players on those versions then download patches for the changed data, and a small difference instead of
 the full file and chunk lists. Making them reads both versions and compresses the patches, so publishing a large game
 takes longer. Set how many with `defaults.updatePacks` in `chunkferry.workspace.json` (`0` turns them off). Players on older
-versions, or with changed files, still update, with a larger download. `rollback` lists the packs the version was
-published with again.
+versions, or with changed files, still update, with a larger download.
 
 ## `chunkferry promote`
 
@@ -345,44 +344,52 @@ published with again.
 chunkferry promote --version <v> --from <channel> --to <channel> [--as <v>] [--force]
 ```
 
-Copies a built version into another channel as a staged version (local only; `publish` uploads and re-signs it). Warns with
-`promote.filesLeft` when the target channel's live version has files that the promoted one does not:
-[files left behind](quickstart.md#files-a-rollback-leaves-behind).
+Copies a built version into another channel as a staged version (local only; `publish` uploads and re-signs it). Files that
+earlier versions of the target channel have and the promoted one does not are listed as deleted, as `build` does.
 
 | Option | Meaning |
 |---|---|
 | `--version`, `-v` | The built version. Required. |
 | `--from` | Source channel. Required. |
 | `--to` | Target channel. Required. |
-| `--as` | Version name in the target channel. Default: the same. A rename rewrites `manifest.json.zst` and drops its stale `.sig`. |
+| `--as` | Version name in the target channel. Default: the same. A rename or a new delete entry rewrites `manifest.json.zst` and drops its stale `.sig`. |
 | `--force`, `-f` | Replace a target version that already exists (a terminal session asks instead). The target channel's live version is never replaced: exit 1 `promote.targetLive`, even with `--force`. |
 
 ```json
 {"command":"promote","ok":true,"exitCode":0,"data":{"newVersion":"1.0.0","channel":"beta","sourceChannel":"prod","sourceVersion":"1.0.0","replaced":false},"error":null,"warnings":[]}
 ```
 
-## `chunkferry rollback`
+## `chunkferry republish`
 
 ```
-chunkferry rollback --to <v> [--channel <id>] [--target <dir:path|profile>] [--key <file>]
+chunkferry republish <version> --as <new version> [--channel <id>] [--target <dir:path|profile>] [--key <file>] [--dry-run]
 ```
 
-Points a channel back at a version that was published to it before: only `channel.json` (and its `.sig`) is
-rebuilt, re-signed and uploaded; nothing remote is deleted. The target's `manifest.json.zst` must still be on the remote.
-Files that only the newer version has stay on players' PCs (warning `rollback.filesLeft`):
-[files left behind](quickstart.md#files-a-rollback-leaves-behind).
-In a terminal, missing credentials are asked for as for `publish` (saved only if you answer yes to `[Y/n]`).
+Gives players the files of an earlier version again, by publishing them as a **new** version. Versions only go forward, so
+this is how you take back a bad release. The source folder is not needed. File strategies, managed rules and metadata are
+kept, and files that only later versions have are listed as deleted.
+
+It then does what `publish` does: checks, signing, update packs, and `channel.json` last. Bundles that are already in the
+bucket are copied there and not uploaded again (`copiedObjects`). If the storage cannot copy, they are uploaded. If the
+folder of `<version>` is no longer in the workspace, or was rebuilt since, its files are downloaded from the target, and its
+signature is checked with the workspace's trusted keys.
+
+If it is interrupted after the new version was made, finish it with `chunkferry publish -c <channel> -v <new version>`.
 
 | Option | Meaning |
 |---|---|
-| `--to` | Published version to go back to. Required outside a terminal. In a terminal it may be omitted: the previous version is resolved, shown and confirmed first. |
+| `<version>` | A version that was published to the channel and is not live. Required. |
+| `--as` | The new version name. It must not exist yet. Names are not compared: choose one that is higher for your players. Required. |
 | `--channel`, `-c` | Channel. Default: the workspace's default channel. |
 | `--target` | As `publish --target`. |
-| `--key` | Sign `channel.json` with this private key file. |
+| `--key` | Sign with this private key file instead of the workspace's. |
+| `--dry-run` | Run the checks and show what would be published; write and upload nothing. |
 
 ```json
-{"command":"rollback","ok":true,"exitCode":0,"data":{"channel":"prod","from":"1.0.1","to":"1.0.0"},"error":null,"warnings":[]}
+{"command":"republish","ok":true,"exitCode":0,"data":{"channel":"prod","sourceVersion":"1.0.0","version":"1.0.2","replacedVersion":"1.0.1","dryRun":false,"publish":{"uploadedObjects":7,"skippedObjects":0,"uploadedBytes":3120,"channelJsonUrl":"https://cdn.example.com/prod/channel.json","channel":"prod","version":"1.0.2","remotePath":"prod/versions/1.0.2","manifestUrl":"https://cdn.example.com/prod/versions/1.0.2/manifest.json.zst","channelJsonUpdated":true,"signed":true,"keyIds":["a0a915ed933501c5"],"updatePacks":[812,455],"copiedObjects":1}},"error":null,"warnings":[]}
 ```
+
+`publish` is null for a dry run.
 
 ## `chunkferry keygen`
 
@@ -655,7 +662,7 @@ the field to fix. Both are exit 3.
 | `channel.replayed` | 4 | `channel.json` has a lower `sequence` than the one this install was last updated from (an old file replayed, or a stale CDN cache); nothing was changed. |
 | `client.tooOld` | 1 | The release needs a newer `chunkferry` (or launcher): it uses features this version does not know. Nothing was changed. |
 | `credentials.deleteFailed` | 1 | `init --clear-credentials` could not delete a saved credentials file. |
-| `credentials.missing` | 3 | No S3 credentials (environment, saved file, or prompt). In a terminal, `publish`, `rollback` and `init --quickstart` ask for them instead. |
+| `credentials.missing` | 3 | No S3 credentials (environment, saved file, or prompt). In a terminal, `publish`, `republish` and `init --quickstart` ask for them instead. |
 | `files.editFailed` | 1 | `files set-strategy` could not change some of the matching files (the message lists them). |
 | `files.invalidPattern` | 2 | The pattern is not a valid [managed-rule pattern](#managed-rules). |
 | `files.invalidRule` | 2 | `files add`/`remove` would leave an invalid managed-set rule (the message says which). |
@@ -700,6 +707,7 @@ the field to fix. Both are exit 3.
 | `network.timeout` | 5 | A network operation timed out (after retries). |
 | `patch.failed` | 1 | `patch` failed for a reason not listed here (the message says why). |
 | `patch.verificationFailed` | 4 | A staged file did not match its SHA-256 even after downloading it again; nothing was committed. |
+| `promote.failed` | 1 | The promoted version could not be made (the message says why); nothing was changed. |
 | `promote.io` | 1 | The promoted version could not be written. |
 | `promote.notBuilt` | 1 | The source version has no `manifest.json.zst` or `version.json` (an incomplete build). |
 | `promote.sameVersion` | 2 | Source and target are the same channel and version. |
@@ -716,6 +724,7 @@ the field to fix. Both are exit 3.
 | `publish.uploadFailed` | 5, 1 | Uploading the release failed (5 for a storage error); `channel.json` still points at the previous version. |
 | `publish.versionConflict` | 1 | The target already holds this version with different content; publish a new version, or pass `--force`. |
 | `publish.versionNotFound` | 2 | The version is not built in the channel. |
+| `publish.wasLive` | 1 | The version was live before and another one is live now; use [`republish`](#chunkferry-republish). |
 | `quickstart.channelLive` | 1 | The channel is already live; quickstart only publishes a channel's first version. |
 | `quickstart.folderMissing` | 2 | No workspace folder given. |
 | `quickstart.pathInvalid` | 2 | A path given to quickstart is invalid. |
@@ -737,16 +746,18 @@ the field to fix. Both are exit 3.
 | `release.untrustedSigner` | 4 | The release is signed, but not by a key given with `--trusted-key`. |
 | `release.versionInvalid` | 2 | `--version` is not a valid version name. |
 | `repair.failed` | 1 | `repair` failed for a reason not listed here. |
-| `rollback.alreadyLive` | 1 | The version is already live. |
-| `rollback.channelJsonFailed` | 5 | Writing `channel.json` to the target failed; the channel is unchanged. |
-| `rollback.noPrevious` | 1 | Nothing is live, or there is no earlier published version to roll back to. |
-| `rollback.notOnRemote` | 1 | The version's files are no longer on the remote. |
-| `rollback.profileMissing` | 3 | The channel has no publish profile, or `--target` names one the workspace does not have. |
-| `rollback.stateNotRecorded` | 1 | `channel.json` was rolled back, but the local workspace state could not be updated. |
-| `rollback.targetInvalid` | 2 | `--target dir:` has no folder path, or an invalid one. |
-| `rollback.targetNotTrusted` | 4 | The version on the remote is unsigned or its signature does not verify; `channel.json` was not changed. |
-| `rollback.targetUnreachable` | 5 | The rollback target could not be read. |
-| `rollback.unknownVersion` | 1 | The version was never published to the channel. |
+| `republish.alreadyLive` | 1 | The version is already live. |
+| `republish.failed` | 1 | The new version could not be made (the message says why); nothing was published. |
+| `republish.io` | 1 | The new version could not be written. |
+| `republish.notAvailable` | 1 | The version's files are neither in the workspace nor on the remote. |
+| `republish.notTrusted` | 4 | The version on the remote is unsigned or its signature does not verify; nothing was changed. |
+| `republish.profileMissing` | 3 | The channel has no publish profile, or `--target` names one the workspace does not have. |
+| `republish.targetInvalid` | 2 | `--target dir:` has no folder path, or an invalid one. |
+| `republish.targetUnreachable` | 5 | The target could not be read. |
+| `republish.unknownVersion` | 1 | The version was never published to the channel. |
+| `republish.versionExists` | 1 | The new version exists already, in the workspace or on the remote. |
+| `republish.versionInvalid` | 2 | The new version (`--as`) is not a single path segment. |
+| `republish.versionPattern` | 2 | The new version does not match the channel's `versionPattern`. |
 | `scan.failed` | 1 | `scan` failed for a reason not listed here. |
 | `scan.updatesPending` | 7 | `scan --fail-if-outdated`: the install is not up to date (the result is still in `data`). |
 | `sign.failed` | 4 | Signing failed (for example an unusable key). |
@@ -796,12 +807,11 @@ the field to fix. Both are exit 3.
 | `files.unmanaged` | `files remove`: matching files are no longer managed from the next build on; installed copies stay. |
 | `key.backupBesideKey` | `key export`: the backup is in the same folder as the key, so both can be lost together. |
 | `patch.warning` | A patch warning the SDK reported without a code. |
-| `promote.filesLeft` | The target channel's live version has files the promoted version does not; publishing it leaves them on players' PCs ([what to do](quickstart.md#files-a-rollback-leaves-behind)). |
+| `publish.copyFailed` | Bundles of a republished version could not be copied on the remote, so they were uploaded from this PC. |
 | `publish.unknownLiveVersion` | The release being replaced was not published from this workspace, so `build` could not list the files that were deleted since; they may stay on players' PCs. Keep the workspace's `channels/` folder between builds. |
 | `publish.updatePackSkipped` | No update pack could be made from an earlier version (its folder is damaged or in use); players on it download more. |
 | `quickstart.buildReused` | The version was already built; quickstart reused it. |
 | `quickstart.keyReused` | The signing key already existed; quickstart reused it. |
-| `rollback.filesLeft` | The version rolled back from has files the older one does not; they stay on players' PCs ([what to do](quickstart.md#files-a-rollback-leaves-behind)). |
 | `signature.forbidden` | `status --manifest <url>`: the server refused the signature file (HTTP 403); reported as unsigned. |
 | `signature.malformed` | `status --manifest`: the signature file is malformed. |
 | `signing.ciKey` | The private key is protected for this Windows user only; for CI restore a backup as a portable key (`key import --plaintext`). |

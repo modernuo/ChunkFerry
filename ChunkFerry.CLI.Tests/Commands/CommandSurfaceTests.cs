@@ -10,7 +10,7 @@ namespace ChunkFerry.CLI.Tests.Commands;
 public sealed class CommandSurfaceTests
 {
     private static readonly string[] Surface =
-        ["init", "status", "files", "versions", "analyze", "build", "publish", "promote", "rollback", "keygen", "key", "sign", "patch", "repair", "scan",
+        ["init", "status", "files", "versions", "analyze", "build", "publish", "promote", "republish", "keygen", "key", "sign", "patch", "repair", "scan",
          "verify", "tui"];
 
     private static RootCommand Root() =>

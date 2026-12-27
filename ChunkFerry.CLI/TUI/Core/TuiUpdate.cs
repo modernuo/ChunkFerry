@@ -145,14 +145,14 @@ public static class TuiUpdate
         state = state with { Operation = new OperationState() };
 
         if (!TuiOperations.IsLoad(operation)
-            && operation is not (TuiOperations.RollbackPreview or TuiOperations.CleanupPreview or TuiOperations.Credentials))
+            && operation is not (TuiOperations.RepublishPreview or TuiOperations.CleanupPreview or TuiOperations.Credentials))
         {
             state = state with { LastOutcome = new OperationOutcome(operation, result.Ok, result.ExitCode, result.Error, result.Warnings, summary) };
         }
 
         if (result.ExitCode == ExitCodes.Cancelled)
         {
-            return (WithStatus(state with { PendingRollback = null }, $"{operation} cancelled", StatusType.Warning), null);
+            return (WithStatus(state with { PendingRepublish = null }, $"{operation} cancelled", StatusType.Warning), null);
         }
 
         return result.Ok ? Succeeded(state, operation, command, result) : Failed(state, operation, command, result);
@@ -177,11 +177,11 @@ public static class TuiUpdate
         state = state with
         {
             Error = new ErrorBanner(operation, result.ExitCode, error.Code, error.Message, error.Hint, error.Inner),
-            PendingRollback = null,
+            PendingRepublish = null,
         };
 
         // Missing credentials in a terminal session: ask for them, then retry (saved only if the owner agrees).
-        if (error.Code == "credentials.missing" && command is PublishCommand or RollbackCommand)
+        if (error.Code == "credentials.missing" && command is PublishCommand or RepublishCommand)
         {
             return (WithStatus(state with { PendingRetry = command, Form = TuiForms.Create(FormKind.Credentials, state) },
                 "Enter publish credentials to retry", StatusType.Warning), null);
@@ -236,26 +236,24 @@ public static class TuiUpdate
                 state = state with { Status = PublishCompletedStatus(publish) };
                 return Issue(state, LoadStatus(state));
 
-            case RollbackResult plan when operation == TuiOperations.RollbackPreview && command is RollbackCommand preview:
+            case RepublishResult plan when operation == TuiOperations.RepublishPreview && command is RepublishCommand preview:
             {
-                var confirmed = preview.Request with { ToVersion = plan.To, DryRun = false };
-                var left = result.Warnings.FirstOrDefault(w => w.Code == ReleaseService.RollbackFilesLeftCode);
+                var confirmed = preview.Request with { DryRun = false };
                 return (state with
                 {
-                    PendingRollback = confirmed,
+                    PendingRepublish = confirmed,
                     Dialog = new DialogState
                     {
-                        Title = "Roll back",
-                        Message = $"Roll {plan.Channel} back from {plan.From} to {plan.To}? This re-signs and uploads channel.json.",
-                        Details = left is null ? null : [left.Message],
+                        Title = "Republish",
+                        Message = $"Publish the files of {plan.Channel}/{plan.SourceVersion} as {plan.Version}? It replaces {plan.ReplacedVersion} for all players.",
                         Type = DialogType.Confirm,
-                        OnConfirm = new RunCommand(new RollbackCommand(confirmed)),
+                        OnConfirm = new RunCommand(new RepublishCommand(confirmed)),
                     },
                 }, null);
             }
 
-            case RollbackResult rolled:
-                state = WithStatus(state with { PendingRollback = null }, $"Rolled {rolled.Channel} back from {rolled.From} to {rolled.To}", StatusType.Success);
+            case RepublishResult { Publish: { } published }:
+                state = state with { PendingRepublish = null, Status = PublishCompletedStatus(published) };
                 return Issue(state, LoadStatus(state));
 
             case PromoteResult promoted:
@@ -547,8 +545,8 @@ public static class TuiUpdate
     #region Dialogs and forms
 
     private static TuiState CloseDialogState(TuiState state) =>
-        state.PendingRollback is not null
-            ? WithStatus(state with { Dialog = null, PendingRollback = null }, "Rollback declined; nothing was changed", StatusType.Info)
+        state.PendingRepublish is not null
+            ? WithStatus(state with { Dialog = null, PendingRepublish = null }, "Republish declined; nothing was changed", StatusType.Info)
             : state with { Dialog = null };
 
     private static (TuiState, ServiceCommand?) ConfirmDialog(TuiState state)

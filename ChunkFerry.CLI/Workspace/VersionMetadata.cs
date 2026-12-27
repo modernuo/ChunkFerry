@@ -17,10 +17,7 @@ public enum VersionStatus
     /// <summary>Removed from CDN, metadata retained locally</summary>
     Archived,
 
-    Failed,
-
-    /// <summary>Live until a rollback pointed the channel at an earlier version; a default rollback skips it.</summary>
-    RolledBack
+    Failed
 }
 
 /// <summary>A version's version.json.</summary>
@@ -56,6 +53,9 @@ public sealed class VersionMetadata
 
     /// <summary>Null when the version was built in this channel.</summary>
     public PromotedFromInfo? PromotedFrom { get; set; }
+
+    /// <summary>The earlier version of the channel whose content this is; publish copies its bundles on the remote.</summary>
+    public string? RepublishedFrom { get; set; }
 
     /// <summary>Keyed by relative file path.</summary>
     public Dictionary<string, FileOverride>? FileOverrides { get; set; }

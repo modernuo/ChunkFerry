@@ -39,11 +39,11 @@ public sealed record TuiState
 
     public StatusMessage? Status { get; init; }
 
-    /// <summary>Re-run after the owner enters missing credentials (a publish or rollback that failed with <c>credentials.missing</c>).</summary>
+    /// <summary>Re-run after the owner enters missing credentials (a publish or republish that failed with <c>credentials.missing</c>).</summary>
     public ServiceCommand? PendingRetry { get; init; }
 
-    /// <summary>The rollback a preview was run for, waiting for the owner's confirmation.</summary>
-    public RollbackRequest? PendingRollback { get; init; }
+    /// <summary>The republish a preview was run for, waiting for the owner's confirmation.</summary>
+    public RepublishRequest? PendingRepublish { get; init; }
 
     public TerminalSize Terminal { get; init; } = new(80, 24);
 
@@ -191,7 +191,7 @@ public enum FormKind
     Build,
     Publish,
     Promote,
-    Rollback,
+    Republish,
     Quickstart,
     Storage,
     Credentials,

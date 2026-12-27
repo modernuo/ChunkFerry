@@ -66,7 +66,7 @@ public sealed record ManagedRuleEntry(string Kind, string Pattern, UpdateStrateg
 /// <summary>
 /// Keeps the <paramref name="Keep"/> most recent local versions of a channel (by publish, else build time) and deletes
 /// the other version folders, except Building, Staged, Publishing and Live versions and locked folders. The channel
-/// history keeps deleted versions, so rollback works while they are on the remote. Remote objects are never deleted.
+/// history keeps deleted versions, so republish works while they are on the remote. Remote objects are never deleted.
 /// </summary>
 /// <param name="Channel">Null or empty: the workspace's default channel.</param>
 /// <param name="DryRun">Report what would be deleted; delete nothing.</param>

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using ChunkFerry.CLI.Publishing;
 using ChunkFerry.CLI.Storage;
 
@@ -15,7 +16,7 @@ internal sealed class RecordingTarget : IUploadTarget
     public Func<string, Exception?>? FailOn { get; set; }
 
     public Task<(long Size, string ETag)?> StatAsync(string remotePath, CancellationToken ct) =>
-        Task.FromResult<(long, string)?>(Remote.TryGetValue(remotePath, out var b) ? (b.Length, "etag") : null);
+        Task.FromResult<(long, string)?>(Remote.TryGetValue(remotePath, out var b) ? (b.Length, Convert.ToHexStringLower(MD5.HashData(b))) : null);
 
     public Task UploadAsync(UploadItem item, IProgress<UploadProgress>? progress, CancellationToken ct) =>
         UploadBytesAsync(item.RemotePath, File.ReadAllBytes(item.LocalPath), item.ContentType, item.CacheControl, ct);
@@ -28,6 +29,21 @@ internal sealed class RecordingTarget : IUploadTarget
         if (FailOn?.Invoke(remotePath) is { } failure) throw failure;
         Log.Add((remotePath, contentType, cacheControl, data));
         Remote[remotePath] = data;
+        return Task.CompletedTask;
+    }
+
+    public bool CanCopy { get; set; }
+
+    /// <summary>When set, every copy fails with it.</summary>
+    public Exception? CopyFailure { get; set; }
+
+    public List<(string From, UploadItem Item)> Copies { get; } = [];
+
+    public Task CopyAsync(string fromPath, UploadItem item, CancellationToken ct)
+    {
+        if (CopyFailure is not null) throw CopyFailure;
+        Remote[item.RemotePath] = Remote[fromPath];
+        Copies.Add((fromPath, item));
         return Task.CompletedTask;
     }
 

@@ -64,12 +64,12 @@ Not required. Launchers are native programs, not web pages, and CORS only applie
 | Objects | Cache | Why |
 |---|---|---|
 | `bundles/*.cfb`, `chunks.bin.zst`, `versions/<v>/manifest.json.zst` | One year, immutable | A published version never changes; a new build is a new version folder. |
-| `channel.json`, `channel.json.sig`, `manifest.json.zst.sig` | Short, or revalidate every time | `channel.json` is the pointer that moves on every publish and rollback; signatures can be replaced when you rotate keys. |
+| `channel.json`, `channel.json.sig`, `manifest.json.zst.sig` | Short, or revalidate every time | `channel.json` is the pointer that moves on every publish; signatures can be replaced when you rotate keys. |
 
 In setup A, `publish` already sets these as `Cache-Control` headers on the objects (`public, max-age=31536000,
 immutable` and `no-cache`); configure the pull zone to respect the origin's cache headers. In setup B, or if you set a
 fixed cache time on the pull zone, add edge rules that give `channel.json` and the `.sig` files a short cache time,
-and purge `channel.json` in the Bunny dashboard after each publish and rollback. `chunkferry` only purges Cloudflare,
+and purge `channel.json` in the Bunny dashboard after each publish. `chunkferry` only purges Cloudflare,
 never Bunny.
 
 ## 5. Range requests
@@ -108,6 +108,6 @@ rewrite `channel.json`, `manifest.json.zst` or the `.sig` files either: any byte
 The pull zone bills for data delivered to players, and the origin bills for storage (and, in setup A, for its own
 requests and egress to Bunny). Published versions never change, so they can stay cached at Bunny's edge for as long
 as Bunny keeps them, and cache hits do not reach the origin. Old versions stay at the origin until you
-delete them (`rollback` needs them). Check current pricing; this guide does not quote numbers.
+delete them (`republish` copies their bundles). Check current pricing; this guide does not quote numbers.
 
 See also: [signing and keys](signing-and-keys.md), [troubleshooting](troubleshooting.md#server-ignores-ranges).

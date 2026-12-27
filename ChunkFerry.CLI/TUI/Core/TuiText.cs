@@ -58,7 +58,7 @@ public static class TuiText
         return isOverride ? $"{name}[dim]*[/]" : name;
     }
 
-    /// <summary>Markup for a version status (RolledBack included).</summary>
+    /// <summary>Markup for a version status.</summary>
     public static string Status(VersionStatus status) => status switch
     {
         VersionStatus.Live => "[green]Live[/]",
@@ -68,7 +68,6 @@ public static class TuiText
         VersionStatus.Superseded => "[dim]Superseded[/]",
         VersionStatus.Archived => "[dim]Archived[/]",
         VersionStatus.Failed => "[red]Failed[/]",
-        VersionStatus.RolledBack => "[red]RolledBack[/]",
         _ => Markup.Escape(status.ToString()),
     };
 

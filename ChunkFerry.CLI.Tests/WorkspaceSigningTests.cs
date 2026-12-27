@@ -221,11 +221,11 @@ public sealed class WorkspaceSigningTests : IDisposable
 
         // Promote that does not change the version keeps the (still valid) signature.
         File.WriteAllText(sig, "[]");
-        await ReleaseService.UpdateManifestVersionAsync(manifestPath, "1.0.0", TestContext.Current.CancellationToken);
+        await ReleaseBuilder.RewriteAsync(Path.GetDirectoryName(manifestPath)!, "1.0.0", null, null, TestContext.Current.CancellationToken);
         Assert.True(File.Exists(sig));
 
         // Promote that rewrites the version removes it.
-        await ReleaseService.UpdateManifestVersionAsync(manifestPath, "1.0.1", TestContext.Current.CancellationToken);
+        await ReleaseBuilder.RewriteAsync(Path.GetDirectoryName(manifestPath)!, "1.0.1", null, null, TestContext.Current.CancellationToken);
         Assert.False(File.Exists(sig));
     }
 

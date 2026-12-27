@@ -61,7 +61,7 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
 - The client checks the signature against the trusted public keys before it parses the file or touches the
   install. A manifest that fails is rejected before any file is written; a downloaded chunk or file whose SHA-256
   does not match is never installed.
-- `channel.json` names its channel, a `sequence` raised by every publish and rollback, and the SHA-256 of the
+- `channel.json` names its channel, a `sequence` raised by every publish, and the SHA-256 of the
   current `manifest.json.zst`. A client refuses another channel's file (when it sets `ExpectedChannelId`), a manifest
   other than the one named, and, per install, an older `channel.json` than the one it was last updated from, so a
   replayed signed file cannot downgrade an installed client.
@@ -170,13 +170,16 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   stream or almost entirely changed.
 - Commands: `init` (with `--quickstart`: empty folder to a signed, published channel in one step, and
   `--clear-credentials`), `status`, `files` (`set-strategy`, `add`, `remove`), `versions cleanup`, `build`,
-  `publish`, `promote`, `rollback`, `keygen`, `key export`, `key import`, `sign`, and the player-side tools `patch`, `repair`, `scan` and
+  `publish`, `promote`, `republish`, `keygen`, `key export`, `key import`, `sign`, and the player-side tools `patch`, `repair`, `scan` and
   `verify`, which run the SDK exactly as a launcher would. They fail closed: `--trusted-key` is required unless
   `--allow-unsigned` is given, and `--channel-id` pins the expected channel.
 - `publish` warns (`publish.unknownLiveVersion`) when the live release was not published from this workspace, for example on a
   build server that starts from a fresh copy: files deleted since then would stay on players' PCs.
-- `rollback` and `promote` warn (`rollback.filesLeft`, `promote.filesLeft`) about files of the live version that would stay on
-  players' PCs, and `build` after a `promote` also deletes the files of the channel's version before it.
+- Versions only go forward. `republish <version> --as <new version>` takes back a release: it publishes the files of an
+  earlier version as a new one, deletes what later versions added, and copies bundles inside the bucket instead of uploading
+  them again. `publish` refuses a version that was live before (`publish.wasLive`).
+- `promote` lists the files that only the target channel has as deleted, and `build` after a `promote` also deletes the files
+  of the channel's version before it.
 - `tui` (or `chunkferry` with no arguments in a terminal) opens a terminal UI that calls the same services as the
   commands.
 - Publishes to S3-compatible storage (Cloudflare R2, AWS S3 and others) or to a local folder (`dir:<folder>`).

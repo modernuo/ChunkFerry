@@ -13,7 +13,7 @@ public sealed record ReleaseUpdates(string? ReleaseSha256, IReadOnlyList<UpdateP
     public static ReleaseUpdates None { get; } = new(null, []);
 }
 
-/// <summary>Makes and finds the update packs of a workspace version. A pack is an extra: a problem with one is a warning.</summary>
+/// <summary>Makes the update packs of a workspace version. A pack is an extra: a problem with one is a warning.</summary>
 internal static class UpdatePackPublisher
 {
     public const string SkippedCode = "publish.updatePackSkipped";
@@ -62,52 +62,6 @@ internal static class UpdatePackPublisher
         }
         return new ReleaseUpdates(UpdatePackBuilder.GetReleaseSha256(versionPath), packs);
     }
-
-    /// <summary>
-    /// The packs a published version already has, for a rollback to it. Only what is still on the target is listed, and
-    /// nothing at all when the local version is not the published one.
-    /// </summary>
-    public static async Task<ReleaseUpdates> FindPublishedAsync(WorkspaceManager manager, string channel, string version,
-        string remoteManifestSha256, IUploadTarget target, string remotePath, CancellationToken ct)
-    {
-        var versionPath = manager.GetVersionPath(channel, version);
-        string? releaseSha256;
-        try
-        {
-            var manifest = await File.ReadAllBytesAsync(Path.Combine(versionPath, ReleaseLayout.ManifestFileName), ct);
-            if (ChannelPublisher.ManifestSha256(manifest) != remoteManifestSha256) return ReleaseUpdates.None;
-            releaseSha256 = UpdatePackBuilder.GetReleaseSha256(versionPath);
-        }
-        catch (Exception ex) when (IsLocalProblem(ex))
-        {
-            return ReleaseUpdates.None;
-        }
-
-        // Storage errors of the target are the caller's; local ones only cost the pack.
-        var packs = new List<UpdatePack>();
-        foreach (var other in manager.GetVersions(channel))
-        {
-            if (other == version || !File.Exists(manager.GetManifestPath(channel, other))) continue;
-            IReadOnlyList<UpdatePack> found;
-            try
-            {
-                found = UpdatePackBuilder.Find(versionPath, [manager.GetVersionPath(channel, other)]);
-            }
-            catch (Exception ex) when (IsLocalProblem(ex))
-            {
-                continue;
-            }
-            foreach (var pack in found)
-                if (await IsOnTargetAsync(target, remotePath, pack, ct)) packs.Add(pack);
-        }
-        return new ReleaseUpdates(releaseSha256, packs);
-    }
-
-    private static bool IsLocalProblem(Exception ex) => ex is IOException or UnauthorizedAccessException or FormatException;
-
-    private static async Task<bool> IsOnTargetAsync(IUploadTarget target, string remotePath, UpdatePack pack, CancellationToken ct) =>
-        await target.StatAsync($"{remotePath}/{pack.IndexPath}", ct) is { } index && index.Size == pack.IndexSize
-        && (pack.DataPath is null || await target.StatAsync($"{remotePath}/{pack.DataPath}", ct) is { } data && data.Size == pack.DataSize);
 
     /// <summary>Versions players may have, the most recently published first, whose files are still in the workspace.</summary>
     private static async Task<List<string>> EarlierVersionsAsync(WorkspaceManager manager, string channel, string version, int count,
