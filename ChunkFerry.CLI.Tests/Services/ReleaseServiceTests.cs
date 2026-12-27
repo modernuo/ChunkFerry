@@ -465,7 +465,7 @@ public sealed class ReleaseServiceTests : IDisposable
         Assert.Equal("publish.nothingStaged", bare.Error!.Code);
         Assert.Contains("1.1.0", bare.Error.Message);
         Assert.Contains("-v <version>", bare.Error.Hint);
-        Assert.Contains("rollback", bare.Error.Hint);
+        Assert.Contains("republish", bare.Error.Hint);
         Assert.Equal(uploads, _remote.Log.Count);
         Assert.Equal("1.2.0", (await workspace.LoadChannelStateAsync("prod", Ct))!.Current!.Version);
 
@@ -548,7 +548,7 @@ public sealed class ReleaseServiceTests : IDisposable
 
         Assert.Equal(ExitCodes.Failure, result.ExitCode);
         Assert.Equal("promote.targetLive", result.Error!.Code);
-        Assert.Contains("roll", result.Error.Hint);
+        Assert.Contains("--as <new version>", result.Error.Hint);
         Assert.Equal(liveManifest, await File.ReadAllBytesAsync(workspace.GetManifestPath("prod", "1.0.0"), Ct));
         Assert.Equal(VersionStatus.Live, (await workspace.LoadVersionMetadataAsync("prod", "1.0.0", Ct))!.Status);
     }

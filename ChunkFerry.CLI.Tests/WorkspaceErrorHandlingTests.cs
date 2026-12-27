@@ -21,7 +21,7 @@ public sealed class WorkspaceErrorHandlingTests : IDisposable
         "build --version 1.0.0",
         "publish",
         "promote --from beta --version 1.0.0 --to prod --force",
-        "rollback --to 1.0.0",
+        "republish 1.0.0 --as 1.0.2",
     ];
 
     private async Task<(int Exit, string Stdout, string Stderr)> RunAsync(string commandLine)

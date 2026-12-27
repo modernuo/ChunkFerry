@@ -75,7 +75,7 @@ public sealed class ChannelReplayTests
     }
 
     [Fact]
-    public async Task Rollback_HigherSequenceNamingAnOlderVersion_Allowed()
+    public async Task HigherSequence_NamingAnOlderVersion_Allowed()
     {
         using var s = await EngineScenario.CreateAsync();
         var client = Client(s);

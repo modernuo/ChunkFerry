@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace ChunkFerry.CLI.Cdn;
 
-/// <summary>The channel pointer at the channel root. Served no-cache: every publish and rollback rewrites it.</summary>
+/// <summary>The channel pointer at the channel root. Served no-cache: every publish rewrites it.</summary>
 public sealed class ChannelJson
 {
     [JsonPropertyName("schemaVersion")]

@@ -4,7 +4,7 @@ using Spectre.Console.Rendering;
 
 namespace ChunkFerry.CLI.TUI.Panels;
 
-/// <summary>The built versions of the selected channel, newest first, with their status (Live, Staged, RolledBack, ...).</summary>
+/// <summary>The built versions of the selected channel, newest first, with their status (Live, Staged, Superseded, ...).</summary>
 public static class VersionsPanel
 {
     private static readonly Style Selected = new(Color.Black, Color.Aqua);

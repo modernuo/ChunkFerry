@@ -161,8 +161,8 @@ public sealed class TuiApplication : IDisposable
             case PromoteCommand c:
                 _runner.Run(c.Operation, (_, ct) => s.Release.PromoteAsync(c.Request, ct), HumanOutput.Promote);
                 break;
-            case RollbackCommand c:
-                _runner.Run(c.Operation, (_, ct) => s.Release.RollbackAsync(c.Request, ct), c.Request.DryRun ? null : HumanOutput.Rollback);
+            case RepublishCommand c:
+                _runner.Run(c.Operation, (p, ct) => s.Release.RepublishAsync(c.Request, p, ct), c.Request.DryRun ? null : HumanOutput.Republish);
                 break;
             case QuickstartCommand c:
                 _runner.Run(c.Operation, (p, ct) => s.Quickstart.RunAsync(c.Request, p, ct), HumanOutput.Quickstart);

@@ -168,8 +168,7 @@ public class VersionStatusLifecycleTests : IDisposable
                     BuiltAt = DateTime.UtcNow.AddDays(-7),
                     PublishedAt = DateTime.UtcNow.AddDays(-7)
                 }
-            ],
-            RollbackAvailable = ["1.0.0"]
+            ]
         };
         await _manager.SaveChannelStateAsync("prod", channelState, TestContext.Current.CancellationToken);
 
@@ -180,7 +179,6 @@ public class VersionStatusLifecycleTests : IDisposable
         Assert.Equal(VersionStatus.Superseded, loaded100!.Status);
         Assert.Equal(VersionStatus.Live, loaded110!.Status);
         Assert.Equal("1.1.0", state!.Current!.Version);
-        Assert.Contains("1.0.0", state.RollbackAvailable);
     }
 
     [Fact]
@@ -240,8 +238,7 @@ public class VersionStatusLifecycleTests : IDisposable
             ChannelId = "prod",
             DisplayName = "Production",
             Current = new CurrentVersionInfo { Version = "1.2.0", PublishedAt = DateTime.UtcNow },
-            History = history,
-            RollbackAvailable = ["1.1.0", "1.0.0"]
+            History = history
         };
 
         await _manager.SaveChannelStateAsync("prod", channelState, TestContext.Current.CancellationToken);
@@ -249,9 +246,6 @@ public class VersionStatusLifecycleTests : IDisposable
 
         Assert.Equal(3, loaded!.History.Count);
         Assert.Equal("1.2.0", loaded.Current!.Version);
-        Assert.Equal(2, loaded.RollbackAvailable.Count);
-        Assert.Contains("1.1.0", loaded.RollbackAvailable);
-        Assert.Contains("1.0.0", loaded.RollbackAvailable);
     }
 
     [Fact]

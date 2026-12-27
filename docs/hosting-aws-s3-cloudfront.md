@@ -92,12 +92,12 @@ is needed on the bucket or the distribution.
 | Objects | `Cache-Control` | Why |
 |---|---|---|
 | `bundles/*.cfb`, `chunks.bin.zst`, `versions/<v>/manifest.json.zst` | `public, max-age=31536000, immutable` (one year) | A published version never changes; a new build is a new version folder. |
-| `channel.json`, `channel.json.sig`, `manifest.json.zst.sig` | `no-cache` | `channel.json` is the pointer that moves on every publish and rollback; signatures can be replaced when you rotate keys. |
+| `channel.json`, `channel.json.sig`, `manifest.json.zst.sig` | `no-cache` | `channel.json` is the pointer that moves on every publish; signatures can be replaced when you rotate keys. |
 
 Use a CloudFront cache policy that honours the origin's `Cache-Control` headers. Do not use a policy whose minimum
 TTL forces caching of `channel.json` or the `.sig` files, or players keep seeing the old version after a publish.
 `chunkferry` does not create CloudFront invalidations; if you ever cache `channel.json` anyway, invalidate it by hand
-after each publish and rollback.
+after each publish.
 
 ## 5. Range requests
 
@@ -135,7 +135,7 @@ either: any byte change breaks the signature.
 
 S3 bills for storage and requests, and CloudFront for data transferred to players and for requests. A player's update
 is a small number of range requests over large, rarely changing bundles, so transfer out grows with your player count.
-Old versions stay in the bucket until you delete them (`rollback` needs them). Check AWS's current pricing; this guide
+Old versions stay in the bucket until you delete them (`republish` copies their bundles). Check AWS's current pricing; this guide
 does not quote numbers.
 
 See also: [signing and keys](signing-and-keys.md), [troubleshooting](troubleshooting.md#server-ignores-ranges).

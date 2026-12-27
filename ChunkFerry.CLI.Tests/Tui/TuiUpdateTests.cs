@@ -113,7 +113,7 @@ public sealed class TuiUpdateTests
     }
 
     [Fact]
-    public async Task Rollback_Key_CallsRollbackService()
+    public async Task Republish_Key_PreviewsThenPublishes()
     {
         var services = new RecordingServices();
         using var app = await StartAsync(services);
@@ -121,22 +121,26 @@ public sealed class TuiUpdateTests
         Assert.Equal(TuiScreen.Versions, app.State.CurrentScreen);
 
         await PressAsync(app, ConsoleKey.R, shift: true);
-        Assert.Equal(FormKind.Rollback, app.State.Form?.Kind);
+        Assert.Equal(FormKind.Republish, app.State.Form?.Kind);
+        await FocusAsync(app, "version");
+        await TypeAsync(app, "1.0.0");
+        await FocusAsync(app, "as");
+        await TypeAsync(app, "1.0.2");
         await PressAsync(app, ConsoleKey.Enter);
 
-        // A preview first (never a silent rollback), then the owner's confirmation runs it.
-        var preview = Assert.Single(services.Requests.OfType<RollbackRequest>());
-        Assert.True(preview.DryRun);
-        Assert.Equal("prod", preview.Channel);
+        // A preview first, then the owner's confirmation runs it.
+        var preview = Assert.Single(services.Requests.OfType<RepublishRequest>());
+        Assert.Equal(new RepublishRequest(WorkspacePath, "prod", "1.0.0", "1.0.2", PublishTarget.ChannelProfile, DryRun: true), preview);
         Assert.Equal(DialogType.Confirm, app.State.Dialog?.Type);
-        Assert.Contains("from 1.0.1 to 1.0.0", app.State.Dialog!.Message);
+        Assert.Contains("prod/1.0.0 as 1.0.2? It replaces 1.0.1", app.State.Dialog!.Message);
 
         await PressAsync(app, ConsoleKey.Y);
 
-        var rollbacks = services.Requests.OfType<RollbackRequest>().ToList();
-        Assert.Equal(2, rollbacks.Count);
-        Assert.Equal(preview with { ToVersion = "1.0.0", DryRun = false }, rollbacks[1]);
-        Assert.Contains("Rolled prod back", app.State.Status?.Text);
+        var requests = services.Requests.OfType<RepublishRequest>().ToList();
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(preview with { DryRun = false }, requests[1]);
+        Assert.Contains("Publish completed", app.State.Status?.Text);
+        Assert.Null(app.State.PendingRepublish);
     }
 
     [Fact]
@@ -179,7 +183,7 @@ public sealed class TuiUpdateTests
     }
 
     [Fact]
-    public async Task Rollback_Declined_RunsNothing()
+    public async Task Republish_Declined_RunsNothing()
     {
         var services = new RecordingServices();
         using var app = await StartAsync(services);
@@ -189,8 +193,8 @@ public sealed class TuiUpdateTests
 
         await PressAsync(app, ConsoleKey.N);
 
-        Assert.Single(services.Requests.OfType<RollbackRequest>());
-        Assert.Null(app.State.PendingRollback);
+        Assert.Single(services.Requests.OfType<RepublishRequest>());
+        Assert.Null(app.State.PendingRepublish);
         Assert.Contains("declined", app.State.Status?.Text);
     }
 
@@ -198,7 +202,7 @@ public sealed class TuiUpdateTests
     [InlineData(ConsoleKey.Enter)]
     [InlineData(ConsoleKey.Escape)]
     [InlineData(ConsoleKey.N)]
-    public async Task Rollback_ConfirmDialog_OnlyYConfirms(ConsoleKey key)
+    public async Task Republish_ConfirmDialog_OnlyYConfirms(ConsoleKey key)
     {
         var services = new RecordingServices();
         using var app = await StartAsync(services);
@@ -210,7 +214,7 @@ public sealed class TuiUpdateTests
         await PressAsync(app, key);
 
         Assert.Null(app.State.Dialog);
-        Assert.DoesNotContain(services.Requests.OfType<RollbackRequest>(), r => !r.DryRun);
+        Assert.DoesNotContain(services.Requests.OfType<RepublishRequest>(), r => !r.DryRun);
     }
 
     [Fact]
@@ -430,20 +434,6 @@ public sealed class TuiUpdateTests
     }
 
     [Fact]
-    public void VersionsView_ShowsRolledBackStatus()
-    {
-        var state = Populated();
-        var rolledBack = new VersionSummary("prod", "1.0.1", VersionStatus.RolledBack, DateTime.UnixEpoch, DateTime.UnixEpoch, 2, 10, 1, 9);
-        state = state with
-        {
-            CurrentScreen = TuiScreen.Versions,
-            Workspace = state.Workspace with { Versions = [rolledBack, .. state.Workspace.Versions] },
-        };
-
-        Assert.Contains("RolledBack", Render(state, width: 160));
-    }
-
-    [Fact]
     public void UserStrings_AreEscapedAndControlCharactersStripped()
     {
         var state = Populated();
@@ -487,6 +477,6 @@ public sealed class TuiUpdateTests
 
         public Task<ServiceResult<PromoteResult>> PromoteAsync(PromoteRequest r, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<ServiceResult<RollbackResult>> RollbackAsync(RollbackRequest r, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ServiceResult<RepublishResult>> RepublishAsync(RepublishRequest r, IProgress<OwnerEvent>? p, CancellationToken ct) => throw new NotSupportedException();
     }
 }

@@ -209,8 +209,7 @@ public class WorkspaceManagerTests : IDisposable
                     FileCount = 100,
                     TotalSize = 1024 * 1024 * 500
                 }
-            ],
-            RollbackAvailable = ["0.9.0"]
+            ]
         };
 
         await manager.SaveChannelStateAsync("prod", state, TestContext.Current.CancellationToken);
@@ -220,7 +219,6 @@ public class WorkspaceManagerTests : IDisposable
         Assert.Equal("prod", loaded.ChannelId);
         Assert.Equal("1.0.0", loaded.Current?.Version);
         Assert.Single(loaded.History);
-        Assert.Single(loaded.RollbackAvailable);
     }
 
     [Fact]

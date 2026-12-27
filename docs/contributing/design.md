@@ -116,8 +116,10 @@ a valid signature by default (`RequireSignature = true`); the launcher supplies 
 signature), and a `sequence` that every write raises. Each install records the highest sequence it was updated from
 and refuses a lower one of the same channel, so a replayed older `channel.json` cannot downgrade it. It also refuses a
 release loaded by version, unless it is the installed one. `PatchClientOptions.MinimumChannelSequence` lets a launcher
-refuse an old `channel.json` on a new install, which has no record. An owner
-rollback writes a higher sequence and is followed.
+refuse an old `channel.json` on a new install, which has no record.
+
+Versions only go forward. To take back a release, `republish` publishes the files of an earlier version as a new one, with
+delete entries for what later versions added, so no command points a channel at an older version.
 
 ### Managed set
 
@@ -167,7 +169,7 @@ Windows and environment variables or a `0600` file elsewhere.
 ### Owner tool
 
 The CLI is the API and the TUI is a thin shell over the same services. Commands: `init` (with `--quickstart`),
-`status`, `build`, `publish`, `promote`, `rollback`, `keygen`, `key export`, `key import`, `sign`, `files`, `versions cleanup`, and the
+`status`, `build`, `publish`, `promote`, `republish`, `keygen`, `key export`, `key import`, `sign`, `files`, `versions cleanup`, and the
 player-side `patch`, `repair`, `scan` and `verify`. See the [CLI reference](../cli-reference.md).
 
 ## Known limitations

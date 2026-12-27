@@ -28,7 +28,8 @@ The command ran but could not finish. The error code says why; common ones:
 | `publish.nothingStaged` | No staged version newer than the live one. | `build` a new version first, or `publish -v <version>` to publish a specific one. |
 | `publish.versionConflict` | The CDN already holds this version with different content. | Publish under a new version number; `--force` only if you know no player has fetched it. |
 | `promote.targetLive` | `promote` would replace the live version of the target channel. | Promote under a new version name with `--as`. |
-| `rollback.notOnRemote` | The version's files are no longer on the CDN. | Publish it again, or roll back to a version that is still there. |
+| `publish.wasLive` | The version was live before, and versions only go forward. | [Publish its files as a new version](quickstart.md#go-back-to-an-earlier-version). |
+| `republish.notAvailable` | The version's files are neither in the workspace nor on the CDN. | Restore its folder, or `build` its files as a new version. |
 | `install.locked` | Another ChunkFerry process is using the install. | See [install locked](#install-locked). |
 | `install.diskFull` | Not enough free space for the update. | See [not enough disk space](#not-enough-disk-space). |
 | `install.filesInUse`, `install.pendingCommit` | The game, or a scanner, holds files open. | See [files locked by the game or antivirus](#files-locked-by-the-game-or-antivirus). |
@@ -222,8 +223,6 @@ These are known behaviours of 1.0, not bugs to report:
 - **Old versions on the CDN are never deleted.** Cleaning up the files of retired versions is manual.
 - **Publish a channel from one place.** Two people or build jobs publishing the same channel at once can write the same
   `sequence`. See [CI and scripts](quickstart.md#ci-and-scripts).
-- **A rollback or promote cannot delete files the older or promoted version does not know.** They stay on players' PCs.
-  See [files a rollback leaves behind](quickstart.md#files-a-rollback-leaves-behind).
 - **The expected channel id is opt-in.** A launcher that does not set `ExpectedChannelId` accepts a `channel.json` signed
   with the same key for another channel (`prod` served at the `beta` URL).
 - **A new install can be served an old release.** Replay protection is per install, so an install with no recorded

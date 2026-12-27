@@ -24,9 +24,9 @@ public sealed record PublishCommand(PublishRequest Request) : ServiceCommand(Tui
 
 public sealed record PromoteCommand(PromoteRequest Request) : ServiceCommand(TuiOperations.Promote);
 
-/// <summary><c>rollback</c>; a <see cref="RollbackRequest.DryRun"/> request is the preview shown before confirming.</summary>
-public sealed record RollbackCommand(RollbackRequest Request)
-    : ServiceCommand(Request.DryRun ? TuiOperations.RollbackPreview : TuiOperations.Rollback);
+/// <summary><c>republish</c>; a <see cref="RepublishRequest.DryRun"/> request is the preview shown before confirming.</summary>
+public sealed record RepublishCommand(RepublishRequest Request)
+    : ServiceCommand(Request.DryRun ? TuiOperations.RepublishPreview : TuiOperations.Republish);
 
 public sealed record QuickstartCommand(QuickstartRequest Request) : ServiceCommand(TuiOperations.Quickstart);
 
@@ -74,8 +74,8 @@ public static class TuiOperations
     public const string Build = "build";
     public const string Publish = "publish";
     public const string Promote = "promote";
-    public const string Rollback = "rollback";
-    public const string RollbackPreview = "rollback-preview";
+    public const string Republish = "republish";
+    public const string RepublishPreview = "republish-preview";
     public const string Quickstart = "quickstart";
     public const string Keygen = "keygen";
     public const string Sign = "sign";

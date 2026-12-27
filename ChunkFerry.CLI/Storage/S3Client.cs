@@ -83,6 +83,34 @@ public sealed class S3Client : IDisposable
         await SendRequestAsync(HttpMethod.Put, remotePath, content, cancellationToken, cacheControl);
     }
 
+    /// <summary>Copies an object within the bucket (CopyObject), with new headers.</summary>
+    /// <exception cref="HttpRequestException">The storage did not copy it.</exception>
+    public async Task CopyObjectAsync(string fromPath, string toPath, string contentType, string cacheControl,
+        CancellationToken cancellationToken = default)
+    {
+        toPath = NormalizePath(toPath);
+        var source = $"{_config.Bucket}/{NormalizePath(fromPath)}";
+        var content = new ByteArrayContent([]);
+        content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        var request = CreateSignedRequest(HttpMethod.Put, BuildUri(toPath), content,
+            new("x-amz-copy-source", string.Join('/', source.Split('/').Select(Uri.EscapeDataString))),
+            new("x-amz-metadata-directive", "REPLACE"));
+        request.Headers.CacheControl = CacheControlHeaderValue.Parse(cacheControl);
+
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response);
+        // S3 can answer 200 and then report a failure in the body.
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (RootName(body) != "CopyObjectResult")
+            throw new HttpRequestException($"S3 could not copy to {toPath}: {Describe(response.StatusCode, body)}");
+    }
+
+    private static string? RootName(string xml)
+    {
+        try { return XDocument.Parse(xml.Trim()).Root?.Name.LocalName; }
+        catch (System.Xml.XmlException) { return null; }
+    }
+
     private async Task UploadSingleAsync(
         string localPath,
         string remotePath,
@@ -280,7 +308,7 @@ public sealed class S3Client : IDisposable
     internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
 
     private HttpRequestMessage CreateSignedRequest(
-        HttpMethod method, Uri uri, HttpContent? content)
+        HttpMethod method, Uri uri, HttpContent? content, params KeyValuePair<string, string>[] amzHeaders)
     {
         var request = new HttpRequestMessage(method, uri);
         if (content != null)
@@ -302,6 +330,12 @@ public sealed class S3Client : IDisposable
         {
             request.Headers.Add("x-amz-security-token", _config.SessionToken);
             signed.Add(new("x-amz-security-token", _config.SessionToken));
+        }
+
+        foreach (var header in amzHeaders)
+        {
+            request.Headers.Add(header.Key, header.Value);
+            signed.Add(header);
         }
 
         var signature = SigV4.Sign(

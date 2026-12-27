@@ -315,10 +315,8 @@ public sealed class UpdatePackTests : IDisposable
         var pack = await PrepareAsync();
         var again = await UpdatePackBuilder.BuildAsync(Dir(V1), Dir(V2), ct: Ct);
         Assert.Equal(pack with { Reused = true }, again);
-        Assert.Equal([again!], UpdatePackBuilder.Find(Dir(V2), [Dir(V1)]));
 
         File.Delete(DataFile);
-        Assert.Empty(UpdatePackBuilder.Find(Dir(V2), [Dir(V1)]));
         Assert.Equal(pack, await UpdatePackBuilder.BuildAsync(Dir(V1), Dir(V2), new UpdatePackOptions { CompressionLevel = 3 }, ct: Ct)); // and builds are deterministic
         Assert.Null(await UpdatePackBuilder.BuildAsync(Dir(V2), Dir(V2), ct: Ct));
     }

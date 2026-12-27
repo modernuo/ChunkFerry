@@ -39,7 +39,7 @@ public sealed class PendingPublishInfo
 
 public sealed class RecentOperationInfo
 {
-    /// <summary>build, publish, promote, rollback or clean.</summary>
+    /// <summary>build, publish, promote, republish or clean.</summary>
     public required string Type { get; set; }
 
     public required string Channel { get; set; }

@@ -3,6 +3,7 @@ using System.Text.Json;
 using ChunkFerry.CLI.Workspace;
 using ChunkFerry.CLI.Commands;
 using ChunkFerry.Common.Manifest;
+using ChunkFerry.SDK.Release;
 
 namespace ChunkFerry.CLI.Tests;
 
@@ -54,7 +55,7 @@ public class PromoteCommandTests : IDisposable
         CopyDirectory(_workspace.GetVersionPath("beta", "1.0.0-beta.1"), targetPath);
         var chunksBefore = await File.ReadAllBytesAsync(Path.Combine(targetPath, "chunks.bin.zst"), TestContext.Current.CancellationToken);
 
-        await ReleaseService.UpdateManifestVersionAsync(_workspace.GetManifestPath("prod", "1.0.0"), "1.0.0", TestContext.Current.CancellationToken);
+        await ReleaseBuilder.RewriteAsync(targetPath, "1.0.0", null, null, TestContext.Current.CancellationToken);
 
         // Version changed, chunks.bin.zst byte-identical, and the loader's size/SHA-256 pin still holds
         var loaded = await ReleaseTestHelper.LoadAsync(targetPath);

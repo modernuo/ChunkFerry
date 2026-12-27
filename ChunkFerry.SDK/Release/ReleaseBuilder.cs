@@ -4,6 +4,7 @@ using ChunkFerry.Common.Chunking;
 using ChunkFerry.Common.Hashing;
 using ChunkFerry.Common.Manifest;
 using ChunkFerry.Common.Release;
+using ChunkFerry.Common.Signing;
 using ChunkFerry.SDK.Formats;
 using ChunkFerry.SDK.Internal;
 
@@ -216,10 +217,8 @@ public sealed class ReleaseBuilder
         // chunks.bin.zst, then manifest.json.zst last (tmp + move).
         progress?.Report(new(ReleaseBuildPhase.Writing, filesDone, files.Count, bytesDone, totalBytes, null));
         var tablePath = Path.Combine(outputDirectory, ReleaseLayout.ChunkTableFileName);
-        var tableTmp = tablePath + ".tmp";
         var (tableFile, tablePin) = ReleaseMetadata.EncodeChunkTable(records, fileChunks);
-        await File.WriteAllBytesAsync(tableTmp, tableFile, ct);
-        File.Move(tableTmp, tablePath, overwrite: true);
+        await ReplaceFileAsync(tablePath, tableFile, ct);
 
         var manifest = new ReleaseManifest
         {
@@ -245,9 +244,7 @@ public sealed class ReleaseBuilder
         ReleaseValidator.Validate(manifest);
 
         var manifestPath = Path.Combine(outputDirectory, ReleaseLayout.ManifestFileName);
-        var manifestTmp = manifestPath + ".tmp";
-        await File.WriteAllBytesAsync(manifestTmp, ReleaseMetadata.EncodeManifest(manifest), ct);
-        File.Move(manifestTmp, manifestPath, overwrite: true);
+        await ReplaceFileAsync(manifestPath, ReleaseMetadata.EncodeManifest(manifest), ct);
 
         progress?.Report(new(ReleaseBuildPhase.Complete, files.Count, files.Count, totalBytes, totalBytes, null));
         return new ReleaseBuildResult(manifest, records.Length, rawBytes, uniqueRaw, stored,
@@ -255,6 +252,75 @@ public sealed class ReleaseBuilder
         {
             Warnings = [.. files.Where(f => f.Warning is not null).Select(f => f.Warning!)],
         };
+    }
+
+    /// <summary>
+    /// Turns the built release in <paramref name="releaseDirectory"/> into another version with the same content: a new name,
+    /// and delete entries for the files of <paramref name="previous"/> it does not have. Rewrites manifest.json.zst (and the
+    /// chunk table when it adds entries) and deletes the manifest's signature. Changes nothing when there is nothing to change.
+    /// </summary>
+    /// <param name="buildDate">The new version's date; null keeps the old one.</param>
+    /// <param name="previous">The release the new version replaces; null adds no delete entries.</param>
+    /// <returns>The manifest now in the folder.</returns>
+    /// <exception cref="InvalidReleaseException">The release is invalid.</exception>
+    /// <exception cref="InvalidOperationException">A file of one release is a folder in the other.</exception>
+    public static async Task<ReleaseManifest> RewriteAsync(string releaseDirectory, string version, DateTime? buildDate,
+        ReleaseManifest? previous, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(releaseDirectory);
+        ArgumentException.ThrowIfNullOrEmpty(version);
+        var manifestPath = Path.Combine(releaseDirectory, ReleaseLayout.ManifestFileName);
+        var old = ReleaseMetadata.DecodeManifest(await File.ReadAllBytesAsync(manifestPath, ct));
+        ReleaseValidator.Validate(old);
+
+        var files = old.Files.Select(f => new FileWork { RelativePath = f.Path, FullPath = null }).ToList();
+        if (previous is not null)
+        {
+            // Its own delete entries come last, as in a build: they must not stand in the way of a newer version's file.
+            var deletes = old.Files.Where(f => f.Strategy == UpdateStrategy.Delete).ToList();
+            files = old.Files.Except(deletes).Select(f => new FileWork { RelativePath = f.Path, FullPath = null }).ToList();
+            AddTombstones(files, previous with { Files = [.. previous.Files, .. deletes] }, ManagedScope.Create(old.Managed, []));
+        }
+        var manifest = old with { Version = version, BuildDate = buildDate ?? old.BuildDate };
+        if (files.Select(f => f.RelativePath).SequenceEqual(old.Files.Select(f => f.Path), StringComparer.Ordinal))
+        {
+            if (manifest == old) return old;
+            ReleaseValidator.Validate(manifest);
+        }
+        else
+        {
+            var tablePath = Path.Combine(releaseDirectory, ReleaseLayout.ChunkTableFileName);
+            var tableFile = await File.ReadAllBytesAsync(tablePath, ct);
+            if (Convert.ToHexStringLower(SHA256.HashData(tableFile)) != old.ChunkTable.Sha256)
+                throw new InvalidReleaseException($"{ReleaseLayout.ChunkTableFileName} does not match the manifest.");
+            var table = ReleaseMetadata.DecodeChunkTable(tableFile, old.ChunkTable, old.Files.Count);
+
+            // The chunk lists are in file order, so they move with the files.
+            var index = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var i = 0; i < old.Files.Count; i++) index.Add(old.Files[i].Path, i);
+            var entries = files.Select(f => index.TryGetValue(f.RelativePath, out var i)
+                ? (File: old.Files[i], Chunks: table.GetFileChunks(i).ToArray())
+                : (File: new ReleaseFile
+                {
+                    Path = f.RelativePath,
+                    Size = 0,
+                    Sha256 = Convert.ToHexStringLower(SHA256.HashData([])),
+                    Strategy = UpdateStrategy.Delete,
+                }, Chunks: [])).ToList();
+            var (newTable, pin) = ReleaseMetadata.EncodeChunkTable(table.Chunks, entries.Select(e => e.Chunks).ToList());
+            manifest = manifest with { Files = entries.Select(e => e.File).ToList(), ChunkTable = pin };
+            ReleaseValidator.Validate(manifest);
+            await ReplaceFileAsync(tablePath, newTable, ct);
+        }
+        await ReplaceFileAsync(manifestPath, ReleaseMetadata.EncodeManifest(manifest), ct);
+        File.Delete(manifestPath + SignatureEnvelope.SignatureSuffix);
+        return manifest;
+    }
+
+    private static async Task ReplaceFileAsync(string path, byte[] data, CancellationToken ct)
+    {
+        await File.WriteAllBytesAsync(path + ".tmp", data, ct);
+        File.Move(path + ".tmp", path, overwrite: true);
     }
 
     private void ProcessFile(FileWork f, ReleaseBuildOptions options)
