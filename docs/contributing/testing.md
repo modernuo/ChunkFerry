@@ -34,6 +34,17 @@ Tests use xUnit v3 on Microsoft.Testing.Platform, so filters go after `--`.
 | Docs | `ChunkFerry.CLI.Tests/Docs/DocsTests`: required pages exist, relative links resolve (docs/, README, CHANGELOG), every `chunkferry` command named exists, the SDK guide's sample matches `samples/MinimalLauncher`, and the release checklist covers every [release criterion](design.md#release-criteria). |
 | Packaging | `Packaging/`: package metadata, version, release workflow shape. |
 
+## Random updates
+
+`RandomUpdateTests` makes up releases and players (edits, crashes, a faulty CDN, skipped versions) and compares every step with a
+small model of what the documentation promises. A normal run uses 20 fixed seeds. After changing the engine, run more:
+
+```bash
+CHUNKFERRY_RANDOM_SEEDS=1-2000 dotnet test --project ChunkFerry.Tests/ChunkFerry.Tests.csproj --output minimal -- --filter-class "*RandomUpdateTests"
+```
+
+One number repeats a failed seed. `CHUNKFERRY_RANDOM_REPORT=<file>` writes the failures and counts what was exercised.
+
 ## Real UO data
 
 Tests that need proprietary data skip when their variable is unset; CI uses synthetic fixtures only.

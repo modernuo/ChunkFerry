@@ -331,6 +331,25 @@ public sealed class LayoutChangeTests : IDisposable
         Assert.Equal(["art.bin", "keep.bin"], InstalledFiles());
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(FaultPoints.StateSaved)]
+    public async Task CaseRename_CaseSensitiveDisk_StagedFileDamagedAfterACrash_DeletesTheOldSpelling(string? secondCrash)
+    {
+        NeedCaseSensitiveInstall();
+        await BuildRenameAsync("exact", "Art.bin", "art.bin", changed: true);
+        await Patch("1.0.0");
+        await Assert.ThrowsAsync<SimulatedCrash>(() => Patch("2.0.0", Engine(HookAt.Crash(FaultPoints.JournalWritten, 1))));
+        File.WriteAllText(Directory.GetFiles(InstallLayout.StagingDir(Install), "*.part").Single(), "damaged");
+        if (secondCrash is not null)
+            await Assert.ThrowsAsync<SimulatedCrash>(() => Patch("2.0.0", Engine(HookAt.Crash(secondCrash, 1))));
+
+        await Patch("2.0.0");
+
+        Assert.Equal(["art.bin", "keep.bin"], InstalledFiles());
+        Assert.Equal(TestTrees.Random(20_000, 3), File.ReadAllBytes(Full("art.bin")));
+    }
+
     [Fact]
     public async Task CaseRename_CaseSensitiveDisk_BothPresentAndNothingToDownload_DeletesTheOldSpelling()
     {

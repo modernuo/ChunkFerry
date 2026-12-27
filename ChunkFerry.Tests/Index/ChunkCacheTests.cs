@@ -85,6 +85,24 @@ public class ChunkCacheTests : IDisposable
     }
 
     [Fact]
+    public void Cache_AnyChangedByte_IsEmptyWithWarning()
+    {
+        var cache = ChunkCache.Load(CachePath, P64, out _);
+        cache.Set(Entry("a.bin"));
+        cache.Set(Entry("b.bin", chunks: 0));
+        cache.Save(CachePath, Now);
+        var bytes = File.ReadAllBytes(CachePath);
+
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] ^= 0x01;
+            File.WriteAllBytes(CachePath, bytes);
+            Assert.True(ChunkCache.Load(CachePath, P64, out var warning).Count == 0 && warning is not null, $"byte {i}");
+            bytes[i] ^= 0x01;
+        }
+    }
+
+    [Fact]
     public void Cache_HugeCountsRejectedWithoutAllocating()
     {
         var cache = ChunkCache.Load(CachePath, P64, out _);
