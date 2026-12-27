@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1210 524" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">ChunkFerry: players download only what changed. A ferry carries three changed chunks from your CDN to a player's PC, which already has the rest.</title>
+<clipPath id="r"><rect width="1210" height="524" rx="16"/></clipPath>
+<g clip-path="url(#r)">
+<path fill="#bfe3e0" d="M0 0h1210v524H0z"/>
+<g fill="#08333b"><text x="56" y="86" font-size="30" font-weight="700">ChunkFerry</text>
+<text x="54" y="150" font-size="56" font-weight="800" letter-spacing="-1">Players download only what changed</text></g>
+<g transform="translate(0 124)">
+<path fill="#93cbc9" d="M0 250Q160 170 340 226T700 196t300 26 210-44v160H0z"/>
+<path fill="#3d5a5e" d="M0 304h262l14 14v90H0zM1210 304H948l-14 14v90h276z"/>
+<path fill="#64858a" d="M0 304h262l14 14H0zM1210 304H948l-14 14h276z"/>
+<path fill="#3d5a5e" d="M716 124h6v44h-6z"/><path fill="#f3faf9" d="M668 168h92l12 94H668z"/>
+<path fill="#06323b" opacity=".16" d="M740 168h20l12 94h-32z"/><path fill="#ff6b35" d="M686 128h26v40h-26z"/>
+<path fill="#0b6573" d="M678 184h14v16h-14zM699 184h14v16h-14zM720 184h14v16h-14zM678 214h14v16h-14zM699 214h14v16h-14zM720 214h14v16h-14z"/>
+<path fill="#fff" d="M410 262h404l-34 78H452z"/><path fill="#ff6b35" d="M410 262h404l-6 14H418z"/>
+<path fill="#06323b" opacity=".16" d="M436 308h358l-14 32H452z"/>
+<rect x="100" y="154" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="130" y="154" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="70" y="184" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="100" y="184" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="130" y="184" width="26" height="26" rx="3" fill="#ff6b35" stroke="#b8400f" stroke-width="1.5"/>
+<rect x="160" y="184" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="40" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="70" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="100" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="130" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="160" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="190" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="40" y="244" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="70" y="244" width="26" height="26" rx="3" fill="#ff6b35" stroke="#b8400f" stroke-width="1.5"/>
+<rect x="100" y="244" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="130" y="244" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="160" y="244" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="190" y="244" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="40" y="274" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="70" y="274" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="100" y="274" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="130" y="274" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="160" y="274" width="26" height="26" rx="3" fill="#ff6b35" stroke="#b8400f" stroke-width="1.5"/>
+<rect x="190" y="274" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="586" y="202" width="26" height="26" rx="3" fill="#ff6b35" stroke="#b8400f" stroke-width="1.5"/>
+<rect x="556" y="232" width="26" height="26" rx="3" fill="#ff6b35" stroke="#b8400f" stroke-width="1.5"/>
+<rect x="616" y="232" width="26" height="26" rx="3" fill="#ff6b35" stroke="#b8400f" stroke-width="1.5"/>
+<rect x="1050" y="154" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1080" y="154" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1020" y="184" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1050" y="184" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1110" y="184" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="990" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1020" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1050" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1080" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1110" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1140" y="214" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="990" y="244" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1050" y="244" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1080" y="244" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1110" y="244" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1140" y="244" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="990" y="274" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1020" y="274" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1050" y="274" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1080" y="274" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<rect x="1140" y="274" width="26" height="26" rx="3" fill="#f3faf9" stroke="#5b9a9c" stroke-width="1.5"/>
+<path fill="#0b6573" d="M276 330q33-14 66 0t66 0 66 0 66 0 66 0 66 0 66 0 66 0 66 0 64 0v70H276z"/>
+<path fill="#0a4a55" d="M0 356q38-16 76 0t76 0 76 0 76 0 76 0 76 0 76 0 76 0 76 0 76 0 76 0 76 0 76 0 76 0 76 0 76 0v60H0z"/>
+<g fill="#08333b" font-size="23" font-weight="700" text-anchor="middle"><text x="128" y="138">Your CDN</text><text x="604" y="184">3 chunks</text><text x="1078" y="138">Player's PC</text></g>
+</g></g></svg>

@@ -21,6 +21,20 @@ both include the manifest and chunk lists.
 | ModernUO pack `classic` 1.7 to 1.7.1 | 0.68 MB | 0.06 MB |
 | ModernUO pack `classic` 1.6 to 1.7 | 3.11 MB | 2.50 MB |
 
+## Compared with sending files
+
+What the same update costs when a launcher downloads the whole game again, or only the files that changed. Measured on
+2026-12-27 on public Windows releases. Both zips are made with the strongest standard (Deflate) setting. The ChunkFerry column is
+every byte a local web server sent, with the manifest, signatures and chunk lists, and the installed files were then compared with the new version.
+
+| Update | Whole game, zipped | Changed files, zipped | ChunkFerry |
+|---|---|---|---|
+| OpenRA playtest 20261011 to 20261026 | 73.2 MB | 35.6 MB | 4.6 MB |
+| Endless Sky 0.11.3 to 0.11.4 | 354 MB | 6.4 MB | 0.5 MB |
+| YARG 0.14.0 to 0.15.0, with a new engine version | 119 MB | 108 MB | 32.0 MB |
+
+`.pdb` debug files, which `build` leaves out by default, are not counted in any column. 1 MB is 1,048,576 bytes, as `chunkferry` prints it.
+
 ## Moved and changed assets
 
 A made-up 24 MB archive whose assets are put in a different order. With
