@@ -338,8 +338,7 @@ public sealed class ReleaseService : IReleaseService
             catch (Exception ex) when (ex is FormatException or InvalidDataException or InvalidOperationException or CryptographicException
                                            or JsonException)
             {
-                return ServiceResult<PublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
-                    $"{channel}/{version} cannot be published: {ex.Message}") with { Warnings = warnings };
+                return CannotPublish(ex);
             }
             warnings.AddRange(ChannelPublisher.DescribeSigning(signing, versionPath)
                 .Where(n => n.Warning)
@@ -356,8 +355,7 @@ public sealed class ReleaseService : IReleaseService
             }
             catch (FormatException ex)
             {
-                return ServiceResult<PublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
-                    $"{channel}/{version} cannot be published: {ex.Message}") with { Warnings = warnings };
+                return CannotPublish(ex);
             }
 
             // Resume only the same build; a different build under this version is refused unless forced.
@@ -373,6 +371,16 @@ public sealed class ReleaseService : IReleaseService
             catch (Exception ex) when (IsStorageFailure(ex, ct))
             {
                 return StorageFailed(warnings, "publish.targetUnreachable", $"Could not read the target: {ex.Message}", channel, version);
+            }
+
+            try
+            {
+                await ReleaseUploadPlan.VerifyBundlesAsync(plan, versionPath,
+                    p is null ? null : (done, total) => p.Report(new OwnerProgress("publish", "check", done, total, null)), ct);
+            }
+            catch (FormatException ex)
+            {
+                return CannotPublish(ex);
             }
 
             var totalBytes = plan.Sum(i => new FileInfo(i.LocalPath).Length);
@@ -460,6 +468,14 @@ public sealed class ReleaseService : IReleaseService
         {
             client?.Dispose();
         }
+
+        // Rebuilding a version that is already on the CDN makes a different build of it.
+        ServiceResult<PublishResult> CannotPublish(Exception ex) =>
+            ServiceResult<PublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
+                $"{channel}/{version} cannot be published: {ex.Message}",
+                metadata?.Publish?.PublishedAt is null
+                    ? $"nothing was uploaded; build it again: chunkferry build -c {channel} -v {version} --force"
+                    : "nothing was uploaded; build the files again as a new version and publish that") with { Warnings = warnings };
     }
 
     /// <summary>
@@ -724,7 +740,13 @@ public sealed class ReleaseService : IReleaseService
             RecordOperation(workspaceState, "promote", r.ToChannel, newVersion, now);
             await manager.SaveStateAsync(workspaceState, CancellationToken.None);
 
-            return ServiceResult<PromoteResult>.Success(new PromoteResult(newVersion, r.ToChannel, r.FromChannel, r.Version, replaced));
+            var live = state.Current?.Version;
+            var left = live is null ? null : await FilesLeftAsync(manager, r.ToChannel, live,
+                await TryReadManifestAsync(manager.GetManifestPath(r.ToChannel, newVersion)));
+            return ServiceResult<PromoteResult>.Success(new PromoteResult(newVersion, r.ToChannel, r.FromChannel, r.Version, replaced),
+                left is null ? [] : [new ServiceWarning("promote.filesLeft",
+                    $"{left} in the live {r.ToChannel}/{live} but not in {r.ToChannel}/{newVersion}; publishing it leaves them on " +
+                    $"players' PCs. To delete them, build the same files in {r.ToChannel} as a new version and publish that instead.")]);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -918,7 +940,7 @@ public sealed class ReleaseService : IReleaseService
             var remotePath = ChannelPublisher.VersionPath(channelPrefix, to);
             var manifestPath = ChannelPublisher.Join(remotePath, ReleaseLayout.ManifestFileName);
             string manifestSha256;
-            IReadOnlyList<string>? requires;
+            ReleaseManifest manifest;
             var updates = ReleaseUpdates.None;
             try
             {
@@ -926,7 +948,7 @@ public sealed class ReleaseService : IReleaseService
                 var (checkError, remoteManifest) = await CheckRollbackTargetAsync(target, channel, to, manifestPath, signing, ct);
                 if (checkError is not null) return checkError with { Warnings = warnings };
                 manifestSha256 = ChannelPublisher.ManifestSha256(remoteManifest);
-                requires = ReleaseMetadata.DecodeManifest(remoteManifest).Requires;
+                manifest = ReleaseMetadata.DecodeManifest(remoteManifest);
                 if (hasLocalFolder)
                     updates = await UpdatePackPublisher.FindPublishedAsync(manager, channel, to, manifestSha256, target, remotePath, ct);
             }
@@ -941,18 +963,22 @@ public sealed class ReleaseService : IReleaseService
                     $"The release {channel}/{to} on the remote cannot be read: {ex.Message}", "channel.json was not changed") with { Warnings = warnings };
             }
 
+            if (await FilesLeftAsync(manager, channel, from, manifest) is { } left)
+                warnings.Add(new ServiceWarning(RollbackFilesLeftCode,
+                    $"{left} in {channel}/{from} but not in {channel}/{to}; a rollback leaves them on players' PCs. " +
+                    $"To delete them, publish the files of {to} as a new version instead."));
+
             if (r.DryRun)
                 return ServiceResult<RollbackResult>.Success(new RollbackResult(channel, from, to), [.. warnings]);
 
             var now = UtcNow;
-            var rerunHint = $"re-run: chunkferry rollback --to {to}; until channel.json is replaced clients keep {from} " +
-                            "(or refuse a channel.json whose .sig no longer matches)";
+            var rerunHint = $"re-run: chunkferry rollback --to {to}; until channel.json is replaced clients keep {from}";
             long channelSequence;
             try
             {
                 channelSequence = await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, to, manifestSha256,
                     state.ChannelJsonSequence, metadata?.Input.TotalSize ?? entry.TotalSize,
-                    metadata?.Input.FileCount ?? entry.FileCount, requires, signing, now, updates, ct);
+                    metadata?.Input.FileCount ?? entry.FileCount, manifest.Requires, signing, now, updates, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -1098,6 +1124,39 @@ public sealed class ReleaseService : IReleaseService
     #endregion
 
     #region shared
+
+    /// <summary>Warning code: a rollback leaves files of the version it replaces on players' PCs.</summary>
+    internal const string RollbackFilesLeftCode = "rollback.filesLeft";
+
+    /// <summary>
+    /// The start of a warning ("3 files are", with examples) about files of the live version that <paramref name="next"/>
+    /// neither has nor deletes, so clients leave them. Null when there are none or a manifest is not available.
+    /// </summary>
+    private static async Task<string?> FilesLeftAsync(WorkspaceManager manager, string channel, string live, ReleaseManifest? next)
+    {
+        if (next is null || !ReleaseValidator.IsValidVersion(live)
+            || await TryReadManifestAsync(manager.GetManifestPath(channel, live)) is not { } current) return null;
+        var listed = next.Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var left = current.Files.Where(f => f.Strategy != UpdateStrategy.Delete && !listed.Contains(f.Path)).Select(f => f.Path).ToList();
+        if (left.Count == 0) return null;
+        const int examples = 3;
+        var more = left.Count > examples ? $" and {left.Count - examples} more" : "";
+        return $"{left.Count} {(left.Count == 1 ? "file" : "files")} ({string.Join(", ", left.Take(examples))}{more}) " +
+               $"{(left.Count == 1 ? "is" : "are")}";
+    }
+
+    /// <summary>A local manifest, or null: it is only read to warn.</summary>
+    private static async Task<ReleaseManifest?> TryReadManifestAsync(string path)
+    {
+        try
+        {
+            return ReleaseMetadata.DecodeManifest(await File.ReadAllBytesAsync(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// Where an upload goes: a folder (<see cref="PublishTarget.Directory"/>) or a publish profile (S3; the request's, else

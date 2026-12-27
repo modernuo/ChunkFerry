@@ -101,7 +101,7 @@ public static class UpdatePackBuilder
         using var current = ReleaseFolder.Load(newDirectory);
         if (old.Snapshot is null || current.Snapshot is null || old.ManifestSha256 == current.ManifestSha256) return null;
         if (!UpdatePackFormat.CanEncode(old.Snapshot.Length, current.Snapshot.Length)) return null;
-        if (TryReuse(old, current) is { } existing) return existing;
+        if (TryReuse(old, current) is { } existing && PatchesDecode(old, current, options, ct)) return existing;
 
         var dataPath = Path.Combine(newDirectory, ReleaseLayout.UpdateDataPath(old.ManifestSha256));
         var indexPath = Path.Combine(newDirectory, ReleaseLayout.UpdatePackPath(old.ManifestSha256));
@@ -132,7 +132,7 @@ public static class UpdatePackBuilder
         var patches = new List<ChunkPatch>();
         var changed = ChangedChunks(old, current);
         if (changed.Count == 0 || old.Table.Chunks.Count == 0) return patches;
-        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.MaxParallelism), CancellationToken = ct };
+        var parallel = Parallelism(options, ct);
 
         // Reading the old release is most of the work of a small update, and compressing most of a large one.
         var oldBytes = old.Table.Chunks.Sum(c => (long)c.Length);
@@ -160,16 +160,7 @@ public static class UpdatePackBuilder
                 var bases = ChooseBase(old.Table, finder.Find(raw), expected);
                 if (bases.Length > 0)
                 {
-                    var prefix = new byte[bases.Sum(b => b.Length)];
-                    var (at, read) = (0, -1);
-                    byte[] source = [];
-                    foreach (var b in bases)
-                    {
-                        if (b.Chunk != read) (read, source) = (b.Chunk, old.ReadChunk(b.Chunk));
-                        source.AsSpan(b.Start, b.Length).CopyTo(prefix.AsSpan(at));
-                        at += b.Length;
-                    }
-                    var frame = ChunkCodec.CompressPatch(raw, prefix, options.CompressionLevel);
+                    var frame = ChunkCodec.CompressPatch(raw, old.ReadParts(bases), options.CompressionLevel);
                     // A patch costs the client disk reads and a place in the index, so it must save something.
                     if (frame.Length + 32 < current.Table.Chunks[chunk].CompressedLength * 0.95) results[i] = (frame, bases);
                 }
@@ -315,6 +306,36 @@ public static class UpdatePackBuilder
         }
     }
 
+    /// <summary>Whether every patch of a pack already on disk gives its chunk: its size alone does not show damage.</summary>
+    private static bool PatchesDecode(ReleaseFolder old, ReleaseFolder current, UpdatePackOptions options, CancellationToken ct)
+    {
+        var index = File.ReadAllBytes(Path.Combine(current.Directory, ReleaseLayout.UpdatePackPath(old.ManifestSha256)));
+        var (patches, _) = UpdatePackFormat.ReadPatches(index, old.Table, current.Table);
+        if (patches.Count == 0) return true;
+        using var data = File.OpenHandle(Path.Combine(current.Directory, ReleaseLayout.UpdateDataPath(old.ManifestSha256)));
+        var damaged = false;
+        Parallel.For(0, patches.Count, Parallelism(options, ct), (i, loop) =>
+        {
+            var patch = patches[i];
+            var frame = new byte[patch.CompressedLength];
+            for (int done = 0, n; done < frame.Length && (n = RandomAccess.Read(data, frame.AsSpan(done), patch.Offset + done)) > 0;) done += n;
+            var record = current.Table.Chunks[patch.Chunk];
+            try
+            {
+                ChunkCodec.DecodePatchAndVerify(record, patch.Chunk, frame, old.ReadParts(patch.Base), new byte[record.Length]);
+            }
+            catch (Exception ex) when (ex is InvalidReleaseException or ChunkIntegrityException)
+            {
+                Volatile.Write(ref damaged, true);
+                loop.Stop();
+            }
+        });
+        return !damaged;
+    }
+
+    private static ParallelOptions Parallelism(UpdatePackOptions options, CancellationToken ct) =>
+        new() { MaxDegreeOfParallelism = Math.Max(1, options.MaxParallelism), CancellationToken = ct };
+
     private static UpdatePack Describe(string from, byte[] index, IReadOnlyList<ChunkPatch> patches, bool reused) =>
         new(from, ReleaseLayout.UpdatePackPath(from), index.Length, Convert.ToHexStringLower(SHA256.HashData(index)),
             patches.Count > 0 ? ReleaseLayout.UpdateDataPath(from) : null,
@@ -375,6 +396,21 @@ public static class UpdatePackBuilder
                 throw new DamagedReleaseException(Directory, $"Bundle {Manifest.Bundles[record.Bundle].Path} in '{Directory}' is damaged. {ex.Message}", ex);
             }
             return data;
+        }
+
+        /// <summary>Parts of chunks, one after the other: the prefix of a patch.</summary>
+        public byte[] ReadParts(IReadOnlyList<PatchBase> parts)
+        {
+            var result = new byte[parts.Sum(p => p.Length)];
+            var (at, read) = (0, -1);
+            byte[] source = [];
+            foreach (var p in parts)
+            {
+                if (p.Chunk != read) (read, source) = (p.Chunk, ReadChunk(p.Chunk));
+                source.AsSpan(p.Start, p.Length).CopyTo(result.AsSpan(at));
+                at += p.Length;
+            }
+            return result;
         }
 
         private SafeFileHandle Open(int bundle)

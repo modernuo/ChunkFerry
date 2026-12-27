@@ -324,6 +324,19 @@ public sealed class UpdatePackTests : IDisposable
     }
 
     [Fact]
+    public async Task Build_RebuildsAPackWhoseDataIsDamaged()
+    {
+        var pack = await PrepareAsync();
+        var good = File.ReadAllBytes(DataFile);
+        var bad = good.ToArray();
+        bad[bad.Length / 2] ^= 0x40;
+        File.WriteAllBytes(DataFile, bad);
+
+        Assert.Equal(pack, await UpdatePackBuilder.BuildAsync(Dir(V1), Dir(V2), new UpdatePackOptions { CompressionLevel = 3 }, ct: Ct));
+        Assert.Equal(good, File.ReadAllBytes(DataFile));
+    }
+
+    [Fact]
     public async Task InvalidUpdatesInTheChannel_AreRejected()
     {
         await PrepareAsync();

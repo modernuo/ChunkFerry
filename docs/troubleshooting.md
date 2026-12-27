@@ -60,8 +60,9 @@ Something did not verify, and nothing in the install was changed. Signature prob
 
 | Code | Cause | Fix |
 |---|---|---|
-| `release.chunkCorrupt`, `patch.verificationFailed` | Downloaded data did not match its SHA-256, even after downloading it again. | The files on the CDN are damaged or were changed after publishing. Build and publish a new version: that is the reliable fix. `publish --force` re-uploads the same version, but bundles, `chunks.bin.zst` and `manifest.json.zst` are cached as immutable for a year, so you must also purge that version's folder from the CDN cache, or players keep getting the damaged copy. |
+| `release.chunkCorrupt`, `patch.verificationFailed` | Downloaded data did not match its SHA-256, even after downloading it again. | The files on the CDN are damaged or were changed after publishing. Build and publish a new version: that is the reliable fix. A plain `publish` does not repair them: it skips bundles the CDN already has with the right size. `publish --force` re-uploads the same version, but bundles, `chunks.bin.zst` and `manifest.json.zst` are cached as immutable for a year, so you must also purge that version's folder from the CDN cache, or players keep getting the damaged copy. |
 | `release.invalid`, `release.rejected` | The manifest or its data is not a valid release. | Re-publish; check that nothing rewrites files on the CDN. |
+| `release.invalid` from `publish` | The built version is damaged on this PC, for example a bundle with a changed byte. Nothing was uploaded. | Build it again with `build --force`, or as a new version if it was already published. Check the disk if it happens again. |
 | `release.unsafePath` | The manifest names a path outside the install; nothing was written. | Check who can write to your bucket, then rebuild and re-publish the release. |
 | `client.tooOld` | The release uses features this version of `chunkferry` or of the launcher does not know. The release is not damaged. | Update `chunkferry` or the launcher and run again. |
 | `channel.mismatch` | `channel.json` at `--url` names another channel than `--channel-id`. | Check `--url`: it points at another channel's folder, or someone copied that channel's `channel.json` here. |
@@ -218,7 +219,10 @@ These are known behaviours of 1.0, not bugs to report:
 - **Files in use are detected on Windows only.** On Linux and macOS an open file does not block the check, so the update
   proceeds while the game runs.
 - **Old versions on the CDN are never deleted.** Cleaning up the files of retired versions is manual.
-- **Publish a channel from one place.** Two people publishing the same channel at once can write the same `sequence`.
+- **Publish a channel from one place.** Two people or build jobs publishing the same channel at once can write the same
+  `sequence`. See [CI and scripts](quickstart.md#ci-and-scripts).
+- **A rollback or promote cannot delete files the older or promoted version does not know.** They stay on players' PCs.
+  See [files a rollback leaves behind](quickstart.md#files-a-rollback-leaves-behind).
 - **The expected channel id is opt-in.** A launcher that does not set `ExpectedChannelId` accepts a `channel.json` signed
   with the same key for another channel (`prod` served at the `beta` URL).
 - **A new install can be served an old release.** Replay protection is per install, so an install with no recorded

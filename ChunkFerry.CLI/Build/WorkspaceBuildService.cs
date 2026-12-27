@@ -113,13 +113,14 @@ public sealed class WorkspaceBuildService
     /// previous release's forward unless the path is listed again), so chaining from the last build also removes files
     /// of skipped versions. A force-rebuilt old version therefore may carry tombstones for files that only newer
     /// versions listed; that is harmless (deleting an absent file is a no-op, and a listed file is never deleted).
+    /// A promoted version counts from its promotion. Its own tombstones are another channel's, so the files of this
+    /// channel's version before it are added as tombstones.
     /// </summary>
     /// <exception cref="WorkspaceException">That version's manifest cannot be read or is invalid.</exception>
     private async Task<(ReleaseManifest Manifest, string Name)?> LoadPreviousManifestAsync(
         WorkspaceBuildRequest request, CancellationToken ct)
     {
-        (string Channel, string Version)? source = null;
-        var latest = DateTime.MinValue;
+        var versions = new List<(string Version, DateTime At, bool Promoted)>();
         foreach (var version in _workspace.GetVersions(request.Channel))
         {
             if (string.Equals(version, request.Version, StringComparison.OrdinalIgnoreCase)) continue;
@@ -128,24 +129,38 @@ public sealed class WorkspaceBuildService
             try { metadata = await _workspace.LoadVersionMetadataAsync(request.Channel, version, ct); }
             catch (JsonException) { continue; } // unreadable version.json: no build time, not a candidate
             if (metadata?.Build is not { BuiltAt: var builtAt } || builtAt == default) continue;
-            if (source is null || builtAt > latest) (source, latest) = ((request.Channel, version), builtAt);
+            var promotedAt = metadata.PromotedFrom?.PromotedAt;
+            versions.Add((version, promotedAt > builtAt ? promotedAt.Value : builtAt, promotedAt is not null));
         }
-        if (source is null && request.BasedOn is { } basedOn
-            && File.Exists(_workspace.GetManifestPath(basedOn.Channel, basedOn.Version)))
-            source = (basedOn.Channel, basedOn.Version);
-        if (source is not { } from) return null;
+        if (versions.Count == 0)
+            return request.BasedOn is { } basedOn && File.Exists(_workspace.GetManifestPath(basedOn.Channel, basedOn.Version))
+                ? (await ReadPreviousAsync(basedOn.Channel, basedOn.Version, ct), $"{basedOn.Channel}/{basedOn.Version}")
+                : null;
 
-        var path = _workspace.GetManifestPath(from.Channel, from.Version);
+        versions = [.. versions.OrderByDescending(v => v.At)];
+        var manifest = await ReadPreviousAsync(request.Channel, versions[0].Version, ct);
+        var files = manifest.Files.ToList();
+        var listed = files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        for (var i = 1; i < versions.Count && versions[i - 1].Promoted; i++)
+            foreach (var file in (await ReadPreviousAsync(request.Channel, versions[i].Version, ct)).Files)
+                if (listed.Add(file.Path))
+                    files.Add(file with { Strategy = UpdateStrategy.Delete });
+        return (manifest with { Files = files }, $"{request.Channel}/{versions[0].Version}");
+    }
+
+    private async Task<ReleaseManifest> ReadPreviousAsync(string channel, string version, CancellationToken ct)
+    {
+        var path = _workspace.GetManifestPath(channel, version);
         try
         {
             var manifest = ReleaseMetadata.DecodeManifest(await File.ReadAllBytesAsync(path, ct));
             ReleaseValidator.Validate(manifest);
-            return (manifest, $"{from.Channel}/{from.Version}");
+            return manifest;
         }
         catch (Exception ex) when (ex is JsonException or InvalidReleaseException or UnsafeManifestPathException or IOException)
         {
             throw new WorkspaceException(
-                $"Cannot read the previous release {from.Channel}/{from.Version} (needed for delete entries): {ex.Message}");
+                $"Cannot read the previous release {channel}/{version} (needed for delete entries): {ex.Message}");
         }
     }
 

@@ -111,12 +111,11 @@ public static class ChannelPublisher
     public static string ManifestSha256(ReadOnlySpan<byte> manifestBytes) => Convert.ToHexStringLower(SHA256.HashData(manifestBytes));
 
     /// <summary>
-    /// The sequence of the channel.json now on the target, or 0 when there is none or it names none. A damaged file is
-    /// treated as absent: the local record still keeps the sequence increasing.
+    /// The sequence of a channel.json, or 0 when there is none or it names none. A damaged file is treated as absent: the
+    /// local record still keeps the sequence increasing.
     /// </summary>
-    public static async Task<long> ReadRemoteSequenceAsync(IUploadTarget target, string channelJsonPath, CancellationToken ct)
+    private static long ReadSequence(byte[]? bytes)
     {
-        var bytes = await target.ReadAsync(channelJsonPath, ChunkFerryClient.MaxChannelFileBytes, ct);
         if (bytes is null) return 0;
         try
         {
@@ -130,6 +129,58 @@ public static class ChannelPublisher
         catch (JsonException)
         {
             return 0;
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="envelope"/> plus the signatures now on the target that verify over <paramref name="current"/>, the
+    /// channel.json it is about to replace. The .sig is uploaded first: if the publish stops there, clients still accept the
+    /// old file. The old entries stay until the next write, which keeps only those of the file it replaces.
+    /// </summary>
+    private static async Task<byte[]> WithCurrentSignaturesAsync(IUploadTarget target, string channelJsonPath, byte[] current,
+        byte[] envelope, SigningKeySet signing, CancellationToken ct)
+    {
+        var path = channelJsonPath + SignatureEnvelope.SignatureSuffix;
+        // Reading a larger file fails, and a damaged .sig must not block the publish that repairs it.
+        if (await target.StatAsync(path, ct) is not { Size: <= SignatureEnvelope.MaxBytes }) return envelope;
+        if (await target.ReadAsync(path, SignatureEnvelope.MaxBytes, ct) is not { } existing) return envelope;
+        IReadOnlyList<SignatureEntry> old;
+        try
+        {
+            old = SignatureEnvelope.Parse(existing);
+        }
+        catch (ManifestSignatureException)
+        {
+            return envelope;
+        }
+
+        var entries = SignatureEnvelope.Parse(envelope).ToList();
+        var kept = new HashSet<string>(StringComparer.Ordinal);
+        TrustedKey[] trusted = [.. signing.TrustedKeys, .. signing.Select(k => k.PublicKey)];
+        foreach (var entry in old)
+        {
+            if (entries.Count == SignatureEnvelope.MaxEntries) break;
+            if (!kept.Contains(entry.KeyId) && Verifies(entry))
+            {
+                kept.Add(entry.KeyId);
+                entries.Add(entry);
+            }
+        }
+        return SignatureEnvelope.Serialize(entries);
+
+        bool Verifies(SignatureEntry entry)
+        {
+            // Base64 may hold any amount of white space; ours has none.
+            if (entry.Sig.Length > 100) return false;
+            try
+            {
+                SignatureEnvelopeVerifier.Verify(current, SignatureEnvelope.Serialize([entry]), trusted);
+                return true;
+            }
+            catch (ManifestSignatureException)
+            {
+                return false;
+            }
         }
     }
 
@@ -156,7 +207,8 @@ public static class ChannelPublisher
         CancellationToken ct = default)
     {
         var path = Join(channelPrefix, ChannelJsonFileName);
-        var remote = await ReadRemoteSequenceAsync(target, path, ct);
+        var current = await target.ReadAsync(path, ChunkFerryClient.MaxChannelFileBytes, ct);
+        var remote = ReadSequence(current);
         // Clients refuse a lower sequence for good, so a damaged or tampered file must not push it near the end.
         if (remote > MaxRemoteSequence)
             throw new IOException($"{path} on the remote has sequence {remote}, which cannot be right. Check who can write to the "
@@ -164,6 +216,8 @@ public static class ChannelPublisher
         var sequence = Math.Max(remote, lastSequence) + 1;
         var json = BuildChannelJsonBytes(channelId, version, manifestSha256, sequence, size, fileCount, now, updates, requires);
         var signature = signing.IsSigned ? ArtifactSigner.SignBytes(json, signing) : null;
+        if (signature is not null && current is not null)
+            signature = await WithCurrentSignaturesAsync(target, path, current, signature, signing, ct);
         await ReleaseUploadPlan.PublishChannelJsonAsync(target, path, json, signature, ct);
         return sequence;
     }

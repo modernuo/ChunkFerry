@@ -239,6 +239,7 @@ public static class TuiUpdate
             case RollbackResult plan when operation == TuiOperations.RollbackPreview && command is RollbackCommand preview:
             {
                 var confirmed = preview.Request with { ToVersion = plan.To, DryRun = false };
+                var left = result.Warnings.FirstOrDefault(w => w.Code == ReleaseService.RollbackFilesLeftCode);
                 return (state with
                 {
                     PendingRollback = confirmed,
@@ -246,6 +247,7 @@ public static class TuiUpdate
                     {
                         Title = "Roll back",
                         Message = $"Roll {plan.Channel} back from {plan.From} to {plan.To}? This re-signs and uploads channel.json.",
+                        Details = left is null ? null : [left.Message],
                         Type = DialogType.Confirm,
                         OnConfirm = new RunCommand(new RollbackCommand(confirmed)),
                     },
