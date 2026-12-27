@@ -71,6 +71,27 @@ public sealed class BundleRangePlannerTests
         Assert.Single(exact.Requests.SelectMany(q => q.Spans));
     }
 
+    /// <summary>A whole bundle of adjacent 64 KiB frames.</summary>
+    private static LoadedRelease Contiguous(int totalMiB) =>
+        Release(Enumerable.Range(0, totalMiB * 16).Select(i => (i / 1024, (long)(i % 1024) * 64 * KiB, 64 * KiB)).ToArray());
+
+    [Theory]
+    [InlineData(3, 1, 3)]       // small: one request
+    [InlineData(48, 12, 4)]     // at least 4 MiB each
+    [InlineData(192, 24, 8)]    // about 24 requests, so parallel downloads end together
+    [InlineData(1024, 32, 32)]  // at most 32 MiB each
+    public void Plan_RequestSizeFollowsTheDownload_AlsoWithMultiRange(int totalMiB, int requests, int largestMiB)
+    {
+        var r = Contiguous(totalMiB);
+        foreach (var multiRange in new[] { false, true })
+        {
+            var plan = BundleRangePlanner.Plan(r, Enumerable.Range(0, totalMiB * 16), new FetchPlannerOptions { MultiRange = multiRange });
+            Assert.Equal(requests, plan.RequestCount);
+            Assert.Equal((long)largestMiB << 20, plan.Requests.Max(q => q.Spans.Sum(s => s.Length)));
+            Assert.Equal((long)totalMiB << 20, plan.WireBytes);
+        }
+    }
+
     [Fact]
     public void Plan_DedupsIndices()
     {
