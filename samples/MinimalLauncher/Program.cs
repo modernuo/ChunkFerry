@@ -187,8 +187,8 @@ public static class Program
             (VerificationFailed, $"update rejected: downloaded data does not match the release: {ex.Message}"),
         PatchDownloadException =>
             (Network, $"download failed: {ex.Message} Run again to resume."),
-        // channel.json is for another channel, or older than the one this install already used.
-        ChannelMismatchException or StaleChannelException =>
+        // channel.json is for another channel or too old, or the release was loaded by version on a channel's install.
+        ChannelMismatchException or StaleChannelException or ChannelBelowMinimumException or InstallFollowsChannelException =>
             (VerificationFailed, $"update rejected: {ex.Message}"),
         // channel.json or manifest.json.zst is unsigned, signed by a key you do not trust, or tampered with.
         ManifestSignatureException s =>

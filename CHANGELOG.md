@@ -65,6 +65,10 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   current `manifest.json.zst`. A client refuses another channel's file (when it sets `ExpectedChannelId`), a manifest
   other than the one named, and, per install, an older `channel.json` than the one it was last updated from, so a
   replayed signed file cannot downgrade an installed client.
+- Installs only go forward: an install that was updated from a channel refuses a release picked by version number
+  (`InstallFollowsChannelException`, CLI `channel.versionRefused`), unless it is the installed one. A launcher can also set
+  `PatchClientOptions.MinimumChannelSequence`, so a new install refuses an old signed `channel.json`
+  (`ChannelBelowMinimumException`).
 - Private keys from `chunkferry keygen` are DPAPI-protected on Windows by default, and `0600` PEM files on Linux and
   macOS. `--plaintext` writes a portable PEM, and CI can pass the key in `CHUNKFERRY_SIGNING_KEY`.
   `chunkferry key export` writes a password-protected backup that `key import` restores on any PC. See
@@ -89,14 +93,15 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
     file read-only. `RepairAsync` restores missing or damaged files.
 - `PatchClientOptions`: `TrustedKeys` (`ParseTrustedKeys` accepts PEM or base64 public keys), `RequireSignature`
   (default `true`: a client without trusted keys throws, so unsigned channels need an explicit `false`),
-  `ExpectedChannelId`, `Formats` (the format plugins), `Retry`, `MaxConcurrency`, `MaxConcurrentRequests` (download
+  `ExpectedChannelId`, `MinimumChannelSequence`, `Formats` (the format plugins), `Retry`, `MaxConcurrency`, `MaxConcurrentRequests` (download
   requests in flight, default 6) and a custom `ManifestVerifier`.
 - Storage providers: `HttpStorageProvider` (`supportsMultiRange` turns on multi-range requests) and
   `LocalStorageProvider` for a local folder.
 - `PatchProgress` (a class with init-only properties) reports the phase, files and bytes done, bytes downloaded,
   copied from local files and resumed, and `OverallPercentage`, for a progress bar.
 - Typed errors for launcher UIs, among them `ManifestVerificationException` (and its `ManifestSignatureException`,
-  `ChannelMismatchException` and `StaleChannelException`),
+  `ChannelMismatchException`, `StaleChannelException`, `InstallFollowsChannelException` and
+  `ChannelBelowMinimumException`),
   `PatchDownloadException`, `InsufficientDiskSpaceException`, `InstallLockedException`,
   `InstallFilesInUseException` and `PendingCommitException`.
 - A release can name the features it needs (`requires`). A launcher that does not know one gets `ClientTooOldException`

@@ -64,7 +64,8 @@ Decisions taken during implementation. Checked ones were approved by the owner o
       write, and each install refuses a lower sequence of the channel it was last updated from
       (`StaleChannelException`, CLI `channel.replayed`). It also names its channel (refused against
       `ExpectedChannelId` / `--channel-id`) and its manifest's SHA-256. Remaining limit: a fresh install, with no
-      recorded sequence, can still be served an older signed `channel.json` (see the
+      recorded sequence, can still be served an older signed `channel.json`, down to the launcher's
+      `MinimumChannelSequence` when it sets one (see the
       [threat model](../signing-and-keys.md#threat-model)). The owner accepted this residual risk.
 - [x] **Spec amendments** (in the maintainers' internal spec): D7 (what the client may delete:
       tombstones in scope, carried forward, and files blocking a new managed path, each only while it is what
