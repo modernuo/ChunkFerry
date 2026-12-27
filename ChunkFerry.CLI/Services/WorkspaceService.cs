@@ -283,8 +283,7 @@ public sealed partial class WorkspaceService : IWorkspaceService
                     Algorithm = "fastcdc-v1",
                     MinChunkSize = 16384,
                     AvgChunkSize = 65536,
-                    MaxChunkSize = 262144,
-                    MinDeltaSize = 65536
+                    MaxChunkSize = 262144
                 },
             }
         };

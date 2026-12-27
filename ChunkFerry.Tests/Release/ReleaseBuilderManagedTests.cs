@@ -21,7 +21,6 @@ public sealed class ReleaseBuilderManagedTests : IDisposable
     {
         Chunking = new ChunkingOptions { MinSize = 256, AverageSize = 512, MaxSize = 1024 },
         CompressionLevel = 3,
-        MinDeltaSize = 1024,
         BuildDate = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
         MaxConcurrency = 4,
         ExcludePatterns = exclude ?? ["*.log"],
@@ -70,6 +69,19 @@ public sealed class ReleaseBuilderManagedTests : IDisposable
         Assert.False(scope.Contains("Logs/x.txt"));
         Assert.False(scope.Contains("Screenshots/s.png"));
         Assert.False(scope.Contains("client.log"));
+    }
+
+    [Fact]
+    public async Task Build_NoRuleOrOverride_IsDelta_WhateverTheSizeOrExtension()
+    {
+        _tree.Add("tiny.txt", TestTrees.Random(10, 1));
+        _tree.Add("music.ogg", TestTrees.Random(3000, 2));
+        _tree.Add("big.bin", TestTrees.Random(3000, 3));
+
+        var r = await Build(Opts());
+
+        Assert.Equal(3, r.Manifest.Files.Count);
+        Assert.All(r.Manifest.Files, f => Assert.Equal((UpdateStrategy.Delta, false), (f.Strategy, f.IsStrategyOverride)));
     }
 
     [Fact]
