@@ -60,6 +60,8 @@ internal static class PatchPlanner
     /// <see cref="FileDecision.Stage"/>. A missing file is always staged.</item>
     /// <item>Otherwise <see cref="FileDecision.Stage"/>.</item>
     /// </list>
+    /// Then every file the previous install managed that the release does not list at all is decided by rule 1, as if it had a
+    /// <c>Delete</c> entry (<see cref="DecideUnlisted"/>).
     /// "Exists" means present in <paramref name="local"/>. Staged files are planned from their chunk list,
     /// whatever their <see cref="ReleaseFile.Format"/>.
     /// </summary>
@@ -95,8 +97,32 @@ internal static class PatchPlanner
                 stagedPlans.Add(PlanFile(i, file, release, local, staged));
             }
         }
+        DecideUnlisted(release, local, state, decisions, deletes, warnings);
 
         return Build(release, stagedPlans, deletes, decisions, warnings, options.Fetch);
+    }
+
+    /// <summary>
+    /// Files that this client installed and the release does not list, not even as <c>Delete</c>: the builder drops the entry
+    /// of a path that became a folder (or the other way round), and a player may have skipped the releases that had it.
+    /// Only within one channel: a release of another channel, or one loaded by version, says nothing about files it does not
+    /// know. In <c>rules</c> mode a path that left the scope is the player's. A path the release spells in another case or
+    /// Unicode form is listed; the engine handles its old name.
+    /// </summary>
+    private static void DecideUnlisted(LoadedRelease release, LocalChunkIndex local, InstallState state,
+        Dictionary<string, FileDecision> decisions, List<string> deletes, List<PatchWarning> warnings)
+    {
+        if (state.ManagedFiles.Count == 0 || release.ChannelId is null || release.ChannelId != state.ChannelId) return;
+        var listed = new HashSet<string>(release.Manifest.Files.Select(f => f.Path), ManifestPath.PortableComparer);
+        var scope = ManagedScope.Create(release.Manifest);
+        foreach (var path in state.ManagedFiles)
+        {
+            if (listed.Contains(path) || scope.Mode == ManagedMode.Rules && !scope.Contains(path) || decisions.ContainsKey(path)) continue;
+            var decision = DecideDropped(path, local, state, warnings);
+            if (decision == FileDecision.UpToDate) continue; // gone already, or never ours
+            decisions[path] = decision;
+            if (decision == FileDecision.Delete) deletes.Add(path);
+        }
     }
 
     /// <summary>
@@ -229,17 +255,8 @@ internal static class PatchPlanner
     private static FileDecision Decide(ReleaseFile file, LocalChunkIndex local, InstallState state, PlannerOptions options,
         List<PatchWarning> warnings)
     {
-        bool exists = local.TryGetFile(file.Path, out var fileId);
-        if (file.Strategy == UpdateStrategy.Delete)
-        {
-            if (!exists || !state.OriginalHashes.TryGetValue(file.Path, out var installed)) return FileDecision.UpToDate;
-            if (TryParse(installed, out var hash) && hash == local.Files[fileId].FileHash) return FileDecision.Delete;
-            warnings.Add(new PatchWarning(file.Path,
-                $"Kept '{file.Path}': the release no longer has it, but it was modified locally.",
-                PatchWarningCodes.DroppedFileKept));
-            return FileDecision.SkipLocallyModified;
-        }
-        if (!exists)
+        if (file.Strategy == UpdateStrategy.Delete) return DecideDropped(file.Path, local, state, warnings);
+        if (!local.TryGetFile(file.Path, out var fileId))
             return FileDecision.Stage;
 
         var localHash = local.Files[fileId].FileHash;
@@ -260,6 +277,15 @@ internal static class PatchPlanner
                 return FileDecision.SkipLocallyModified;
         }
         return FileDecision.Stage;
+    }
+
+    private static FileDecision DecideDropped(string path, LocalChunkIndex local, InstallState state, List<PatchWarning> warnings)
+    {
+        if (!local.TryGetFile(path, out var fileId) || !state.OriginalHashes.TryGetValue(path, out var installed)) return FileDecision.UpToDate;
+        if (TryParse(installed, out var hash) && hash == local.Files[fileId].FileHash) return FileDecision.Delete;
+        warnings.Add(new PatchWarning(path, $"Kept '{path}': the release no longer has it, but it was modified locally.",
+            PatchWarningCodes.DroppedFileKept));
+        return FileDecision.SkipLocallyModified;
     }
 
     /// <summary>The engine's recorded hash for the path, else the manifest's <see cref="ReleaseFile.BaseHash"/>.</summary>

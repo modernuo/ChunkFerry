@@ -966,7 +966,8 @@ public sealed class PatchResult
 
     /// <summary>
     /// Manifest path → decision for every file of the release (e.g. <see cref="FileDecision.SkipLocallyModified"/> for an
-    /// <c>UpdateIfNotModified</c> file the player edited, which was kept).
+    /// <c>UpdateIfNotModified</c> file the player edited, which was kept), and for each file of the installed release that this
+    /// one no longer lists and that was deleted or kept because the player changed it.
     /// </summary>
     public IReadOnlyDictionary<string, FileDecision> Decisions { get; init; } = new Dictionary<string, FileDecision>();
 

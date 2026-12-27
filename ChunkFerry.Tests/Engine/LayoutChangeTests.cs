@@ -112,8 +112,7 @@ public sealed class LayoutChangeTests : IDisposable
     [InlineData("rules")]
     public async Task VersionSkip_FileToDirectory_ManagedFileDeleted(string mode)
     {
-        // a/x has a's content: in rules mode a (managed, still in scope) is indexed and its bytes are reused, then a
-        // is deleted before the move. In exact mode a is out of scope, so it is not read, but still deleted.
+        // a/x has a's content: a is indexed and its bytes are reused, then a is deleted before the move.
         await BuildThreeAsync(mode, "a", "a/x", Content);
         await Patch("1.0.0");
         Assert.True(File.Exists(Full("a")));
@@ -124,8 +123,7 @@ public sealed class LayoutChangeTests : IDisposable
         Assert.Equal(1, result.FilesDeleted);
         Assert.Equal(Content, File.ReadAllBytes(Full("a/x")));
         Assert.Equal(Keep, File.ReadAllBytes(Full("keep.bin")));
-        if (mode == "rules") Assert.Equal(Content.Length, result.BytesFromLocal);
-        else Assert.Equal(0, result.BytesFromLocal);
+        Assert.Equal(Content.Length, result.BytesFromLocal);
         Assert.DoesNotContain("a", (await InstallState.LoadAsync(Install, Ct)).State.ManagedFiles);
     }
 
@@ -134,7 +132,7 @@ public sealed class LayoutChangeTests : IDisposable
     [InlineData("rules")]
     public async Task VersionSkip_DirectoryToFile_ManagedTreeDeleted(string mode)
     {
-        // a/b/x has a's content: in rules mode it is indexed and reused, then deleted (and a/b, a pruned) before the move.
+        // a/b/x has a's content: it is indexed and reused, then deleted (and a/b, a pruned) before the move.
         await BuildThreeAsync(mode, "a/b/x", "a", Content);
         await Patch("1.0.0");
         Assert.True(File.Exists(Full("a/b/x")));
@@ -144,7 +142,7 @@ public sealed class LayoutChangeTests : IDisposable
         Assert.Equal(1, result.FilesDeleted);
         Assert.Equal(Content, File.ReadAllBytes(Full("a")));
         Assert.Equal(Keep, File.ReadAllBytes(Full("keep.bin")));
-        Assert.Equal(mode == "rules" ? Content.Length : 0, result.BytesFromLocal);
+        Assert.Equal(Content.Length, result.BytesFromLocal);
         Assert.DoesNotContain("a/b/x", (await InstallState.LoadAsync(Install, Ct)).State.ManagedFiles);
     }
 

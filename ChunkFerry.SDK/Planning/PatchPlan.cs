@@ -57,7 +57,7 @@ internal sealed class PatchPlan
     /// <summary>The requests for <see cref="RemotePlacements"/>' keys; <see cref="FetchPlan.Options"/> is the options it was planned with.</summary>
     public required FetchPlan Fetch { get; init; }
 
-    /// <summary>Manifest path → decision, for every file of the release.</summary>
+    /// <summary>Manifest path → decision, for every file of the release, and for each file of the installed release that this one no longer lists and that is deleted or kept because the player changed it.</summary>
     public required IReadOnlyDictionary<string, FileDecision> Decisions { get; init; }
 
     public required PlanSummary Summary { get; init; }

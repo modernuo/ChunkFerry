@@ -16,8 +16,8 @@ internal static class IndexScope
 {
     /// <summary>
     /// Every path the release lists, <c>Delete</c> tombstones included (so renamed content is
-    /// reused and present tombstoned files are found), plus the previous install's managed files that are still in
-    /// <paramref name="scope"/>. A file the owner has since excluded belongs to the player and is never opened again.
+    /// reused and present tombstoned files are found), plus the previous install's managed files, in rules mode only those
+    /// still in <paramref name="scope"/>: a file the owner has since excluded belongs to the player and is never opened again.
     /// Paths are deduplicated case-insensitively (the listed spelling wins), re-validated by <see cref="ManifestPath"/>
     /// and sorted ordinally. Existence is checked by the index, which also refuses links (<see cref="InstallPathGuard"/>).
     /// <para>
@@ -42,7 +42,7 @@ internal static class IndexScope
                 : new IndexSource(f.Path, f.Format, DetectFormat: false));
         }
         foreach (var p in state.ManagedFiles)
-            if (ManifestPath.IsValid(p, out _) && scope.Contains(p) && set.Add(p))
+            if (ManifestPath.IsValid(p, out _) && (scope.Mode == ManagedMode.Exact || scope.Contains(p)) && set.Add(p))
                 sources.Add(new IndexSource(p, null, DetectFormat: true));
         sources.Sort((a, b) => StringComparer.Ordinal.Compare(a.Path, b.Path));
         return sources;

@@ -81,8 +81,8 @@ public sealed class ContainmentTests : IDisposable
 
         // Rules: uo.cfg and Desktop/** are now the player's; old.bin is still in scope (a managed name).
         Assert.Equal(["art.uop", "old.bin"], IndexScope.ComputeSources(rules, ManagedScope.Create(rules), state).Select(s => s.Path));
-        // Exact: the scope is the listed paths, so nothing previously managed but unlisted is read.
-        Assert.Equal(["art.uop"], IndexScope.ComputeSources(exact, ManagedScope.Create(exact), state).Select(s => s.Path));
+        // Exact: no rule gives a dropped file to the player, so all of them are read (to reuse them, and to delete unchanged ones).
+        Assert.Equal(["Desktop/a/macros.txt", "art.uop", "old.bin", "uo.cfg"], IndexScope.ComputeSources(exact, ManagedScope.Create(exact), state).Select(s => s.Path));
     }
 
     [Fact]
