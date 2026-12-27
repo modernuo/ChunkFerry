@@ -601,8 +601,10 @@ fail with exit 3 `workspace.invalid` naming the rule):
 
 Deletion: the client never scans the install for unknown files. It deletes only (a) paths that an earlier release of
 this channel listed and the new release no longer ships, while they are still inside the managed patterns (delete
-entries, "tombstones", carried forward across releases so a version jump still removes them), and (b) a previously
-installed managed file that blocks a new managed path. Either way it deletes a file only while its content is exactly
+entries, "tombstones", carried forward across releases so a version jump still removes them), (b) a previously
+installed managed file that blocks a new managed path, and (c) a file it installed from the same channel that the new
+release does not list at all, while it is inside the managed patterns. In every case it deletes a file only while its
+content is exactly
 what the client installed. A file the player edited or added is never deleted: an edited file you drop is kept with
 warning `dropped-file-kept`, and one in the way of a new folder stops the update until the player moves it. Files in a
 folder the client did not install (or whose `.chunkferry/state.json` was lost) are not deleted either. When a release changes only the letter case of a name (`Art.bin` to
@@ -811,7 +813,7 @@ the field to fix. Both are exit 3.
 | `key.backupBesideKey` | `key export`: the backup is in the same folder as the key, so both can be lost together. |
 | `patch.warning` | A patch warning the SDK reported without a code. |
 | `publish.copyFailed` | Bundles of a republished version could not be copied on the remote, so they were uploaded from this PC. |
-| `publish.unknownLiveVersion` | The release being replaced was not published from this workspace, so `build` could not list the files that were deleted since; they may stay on players' PCs. Keep the workspace's `channels/` folder between builds. |
+| `publish.unknownLiveVersion` | The release being replaced was not published from this workspace, so `build` could not list the files that were deleted since. Clients that update from the channel delete them anyway; installs by version number keep them. Keep the workspace's `channels/` folder between builds. |
 | `publish.updatePackSkipped` | No update pack could be made from an earlier version (its folder is damaged or in use); players on it download more. |
 | `quickstart.buildReused` | The version was already built; quickstart reused it. |
 | `quickstart.keyReused` | The signing key already existed; quickstart reused it. |

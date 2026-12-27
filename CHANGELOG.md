@@ -150,9 +150,10 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   `ReleaseBuildOptions.MinDeltaSize`, `ReleaseBuildOptions.CompressedMediaExtensions` and the workspace setting
   `minDeltaSize` never changed what players download and are gone; an old workspace file that has it still loads.
 - Files removed from a release are deleted from players' installs, also when a player skips versions, and the
-  folders those deletes empty are removed. Only files the client installed itself and that are unchanged since are
-  deleted; a file the player edited or added is kept, also when they edit it while the update is downloading,
-  or after a crash and before the next run finishes the update.
+  folders those deletes empty are removed. That includes a file whose path was a folder in a release the player
+  skipped. Only files the client installed itself and that are unchanged since are deleted; a file the player edited or
+  added is kept, also when they edit it while the update is downloading, or after a crash and before the next run
+  finishes the update.
 - A file renamed only in letter case (`Art.bin` to `art.bin`) or Unicode form no longer leaves its old name behind on Linux,
   also when the update was interrupted and a downloaded file was damaged meanwhile.
 - A damaged `.chunkferry/chunkcache.bin` is always noticed and rebuilt. Before, a wrong hash in it could make an unchanged
@@ -184,7 +185,7 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   `verify`, which run the SDK exactly as a launcher would. They fail closed: `--trusted-key` is required unless
   `--allow-unsigned` is given, and `--channel-id` pins the expected channel.
 - `publish` warns (`publish.unknownLiveVersion`) when the live release was not published from this workspace, for example on a
-  build server that starts from a fresh copy: files deleted since then would stay on players' PCs.
+  build server that starts from a fresh copy: files deleted since then would stay in installs made by version number.
 - Versions only go forward. `republish <version> --as <new version>` takes back a release: it publishes the files of an
   earlier version as a new one, deletes what later versions added, and copies bundles inside the bucket instead of uploading
   them again. `publish` refuses a version that was live before (`publish.wasLive`).

@@ -91,8 +91,8 @@ internal sealed class RandomReleases(Random rand, Action<string> hit, Action<str
         // Delete entries are carried forward, so that skipping versions still removes dropped files.
         if (previous is not null)
             release.Dropped.UnionWith(previous.Live.Keys.Concat(previous.Dropped).Where(p => !release.Live.ContainsKey(p) && release.Manages(p)));
-        // Known limit: a path cannot be a delete entry and a folder in one release, and an entry left out for that is not
-        // carried on. An install that skips from before the change to after the folder is gone keeps the file.
+        // A path cannot be a delete entry and a folder in one release, and an entry left out for that is not carried on. The
+        // client still deletes the file: it knows that it installed it.
         release.Dropped.RemoveWhere(p => _files.Keys.Any(f => release.Manages(f) && Collide(f, p)));
         hit(excluded is null ? "managed.Exact" : "managed.Rules");
         if (previous is not null && !(previous.Unmanaged ?? ["-"]).SequenceEqual(excluded ?? ["-"])) hit("managed.changed");
@@ -325,7 +325,9 @@ internal sealed class RandomReleases(Random rand, Action<string> hit, Action<str
             var plan = new Plan(next, [], [], [], [], [], [], []);
             var comparison = names.Equals("a", "A") ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-            foreach (var path in release.Dropped.Where(next.Disk.ContainsKey))
+            var dropped = new HashSet<string>(release.Dropped, StringComparer.OrdinalIgnoreCase);
+            dropped.UnionWith(Installed.Keys.Where(p => !release.Live.ContainsKey(p) && release.Manages(p)));
+            foreach (var path in dropped.Where(next.Disk.ContainsKey))
             {
                 if (IsAsInstalled(path)) plan.Deleted.Add(path);
                 else if (Installed.ContainsKey(path)) plan.DroppedKept.Add(path);

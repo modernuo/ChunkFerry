@@ -77,6 +77,8 @@ internal static class DiskSpace
         ArgumentNullException.ThrowIfNull(plan);
         // Ordinal: a delete covers only the entry spelled exactly like it (see ClearedByDeletes).
         var deleted = new HashSet<string>(plan.Deletes, StringComparer.Ordinal);
+        var deletedAnyCase = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in plan.Deletes) deletedAnyCase.TryAdd(path, path);
         var checkedParents = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in plan.Staged)
         {
@@ -92,6 +94,9 @@ internal static class DiskSpace
                 var parent = path[..i];
                 if (!checkedParents.Add(parent)) continue;
                 if (deleted.Contains(parent) && InstallPathGuard.ExistsWithExactName(installRoot, parent)) continue;
+                // The delete may spell it in another case (file `a`, now folder `A`): fine while no other file has the parent's own name.
+                if (deletedAnyCase.TryGetValue(parent, out var old) && InstallPathGuard.ExistsWithExactName(installRoot, old)
+                    && !InstallPathGuard.ExistsWithExactName(installRoot, parent)) continue;
                 if (File.Exists(ManifestPath.Resolve(installRoot, parent)))
                     throw new InstallPathConflictException(path, parent,
                         $"Cannot install file '{path}': '{parent}' is an existing file where a directory is needed.");

@@ -448,7 +448,7 @@ public sealed class ChunkFerryClient : IDisposable
 /// <param name="Summary">
 /// The plan's summary; <see cref="PlanSummary.StagingBytesRequired"/> is an upper bound of what staging allocates.
 /// </param>
-/// <param name="Files">Manifest path → decision, for every file of the release.</param>
+/// <param name="Files">Manifest path → decision, for every file of the release, and for each file of the installed release that this one no longer lists and that is deleted or kept because the player changed it.</param>
 /// <param name="FreeSpaceBytes">Free bytes on the install volume now (<see cref="long.MaxValue"/> if unknown).</param>
 /// <param name="RecoveredInterruptedCommit">A pending commit (journal) was completed before planning.</param>
 /// <param name="Warnings">Non-fatal problems (ignored cache or state, replay notes, planner notes).</param>

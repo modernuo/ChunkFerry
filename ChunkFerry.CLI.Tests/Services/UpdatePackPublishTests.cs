@@ -227,7 +227,7 @@ public sealed class UpdatePackPublishTests : IDisposable
         var warning = Assert.Single(publish.Warnings, Unknown);
         Assert.Contains("channels", warning.Message);
         await PatchAsync();
-        Assert.True(File.Exists(Path.Combine(Install, "old.map"))); // what the warning is about
+        Assert.False(File.Exists(Path.Combine(Install, "old.map"))); // the client knows it installed it from this channel
 
         await BuildAsync("1.0.3", ("game.bin", Game(5)));
         Assert.DoesNotContain((await PublishAsync("1.0.3")).Warnings, Unknown);

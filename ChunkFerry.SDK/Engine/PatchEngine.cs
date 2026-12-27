@@ -581,6 +581,14 @@ internal sealed class PatchEngine
             return FileHash.Matches(ManifestPath.Resolve(root, path), installed);
         }
 
+        // A planned delete relies on the cached hash until the commit. One that makes room for a staged path is read now, so that
+        // a file the player changed is a conflict before the download, not after it.
+        var targets = new HashSet<string>(plan.Staged.Select(f => f.File.Path), StringComparer.OrdinalIgnoreCase);
+        var folders = new HashSet<string>(targets.SelectMany(ParentDirectories), StringComparer.OrdinalIgnoreCase);
+        var changed = plan.Deletes.Where(p => (folders.Contains(p) || ParentDirectories(p).Any(targets.Contains))
+            && File.Exists(ManifestPath.Resolve(root, p)) && !AsInstalled(p)).ToDictionary(p => p, _ => FileDecision.SkipLocallyModified);
+        plan = PatchPlanner.WithKeptFiles(plan, changed);
+
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var blocking = new List<string>();
         foreach (var file in plan.Staged)
@@ -604,6 +612,11 @@ internal sealed class PatchEngine
             if (below.All(Qualifies) && below.All(AsInstalled)) blocking.AddRange(below);
         }
         return PatchPlanner.WithBlockingParentDeletes(plan, blocking);
+    }
+
+    private static IEnumerable<string> ParentDirectories(string path)
+    {
+        for (var i = path.IndexOf('/'); i >= 0; i = path.IndexOf('/', i + 1)) yield return path[..i];
     }
 
     /// <summary>
@@ -966,7 +979,8 @@ public sealed class PatchResult
 
     /// <summary>
     /// Manifest path → decision for every file of the release (e.g. <see cref="FileDecision.SkipLocallyModified"/> for an
-    /// <c>UpdateIfNotModified</c> file the player edited, which was kept).
+    /// <c>UpdateIfNotModified</c> file the player edited, which was kept), and for each file of the installed release that this
+    /// one no longer lists and that was deleted or kept because the player changed it.
     /// </summary>
     public IReadOnlyDictionary<string, FileDecision> Decisions { get; init; } = new Dictionary<string, FileDecision>();
 

@@ -153,10 +153,10 @@ public sealed class PatchPlannerTests : IDisposable
     }
 
     [Fact]
-    public async Task Plan_RenamedFile_NoTombstone_OldPathNotRead()
+    public async Task Plan_RenamedFile_NoTombstone_OldPathIsReused()
     {
-        // Exact mode without a tombstone: a.bin is no longer in the managed set, so it is never read, even though the
-        // previous install managed it. Everything is fetched.
+        // Exact mode without a tombstone: the previous install managed a.bin, so its bytes are reused. It is not deleted:
+        // neither the state nor the release names a channel.
         var content = TestTrees.Random(30_000, 4);
         _fx.Tree.Add("b/a2.bin", content);
         var release = await Release("2.0.0");
@@ -166,9 +166,8 @@ public sealed class PatchPlannerTests : IDisposable
         var local = await Index(release, state);
         var plan = PatchPlanner.Plan(release, local, StagingSnapshot.Empty, state, new PlannerOptions());
 
-        Assert.DoesNotContain(local.Files, f => f.Path == "a.bin");
-        Assert.All(plan.Staged.Single().Slots, s => Assert.Equal(SlotSource.Remote, s.Source));
-        Assert.Equal(0, plan.Summary.BytesFromLocal);
+        Assert.All(plan.Staged.Single().Slots, s => Assert.Equal(SlotSource.Local, s.Source));
+        Assert.Equal(content.Length, plan.Summary.BytesFromLocal);
         Assert.Empty(plan.Deletes);
     }
 

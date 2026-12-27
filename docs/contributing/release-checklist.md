@@ -68,7 +68,8 @@ Decisions taken during implementation. Checked ones were approved by the owner o
       `MinimumChannelSequence` when it sets one (see the
       [threat model](../signing-and-keys.md#threat-model)). The owner accepted this residual risk.
 - [x] **Spec amendments** (in the maintainers' internal spec): D7 (what the client may delete:
-      tombstones in scope, carried forward, and files blocking a new managed path, each only while it is what
+      tombstones in scope, carried forward, files blocking a new managed path, and files of the same channel that the
+      release no longer lists, each only while it is what
       the client installed), D13 (the `files` and `versions`
       subcommands, `init --quickstart` and `--clear-credentials`) and D8 (the
       `IFormatPlugin` contract, stored-bytes unit identity, format chunks up to 4 MiB, frozen tiling).
