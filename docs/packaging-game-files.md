@@ -20,7 +20,8 @@ The first row suits most games. ModernUO client packs work this way: a pack is 1
 were 0.06 MB and 2.5 MB ([measurements](game-updates.md)).
 
 Leave data uncompressed only where disk space does not matter or the file is small. ChunkFerry compresses every download
-itself, so uncompressed files do not make downloads bigger.
+itself, so leaving out LZ4 or zip does not make downloads bigger. Raw sound and pictures are different: they need their own formats, see
+[preparing assets](preparing-assets.md).
 
 ## Rules for your build tools
 
