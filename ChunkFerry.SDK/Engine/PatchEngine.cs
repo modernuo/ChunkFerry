@@ -641,11 +641,9 @@ internal sealed class PatchEngine
     /// </summary>
     private PlannerOptions PlannerOptions(bool restoreModified)
     {
-        var configured = _options.Planner;
-        var fetch = configured.Fetch;
+        var fetch = _options.Planner.Fetch;
         return new PlannerOptions
         {
-            FormatStrategies = configured.FormatStrategies,
             RestoreLocallyModified = restoreModified,
             Fetch = new FetchPlannerOptions
             {

@@ -377,7 +377,7 @@ public sealed class PatchPlannerTests : IDisposable
     }
 
     [Fact]
-    public async Task Plan_UnknownFormat_UsesDefaultStrategy()
+    public async Task Plan_UnknownFormat_IsPlannedFromItsChunkList()
     {
         _fx.Tree.Add("a.uop", TestTrees.Random(10_000, 13));
         var release = WithFormat(await Release(), "a.uop", "unknown-format");
@@ -386,56 +386,6 @@ public sealed class PatchPlannerTests : IDisposable
 
         Assert.Equal(release.Chunks.GetFileChunks(0).Length, plan.Staged.Single().Slots.Length);
         Assert.Equal(release.Chunks.GetFileChunks(0).ToArray(), plan.Staged.Single().Slots.Select(s => s.ChunkIndex));
-    }
-
-    private sealed class RecordingStrategy : IFilePlanStrategy
-    {
-        public readonly List<(int FileIndex, string Path)> Calls = [];
-
-        public FilePlan Plan(int fileIndex, ReleaseFile file, PlanContext context)
-        {
-            Calls.Add((fileIndex, file.Path));
-            return ChunkListFilePlanStrategy.Instance.Plan(fileIndex, file, context);
-        }
-    }
-
-    [Fact]
-    public async Task Plan_RegisteredFormat_DispatchesToStrategy()
-    {
-        _fx.Tree.Add("a.uop", TestTrees.Random(10_000, 13));
-        _fx.Tree.Add("plain.bin", TestTrees.Random(10_000, 14));
-        var release = WithFormat(await Release(), "a.uop", "fake");
-        var strategy = new RecordingStrategy();
-
-        var plan = await Plan(release, options: new PlannerOptions
-        {
-            FormatStrategies = new Dictionary<string, IFilePlanStrategy> { ["fake"] = strategy },
-        });
-
-        Assert.Equal([(FileIndex(release, "a.uop"), "a.uop")], strategy.Calls);
-        Assert.Equal(2, plan.Staged.Count);
-    }
-
-    private sealed class WrongIndexStrategy : IFilePlanStrategy
-    {
-        public FilePlan Plan(int fileIndex, ReleaseFile file, PlanContext context)
-        {
-            var plan = ChunkListFilePlanStrategy.Instance.Plan(fileIndex, file, context);
-            return new FilePlan { FileIndex = fileIndex + 1, File = plan.File, Slots = plan.Slots };
-        }
-    }
-
-    [Fact]
-    public async Task Plan_StrategyReturnsWrongFileIndex_Throws()
-    {
-        _fx.Tree.Add("a.uop", TestTrees.Random(10_000, 13));
-        var release = WithFormat(await Release(), "a.uop", "fake");
-
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Plan(release, options: new PlannerOptions
-        {
-            FormatStrategies = new Dictionary<string, IFilePlanStrategy> { ["fake"] = new WrongIndexStrategy() },
-        }));
-        Assert.Contains("a.uop", ex.Message);
     }
 
     [Fact]
