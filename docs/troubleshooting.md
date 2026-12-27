@@ -75,7 +75,8 @@ credentials, then run the same command again:
 
 - `publish` resumes: objects that are already uploaded are skipped, and `channel.json` still points at the previous
   version until the upload completes.
-- `patch` resumes: chunks it already downloaded and verified are kept.
+- `patch` resumes: chunks it already downloaded and verified are kept. If it was killed, about the last 16 MiB or
+  2 seconds may be downloaded again.
 
 `network.cdnError` is different: the host answered, but not with the bytes asked for. See
 [server ignores ranges](#server-ignores-ranges).
@@ -169,7 +170,8 @@ Every step is resumable, so after a crash, a power cut or a killed process you r
 
 - **`patch`**: downloaded chunks are verified and kept under `.chunkferry/staging/` in the install, and the switch to
   the new files is driven by a journal (`.chunkferry/journal.json`). The next run first finishes or undoes a
-  half-applied update (the `patch: recovering` step), then downloads only what is still missing. No file is left
+  half-applied update (the `patch: recovering` step), then downloads only what is still missing (about the last 16 MiB
+  or 2 seconds before the crash may be downloaded again). No file is left
   half old, half new. Do not delete `.chunkferry/` while an update is pending: it holds that journal.
 - **`publish`**: run `chunkferry publish` again. A bare `publish` picks up a version whose publish failed or was
   interrupted, skips objects that are already uploaded, and writes `channel.json` last, so players never see a
