@@ -432,8 +432,8 @@ public sealed class ReleaseService : IReleaseService
                     // The replaced channel.json has a higher sequence than this workspace ever wrote: it came from elsewhere.
                     if (channelSequence > lastSequence + 1)
                         warnings.Add(new ServiceWarning("publish.unknownLiveVersion",
-                            $"The release {channel}/{version} replaces was not published from this workspace, so files it dropped may stay on " +
-                            "players' PCs. Keep the workspace's channels folder between builds; to fix this release, restore that folder, " +
+                            $"The release {channel}/{version} replaces was not published from this workspace, so it has no delete entries for " +
+                            "files that were dropped since. Players who update from the channel still lose them; installs by version number keep them. Keep the workspace's channels folder between builds; to fix this release, restore that folder, " +
                             "then build and publish a new version."));
                 }
             }

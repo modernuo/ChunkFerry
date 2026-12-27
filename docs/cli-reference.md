@@ -813,7 +813,7 @@ the field to fix. Both are exit 3.
 | `key.backupBesideKey` | `key export`: the backup is in the same folder as the key, so both can be lost together. |
 | `patch.warning` | A patch warning the SDK reported without a code. |
 | `publish.copyFailed` | Bundles of a republished version could not be copied on the remote, so they were uploaded from this PC. |
-| `publish.unknownLiveVersion` | The release being replaced was not published from this workspace, so `build` could not list the files that were deleted since; they may stay on players' PCs. Keep the workspace's `channels/` folder between builds. |
+| `publish.unknownLiveVersion` | The release being replaced was not published from this workspace, so `build` could not list the files that were deleted since. Clients that update from the channel delete them anyway; installs by version number keep them. Keep the workspace's `channels/` folder between builds. |
 | `publish.updatePackSkipped` | No update pack could be made from an earlier version (its folder is damaged or in use); players on it download more. |
 | `quickstart.buildReused` | The version was already built; quickstart reused it. |
 | `quickstart.keyReused` | The signing key already existed; quickstart reused it. |

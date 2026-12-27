@@ -354,7 +354,8 @@ codes and their meanings are in the [exit-code table](cli-reference.md#exit-code
 prompts off; a missing input is then exit 2 or 3 instead of a question.
 
 **Keep the workspace's `channels/` folder between CI runs**, for example on a disk that stays or in storage that each run
-restores and saves again. In a fresh copy without it, deleted files stay on players' PCs, and `publish` warns with
+restores and saves again. Without it, a release has no delete entries for files you removed: players who update from the
+channel still lose them, installs by version number keep them. `publish` then warns with
 `publish.unknownLiveVersion`. What needs which part:
 
 | Under `channels/<channel>/` | Needed for |

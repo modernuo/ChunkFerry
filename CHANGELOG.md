@@ -185,7 +185,7 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   `verify`, which run the SDK exactly as a launcher would. They fail closed: `--trusted-key` is required unless
   `--allow-unsigned` is given, and `--channel-id` pins the expected channel.
 - `publish` warns (`publish.unknownLiveVersion`) when the live release was not published from this workspace, for example on a
-  build server that starts from a fresh copy: files deleted since then would stay on players' PCs.
+  build server that starts from a fresh copy: files deleted since then would stay in installs made by version number.
 - Versions only go forward. `republish <version> --as <new version>` takes back a release: it publishes the files of an
   earlier version as a new one, deletes what later versions added, and copies bundles inside the bucket instead of uploading
   them again. `publish` refuses a version that was live before (`publish.wasLive`).
