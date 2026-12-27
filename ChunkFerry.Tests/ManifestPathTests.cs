@@ -7,8 +7,37 @@ public class ManifestPathTests
     [Fact]
     public void IsValid_LimitsTheLength()
     {
-        Assert.True(ManifestPath.IsValid(new string('a', ManifestPath.MaxLength), out _));
-        Assert.False(ManifestPath.IsValid(new string('a', ManifestPath.MaxLength + 1), out _));
+        var folders = string.Concat(Enumerable.Repeat(new string('a', 127) + "/", ManifestPath.MaxLength / 128));
+        Assert.True(ManifestPath.IsValid(folders[..^1] + "b", out _));
+        Assert.False(ManifestPath.IsValid(folders + "b", out _));
+    }
+
+    [Theory]
+    [InlineData("a", 255)]
+    [InlineData("\u6F22", 85)] // three bytes each: fine on Windows, too long for most Linux file systems
+    public void IsValid_LimitsEachName(string letter, int most)
+    {
+        var name = string.Concat(Enumerable.Repeat(letter, most));
+        Assert.True(ManifestPath.IsValid($"{name}/{name}", out _));
+        Assert.False(ManifestPath.IsValid(name + letter, out _));
+        Assert.False(ManifestPath.IsValid($"data/{name}{letter}/x", out var reason));
+        Assert.Contains("255 bytes", reason);
+    }
+
+    [Fact]
+    public void Resolve_AShortNameOfTheStateFolder_Refused()
+    {
+        var root = Directory.CreateTempSubdirectory("chunkferry_short_").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, ".chunkferry"));
+            if (!Directory.Exists(Path.Combine(root, "CHUNKF~1"))) Assert.Skip("No short names on this volume.");
+            Assert.Throws<UnsafeManifestPathException>(() => ManifestPath.Resolve(root, "CHUNKF~1/state.json"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     [Theory]
@@ -50,6 +79,7 @@ public class ManifestPathTests
     [InlineData("x/FILE.PSTMP")]
     [InlineData(".chunkferry/state.json")]
     [InlineData(".ChunkFerry/x")]
+    [InlineData(".chun\u212Aferry/x")] // the Kelvin sign: a plain K once normalized
     [InlineData(".chunkferry")]
     public void IsValid_RejectsHostile(string path)
     {

@@ -736,7 +736,7 @@ internal sealed class StagingArea : IAsyncDisposable
     {
         var path = Path.Combine(dir, MarkerFileName);
         var tmp = path + ".tmp";
-        await using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, true))
+        await using (var stream = TempFile.Create(tmp, async: true))
         {
             await JsonSerializer.SerializeAsync(stream, marker, StagingJsonContext.Default.StagingMarker, ct).ConfigureAwait(false);
             await stream.FlushAsync(ct).ConfigureAwait(false);

@@ -191,6 +191,13 @@ Chunk transforms will be added this way. Each gets its own `transform` value and
 the three parameter bytes belong to it. Value 1 is never valid in a file (the SDK uses it in memory). A chunk's SHA-256 is always
 of its original bytes, so installed files stay exactly what was published.
 
+## File paths
+
+Paths in a manifest are relative and use `/`. A client refuses the whole release if one of them has an empty, `.` or `..`
+part, a control character or one of ``\ : * ? " < > | % #``, a part that ends with a dot or space, a Windows device name such as
+`CON`, the reserved `.chunkferry` folder or `.pstmp` ending, more than 1024 characters, or a file or folder name over 255 bytes
+in UTF-8 (the limit of most Linux file systems). Two paths may not differ only in letter case or Unicode normalization.
+
 ## Compatibility rules
 
 - `fastcdc-v1` boundaries, the `uop-v1` / `uopack-v1` tilings and Detect rules, and the `chunks.bin.zst` v1 layout are

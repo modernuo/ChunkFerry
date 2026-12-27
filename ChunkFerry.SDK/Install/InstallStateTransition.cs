@@ -57,8 +57,20 @@ internal static class InstallStateTransition
             UpdatedUtc = nowUtc,
             ChannelId = release.ChannelSequence is null ? previous.ChannelId : release.ChannelId,
             ChannelSequence = release.ChannelSequence ?? previous.ChannelSequence,
+            OtherChannels = OtherChannels(previous, release),
             ManagedFiles = managed,
             OriginalHashes = hashes,
         };
+    }
+
+    private static IReadOnlyDictionary<string, long>? OtherChannels(InstallState previous, LoadedRelease release)
+    {
+        if (release.ChannelSequence is null || previous.ChannelSequence is not { } sequence
+            || string.Equals(release.ChannelId, previous.ChannelId, StringComparison.Ordinal))
+            return previous.OtherChannels;
+        var others = (previous.OtherChannels ?? new Dictionary<string, long>())
+            .Where(c => c.Key != release.ChannelId && c.Key != previous.ChannelId).ToList();
+        others.Add(new(previous.ChannelId!, sequence));
+        return others.TakeLast(InstallState.MaxOtherChannels).ToDictionary(StringComparer.Ordinal);
     }
 }

@@ -4,6 +4,7 @@ using System.Text;
 using ChunkFerry.Common.Hashing;
 using ChunkFerry.Common.Manifest;
 using ChunkFerry.Common.Release;
+using ChunkFerry.SDK.Internal;
 
 namespace ChunkFerry.SDK.Index;
 
@@ -147,7 +148,7 @@ internal sealed class ChunkCache
         var tmp = path + ".tmp";
         try
         {
-            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024))
+            using (var fs = TempFile.Create(tmp, 64 * 1024))
             {
                 using var sha = SHA256.Create();
                 using (var hashed = new CryptoStream(fs, sha, CryptoStreamMode.Write, leaveOpen: true))

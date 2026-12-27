@@ -388,6 +388,9 @@ and keeps its lock, journal, state and hash cache in `.chunkferry/`. Use a per-u
 `%LOCALAPPDATA%\YourShard` on Windows or `~/.local/share/yourshard` on Linux, not `Program Files`. The disk-space
 check applies to that volume.
 
+Do not run the launcher as administrator (or root) on a folder that other users can write to. They could swap files or folders
+while an update is applied, and have the launcher write somewhere else with its rights.
+
 ## Updating the launcher itself
 
 `PatchAsync` cannot replace the running launcher, so the launcher needs its own update step. Run it first, before the game

@@ -61,7 +61,7 @@ internal static partial class CommitJournalStore
         Directory.CreateDirectory(InstallLayout.StateDir(installRoot));
         var path = InstallLayout.JournalPath(installRoot);
         var tmp = path + ".tmp";
-        await using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, true))
+        await using (var stream = TempFile.Create(tmp, async: true))
         {
             await JsonSerializer.SerializeAsync(stream, journal, CommitJournalJsonContext.Default.CommitJournal, ct)
                 .ConfigureAwait(false);

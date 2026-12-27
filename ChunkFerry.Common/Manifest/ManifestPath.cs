@@ -24,6 +24,11 @@ public static class ManifestPath
     /// <summary>The longest path accepted, in characters.</summary>
     public const int MaxLength = 1024;
 
+    /// <summary>The longest file or folder name accepted, in UTF-8 bytes: the limit of common Linux and macOS file systems.</summary>
+    internal const int MaxSegmentBytes = 255;
+
+    private const string StateDirectory = ".chunkferry";
+
     /// <summary>
     /// Compares paths as the least strict file system would: equal when they differ only in letter case or in Unicode
     /// normalization (macOS sees a composed and a decomposed accent as the same name).
@@ -54,7 +59,7 @@ public static class ManifestPath
 
     /// <summary>
     /// Checks a manifest-relative path: '/'-separated, no empty/"."/".." segments, no '\', ':' or
-    /// control characters, no reserved device names, no trailing dot or space, not rooted.
+    /// control characters, no reserved device names, no trailing dot or space, no name over 255 UTF-8 bytes, not rooted.
     /// </summary>
     public static bool IsValid(string? relativePath, out string? reason)
     {
@@ -88,11 +93,13 @@ public static class ManifestPath
         var first = true;
         foreach (var segment in relativePath.Split('/'))
         {
-            if (first && segment.Equals(".chunkferry", StringComparison.OrdinalIgnoreCase))
+            if (first && PortableComparer.Equals(segment, StateDirectory))
             { reason = "uses the reserved '.chunkferry' directory"; return false; }
             first = false;
             if (segment.EndsWith(".pstmp", StringComparison.OrdinalIgnoreCase))
             { reason = "segment ends with the reserved '.pstmp' suffix"; return false; }
+            if (System.Text.Encoding.UTF8.GetByteCount(segment) > MaxSegmentBytes)
+            { reason = $"has a file or folder name longer than {MaxSegmentBytes} bytes in UTF-8"; return false; }
             if (segment.Length == 0) { reason = "contains an empty segment"; return false; }
             if (segment == "." || segment == "..") { reason = $"contains a '{segment}' segment"; return false; }
 
@@ -123,6 +130,11 @@ public static class ManifestPath
         var prefix = root.EndsWith(System.IO.Path.DirectorySeparatorChar) ? root : root + System.IO.Path.DirectorySeparatorChar;
         if (!full.StartsWith(prefix, StringComparison.Ordinal))
             throw new UnsafeManifestPathException(relativePath, "resolves outside the install root");
+        // Windows expands an existing short name such as CHUNKF~1.
+        var name = full.AsSpan(prefix.Length);
+        var end = name.IndexOf(System.IO.Path.DirectorySeparatorChar);
+        if ((end < 0 ? name : name[..end]).Equals(StateDirectory, StringComparison.OrdinalIgnoreCase))
+            throw new UnsafeManifestPathException(relativePath, "resolves into the reserved '.chunkferry' directory");
 
         return full;
     }
