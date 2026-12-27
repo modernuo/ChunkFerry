@@ -211,9 +211,9 @@ Pass a `CancellationToken` and cancel it when the player clicks Cancel or closes
 - **Resume** is a re-run: call `PatchAsync` again with the same release and it keeps what was already downloaded and
   verified, downloading only the rest (`BytesResumed` says how much was kept). Staging progress is checkpointed
   every 16 MiB or 2 seconds of staged data and again when a cooperative cancel arrives, so a cancel keeps everything
-  downloaded so far and a killed process or a power cut loses at most the last window. Staged data belongs to one
-  release: if the channel moved to a newer release in the meantime, the next patch to it starts staging afresh (it
-  still reuses the player's existing files).
+  downloaded so far and a killed process or a power cut loses only about the last 16 MiB or 2 seconds. Staged data
+  belongs to one release: if the channel moved to a newer release in the meantime, the next patch to it starts staging
+  afresh (it still reuses the player's existing files).
 - **Once the commit has started** (the journal `.chunkferry/journal.json` is written), cancellation is ignored and the
   commit runs to completion in this run. If the process dies during the commit, the next `PatchAsync`, `RepairAsync`
   or `ScanAsync` finishes it first, so no file is left half old, half new. `VerifyAsync` refuses an install with a
@@ -461,7 +461,7 @@ else as a generic failure.
 | `InsufficientDiskSpaceException` (`Required`, `Available`) | Not enough disk space; nothing was downloaded. | 1 |
 | `PendingCommitException` | An interrupted update could not be finished (a file is in use); close the game and run again. | 1 |
 | `InstallPathConflictException` | A file or folder in the install blocks a path of the release; remove or rename it. | 1 |
-| `UnsafeInstallPathException` | A symlink or junction sits where ChunkFerry writes (for example `.chunkferry`); show the message. Nothing was changed. | 1 |
+| `UnsafeInstallPathException` | A symlink or junction sits where ChunkFerry writes (for example `.chunkferry` or a file in it); show the message. Nothing was changed. | 1 |
 | `UnsafeCommitJournalException` | A pending journal deletes a path outside the managed files, so it is not applied; show the message. Nothing was changed. | 1 |
 | `DirectoryNotFoundException` | `ScanAsync`, `RepairAsync` or `VerifyAsync` on a folder that does not exist: offer an install instead. | 1 |
 | `ArgumentException` from `ParseTrustedKeys` (bad key), or from the `ChunkFerryClient` constructor with `ParamName` `TrustedKeys` (`RequireSignature`, the default, with no key) | A launcher configuration bug: no valid trusted key. Do not patch. | 3, as the CLI's `trust.keyInvalid` (the sample maps both cases to 3) |

@@ -343,7 +343,7 @@ public sealed class PatchPlannerTests : IDisposable
 
         var plan = await Plan(release);
 
-        Assert.Equal(UpdateStrategy.HashCheck, release.Manifest.Files.Single().Strategy); // a real file, not a tombstone
+        Assert.Equal(UpdateStrategy.Delta, release.Manifest.Files.Single().Strategy); // a real file, not a tombstone
         Assert.Equal(FileDecision.Stage, plan.Decisions["empty.bin"]);
         var file = plan.Staged.Single();
         Assert.Empty(file.Slots);
@@ -351,8 +351,33 @@ public sealed class PatchPlannerTests : IDisposable
         Assert.Equal(0, plan.Summary.RequestCount);
     }
 
+    /// <summary>The three plain strategies are one policy: old manifests and owner choices with any of them update the same way.</summary>
     [Fact]
-    public async Task Plan_UnknownFormat_UsesDefaultStrategy()
+    public async Task Plan_PlainStrategies_GiveTheSamePlan()
+    {
+        var v1 = TestTrees.Random(60_000, 21);
+        _fx.Tree.Add("a.bin", v1.Concat(TestTrees.Random(2_000, 22)).ToArray());
+        var release = await Release();
+        Put("a.bin", v1);
+        var state = new InstallState { ManagedFiles = ["a.bin"] };
+
+        var plans = new List<PatchPlan>();
+        foreach (var strategy in new[] { UpdateStrategy.Delta, UpdateStrategy.HashCheck, UpdateStrategy.AlwaysCompressed })
+        {
+            var labelled = release with
+            {
+                Manifest = release.Manifest with { Files = [.. release.Manifest.Files.Select(f => f with { Strategy = strategy })] },
+            };
+            plans.Add(await Plan(labelled, state));
+        }
+
+        Assert.True(plans[0].Summary.BytesFromLocal > 0);
+        Assert.All(plans, p => Assert.Equal(plans[0].Summary, p.Summary));
+        Assert.All(plans, p => Assert.Equal(plans[0].Staged.Single().Slots, p.Staged.Single().Slots));
+    }
+
+    [Fact]
+    public async Task Plan_UnknownFormat_IsPlannedFromItsChunkList()
     {
         _fx.Tree.Add("a.uop", TestTrees.Random(10_000, 13));
         var release = WithFormat(await Release(), "a.uop", "unknown-format");
@@ -361,56 +386,6 @@ public sealed class PatchPlannerTests : IDisposable
 
         Assert.Equal(release.Chunks.GetFileChunks(0).Length, plan.Staged.Single().Slots.Length);
         Assert.Equal(release.Chunks.GetFileChunks(0).ToArray(), plan.Staged.Single().Slots.Select(s => s.ChunkIndex));
-    }
-
-    private sealed class RecordingStrategy : IFilePlanStrategy
-    {
-        public readonly List<(int FileIndex, string Path)> Calls = [];
-
-        public FilePlan Plan(int fileIndex, ReleaseFile file, PlanContext context)
-        {
-            Calls.Add((fileIndex, file.Path));
-            return ChunkListFilePlanStrategy.Instance.Plan(fileIndex, file, context);
-        }
-    }
-
-    [Fact]
-    public async Task Plan_RegisteredFormat_DispatchesToStrategy()
-    {
-        _fx.Tree.Add("a.uop", TestTrees.Random(10_000, 13));
-        _fx.Tree.Add("plain.bin", TestTrees.Random(10_000, 14));
-        var release = WithFormat(await Release(), "a.uop", "fake");
-        var strategy = new RecordingStrategy();
-
-        var plan = await Plan(release, options: new PlannerOptions
-        {
-            FormatStrategies = new Dictionary<string, IFilePlanStrategy> { ["fake"] = strategy },
-        });
-
-        Assert.Equal([(FileIndex(release, "a.uop"), "a.uop")], strategy.Calls);
-        Assert.Equal(2, plan.Staged.Count);
-    }
-
-    private sealed class WrongIndexStrategy : IFilePlanStrategy
-    {
-        public FilePlan Plan(int fileIndex, ReleaseFile file, PlanContext context)
-        {
-            var plan = ChunkListFilePlanStrategy.Instance.Plan(fileIndex, file, context);
-            return new FilePlan { FileIndex = fileIndex + 1, File = plan.File, Slots = plan.Slots };
-        }
-    }
-
-    [Fact]
-    public async Task Plan_StrategyReturnsWrongFileIndex_Throws()
-    {
-        _fx.Tree.Add("a.uop", TestTrees.Random(10_000, 13));
-        var release = WithFormat(await Release(), "a.uop", "fake");
-
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Plan(release, options: new PlannerOptions
-        {
-            FormatStrategies = new Dictionary<string, IFilePlanStrategy> { ["fake"] = new WrongIndexStrategy() },
-        }));
-        Assert.Contains("a.uop", ex.Message);
     }
 
     [Fact]

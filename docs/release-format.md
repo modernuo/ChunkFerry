@@ -61,6 +61,7 @@ Compact, source-generated JSON (`ReleaseManifest`, `ChunkFerry.Common/Release/Re
 | `chunkTable` | `path`, `size`, `sha256`, `chunkCount` and `rawSize` of `chunks.bin.zst`. Size and hash are of the compressed file and are checked first; `rawSize` is the exact decompressed size. |
 | `bundles` | `path` and `size` of each bundle, in index order, and `version` when it belongs to an earlier release ([below](#bundles-of-earlier-releases)). |
 | `files` | Per file: `path`, `size`, `sha256`, `strategy`, optional `format` (plugin id), strategy-override flag, and `executable` ([below](#executable-files)). Index *i* matches file list *i* in `chunks.bin.zst`. |
+| `files[].strategy` | `Delta`, `CreateOnly`, `UpdateIfNotModified` or `Delete`. `AlwaysCompressed` and `HashCheck` are also valid and mean the same as `Delta`; `build` writes them only when the owner chose them. |
 | `managed` | Required. The managed set: exact (only listed files) or glob `include`/`exclude` rules. |
 | `metadata` | Optional string map for the owner. |
 | `requires` | Optional. [Features](#required-features) a client must know to install the release. |

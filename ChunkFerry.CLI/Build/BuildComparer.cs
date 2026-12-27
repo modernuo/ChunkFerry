@@ -35,8 +35,6 @@ public sealed class FileComparisonEntry
 
     /// <summary>Null if new.</summary>
     public UpdateStrategy? BaseStrategy { get; init; }
-
-    public UpdateStrategy SuggestedStrategy { get; init; }
 }
 
 public sealed class BuildComparisonResult
@@ -112,8 +110,7 @@ public sealed class BuildComparer
                         CurrentHash = currentHash,
                         BaseHash = baseFile.Sha256,
                         ChangeType = FileChangeType.Unchanged,
-                        BaseStrategy = baseFile.Strategy,
-                        SuggestedStrategy = baseFile.Strategy
+                        BaseStrategy = baseFile.Strategy
                     });
                 }
                 else
@@ -126,8 +123,7 @@ public sealed class BuildComparer
                         CurrentHash = currentHash,
                         BaseHash = baseFile.Sha256,
                         ChangeType = FileChangeType.Modified,
-                        BaseStrategy = baseFile.Strategy,
-                        SuggestedStrategy = SuggestStrategy(relativePath, fileInfo.Length, baseFile.Strategy)
+                        BaseStrategy = baseFile.Strategy
                     });
                 }
             }
@@ -141,8 +137,7 @@ public sealed class BuildComparer
                     CurrentHash = currentHash,
                     BaseHash = null,
                     ChangeType = FileChangeType.New,
-                    BaseStrategy = null,
-                    SuggestedStrategy = SuggestStrategyForNew(relativePath, fileInfo.Length)
+                    BaseStrategy = null
                 });
             }
         }
@@ -160,8 +155,7 @@ public sealed class BuildComparer
                     CurrentHash = null,
                     BaseHash = baseFile.Sha256,
                     ChangeType = FileChangeType.Deleted,
-                    BaseStrategy = baseFile.Strategy,
-                    SuggestedStrategy = UpdateStrategy.Delete
+                    BaseStrategy = baseFile.Strategy
                 });
             }
         }
@@ -169,38 +163,6 @@ public sealed class BuildComparer
         _progress?.Report($"Comparison complete: {result.NewFiles.Count} new, {result.ModifiedFiles.Count} modified, {result.DeletedFiles.Count} deleted, {result.UnchangedFiles.Count} unchanged");
 
         return result;
-    }
-
-    private static UpdateStrategy SuggestStrategy(string path, long size, UpdateStrategy? baseStrategy)
-    {
-        if (baseStrategy == UpdateStrategy.CreateOnly ||
-            baseStrategy == UpdateStrategy.UpdateIfNotModified)
-        {
-            return baseStrategy.Value;
-        }
-
-        return SuggestStrategyForNew(path, size);
-    }
-
-    private static UpdateStrategy SuggestStrategyForNew(string path, long size)
-    {
-        var ext = Path.GetExtension(path).ToLowerInvariant();
-
-        // Already-compressed media gains nothing from delta.
-        if (IsCompressedMedia(ext))
-            return UpdateStrategy.AlwaysCompressed;
-
-        if (size < 64 * 1024)
-            return UpdateStrategy.HashCheck;
-
-        return UpdateStrategy.Delta;
-    }
-
-    private static bool IsCompressedMedia(string ext)
-    {
-        return ext is ".mp3" or ".ogg" or ".flac" or ".mp4" or ".webm" or ".avi" or ".mkv"
-            or ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp"
-            or ".zip" or ".7z" or ".rar" or ".gz" or ".zst" or ".xz";
     }
 
     private static async Task<string> ComputeHashAsync(string filePath, CancellationToken cancellationToken)

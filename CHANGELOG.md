@@ -109,10 +109,12 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
 
 - Downloads are verified and staged in `.chunkferry/staging/` inside the install folder. Staging progress is saved
   every 16 MiB or 2 seconds and when the update is cancelled, so running the patch again downloads only what is
-  missing. A killed process or a power cut loses at most the last 16 MiB or 2 seconds of downloads.
+  missing. A killed process or a power cut loses only about the last 16 MiB or 2 seconds of downloads.
+- All staged data is flushed to disk before the commit starts, also when nothing had to be downloaded.
 - Files are replaced by renames listed first in a commit journal (`.chunkferry/journal.json`). If the process dies
   during the commit, the next run finishes it first, so no file is left half old and half new.
-- Before downloading, the client checks that the disk has room for the staged data plus 64 MiB.
+- Before downloading, the client checks that the disk has room for the staged data plus 64 MiB. On Windows and Linux an
+  interrupted update counts only the space its files really take.
 - Failed requests are retried with exponential backoff and jitter (at most 30 seconds between tries). The download gives
   up after 5 rounds in a row that deliver nothing, so a slow or dropping link can still finish a large patch.
 - A stalled response counts as failed after 30 seconds without data (`HttpStorageProvider.IdleTimeout`). Redirects are
@@ -124,6 +126,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   directory fsync.
 - An install lock keeps two patchers out of the same folder. On Windows, files held open by the running game are
   reported before anything is changed.
+- An update is refused when a symbolic link or junction sits inside `.chunkferry/`, so the client cannot be led to write
+  outside the install folder.
 
 #### Managed set and repair
 
@@ -132,8 +136,10 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   apart from the client's own `.chunkferry/` folder, so player settings and override files survive every update.
 - Manifest paths are validated before use: no `..`, absolute or drive paths, alternate data streams or reserved
   device names, nothing longer than 1,024 characters, and nothing that resolves outside the install folder. One bad path rejects the whole manifest.
-- Per-file update strategies: `Delta`, `AlwaysCompressed` and `HashCheck`, plus `CreateOnly` and
-  `UpdateIfNotModified` for files the player may edit.
+- Per-file update strategies: `Delta` for every file by default, plus `CreateOnly` and `UpdateIfNotModified` for files
+  the player may edit. `AlwaysCompressed` and `HashCheck` are still accepted and mean the same as `Delta`.
+  `ReleaseBuildOptions.MinDeltaSize`, `ReleaseBuildOptions.CompressedMediaExtensions` and the workspace setting
+  `minDeltaSize` never changed what players download and are gone; an old workspace file that has it still loads.
 - Files removed from a release are deleted from players' installs, also when a player skips versions, and the
   folders those deletes empty are removed. Only files the client installed itself and that are unchanged since are
   deleted; a file the player edited or added is kept, also when they edit it while the update is downloading.
@@ -176,6 +182,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
 - Publish credentials come from the `CHUNKFERRY_S3_*` environment variables or a stored credentials file
   (DPAPI-encrypted on Windows, `0600` on Linux and macOS). S3 uploads use a built-in request signer, with no AWS SDK
   dependency.
+- Temporary AWS credentials work too (`CHUNKFERRY_S3_SESSION_TOKEN`), so a GitHub Actions role can publish without stored
+  AWS keys. If they expire during a publish, the error says so.
 - Global `--json` output with stable error and warning codes, and documented exit codes. See the
   [CLI reference](docs/cli-reference.md) and [troubleshooting](docs/troubleshooting.md).
 

@@ -9,17 +9,17 @@ namespace ChunkFerry.Common.Manifest;
 public enum UpdateStrategy
 {
     /// <summary>
-    /// Delta-patch from CDC chunks; for large files that change partially.
+    /// Update the file whenever it differs, downloading only the chunks the player does not have. The default.
     /// </summary>
     Delta,
 
     /// <summary>
-    /// Always download the whole compressed file; for media where deltas do not help.
+    /// Same as <see cref="Delta"/>. Kept so that manifests and settings that name it stay valid.
     /// </summary>
     AlwaysCompressed,
 
     /// <summary>
-    /// Download the whole file when its hash differs; for small files.
+    /// Same as <see cref="Delta"/>. Kept so that manifests and settings that name it stay valid.
     /// </summary>
     HashCheck,
 

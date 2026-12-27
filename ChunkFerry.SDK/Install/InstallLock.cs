@@ -27,7 +27,7 @@ internal sealed class InstallLock : IDisposable
     /// </summary>
     /// <exception cref="InstallLockedException">The lock is held elsewhere.</exception>
     /// <exception cref="DirectoryNotFoundException">The install root does not exist.</exception>
-    /// <exception cref="UnsafeInstallPathException"><c>.chunkferry</c> is a symlink or junction.</exception>
+    /// <exception cref="UnsafeInstallPathException"><c>.chunkferry</c>, or something in it, is a symlink or junction.</exception>
     public static InstallLock Acquire(string installRoot)
     {
         if (!Directory.Exists(installRoot))
@@ -36,16 +36,29 @@ internal sealed class InstallLock : IDisposable
         if (InstallPathGuard.IsLink(InstallLayout.StateDir(installRoot)))
             throw new UnsafeInstallPathException(InstallLayout.StateDirectory, InstallLayout.StateDirectory);
         Directory.CreateDirectory(InstallLayout.StateDir(installRoot));
+        if (InstallPathGuard.IsLink(InstallLayout.LockPath(installRoot)))
+            throw new UnsafeInstallPathException(InstallLayout.StateDirectory + "/lock", InstallLayout.StateDirectory + "/lock");
+        FileStream stream;
         try
         {
-            var stream = new FileStream(InstallLayout.LockPath(installRoot), FileMode.OpenOrCreate,
+            stream = new FileStream(InstallLayout.LockPath(installRoot), FileMode.OpenOrCreate,
                 FileAccess.ReadWrite, FileShare.None, 1, FileOptions.None);
-            return new InstallLock(stream);
         }
         catch (IOException ex) when (IsContention(ex))
         {
             throw new InstallLockedException(installRoot, ex);
         }
+
+        try
+        {
+            InstallPathGuard.EnsureNoLinkInState(installRoot);
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+        return new InstallLock(stream);
     }
 
     // Windows: ERROR_SHARING_VIOLATION (32) / ERROR_LOCK_VIOLATION (33) in the low 16 bits of the HResult.

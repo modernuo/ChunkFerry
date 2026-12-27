@@ -174,8 +174,10 @@ chunkferry files remove <pattern>
 
 Subcommands `chunkferry files set-strategy`, `chunkferry files add` and `chunkferry files remove`. Listing a version's
 files is `status --files <version>`. Patterns are [`GlobPattern`s](#managed-rules); an invalid
-one is exit 2 `files.invalidPattern`. Strategies: `Delta`, `AlwaysCompressed`, `HashCheck` (`Delete` entries come
-only from `build`).
+one is exit 2 `files.invalidPattern`. Strategies: `Delta` (the default: updated whenever it differs), `CreateOnly`
+(installed once, then never changed) and `UpdateIfNotModified` (updated only while the player has not edited it).
+`AlwaysCompressed` and `HashCheck` are still accepted and do the same as `Delta`. `Delete` entries come only from
+`build`.
 
 - `set-strategy` changes the strategy of every matching file in one **built** version (default: the default channel's
   most recently built version). It rewrites that version's `manifest.json.zst` and drops its stale signature: `publish`
@@ -543,9 +545,12 @@ service as `init --quickstart`). It has no `--json` output (exit 2).
 
 Publishing to S3-compatible storage needs an access key and secret. They are looked up in this order:
 
-1. The environment: `CHUNKFERRY_S3_ACCESS_KEY`, `CHUNKFERRY_S3_SECRET_KEY` (and optionally `CHUNKFERRY_S3_ENDPOINT`,
-   `CHUNKFERRY_S3_BUCKET`, `CHUNKFERRY_S3_REGION`, `CHUNKFERRY_S3_PREFIX`, `CHUNKFERRY_S3_PUBLIC_URL`). When any is set,
-   the environment is used alone. This is the CI path, and the recommended one on Linux and macOS.
+1. The environment: `CHUNKFERRY_S3_ACCESS_KEY`, `CHUNKFERRY_S3_SECRET_KEY` (and optionally
+   `CHUNKFERRY_S3_SESSION_TOKEN`, `CHUNKFERRY_S3_ENDPOINT`, `CHUNKFERRY_S3_BUCKET`, `CHUNKFERRY_S3_REGION`,
+   `CHUNKFERRY_S3_PREFIX`, `CHUNKFERRY_S3_PUBLIC_URL`). When any is set, the environment is used alone. This is the CI
+   path, and the recommended one on Linux and macOS. The session token is for
+   [temporary AWS credentials](hosting-aws-s3-cloudfront.md#temporary-credentials); the standard `AWS_*` variables are
+   not read.
 2. The credential store file, written only when you answer yes to the prompt in `publish`:
    - Windows: `%USERPROFILE%\.chunkferry\credentials.protected`, encrypted with DPAPI for the current user.
    - Elsewhere: `$XDG_CONFIG_HOME/chunkferry/credentials.json` (default `~/.config/chunkferry/credentials.json`),
@@ -671,7 +676,7 @@ the field to fix. Both are exit 3.
 | `install.pathConflict` | 1 | A file is in the way of a path the release needs (for example a folder where a file goes). |
 | `install.pendingCommit` | 1 | An update was half-applied and could not be finished; the next run retries it. |
 | `install.unsafeJournal` | 1 | The install's pending commit journal names paths outside the managed set (it was not written for this install); nothing was changed and the journal is kept. |
-| `install.unsafePath` | 1 | A managed path runs through a symbolic link or junction inside the install; refused before anything was staged. |
+| `install.unsafePath` | 1 | A managed path runs through a symbolic link or junction inside the install, or something in `.chunkferry` is one; refused before anything was staged. Delete the link named in the message and run again. |
 | `internal.unexpected` | 1 | An unexpected internal error; `CHUNKFERRY_DEBUG=1` prints the stack trace on stderr. |
 | `key.backupUnreadable` | 4 | `key import`: the password is wrong, or the file is missing, damaged or not a key backup. |
 | `key.exists` | 1 | `key export`, `key import`: the file already exists; pass `--force` to replace it. |

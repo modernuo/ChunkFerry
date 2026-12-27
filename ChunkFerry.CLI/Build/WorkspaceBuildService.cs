@@ -264,7 +264,6 @@ public sealed class WorkspaceBuildService
         var options = new ReleaseBuildOptions
         {
             Chunking = chunking,
-            MinDeltaSize = d.MinDeltaSize,
             CompressionLevel = request.CompressionLevel ?? new ReleaseBuildOptions().CompressionLevel,
             BuildDate = request.BuildDate,
             Managed = managed,

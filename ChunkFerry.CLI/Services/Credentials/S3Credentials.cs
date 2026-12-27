@@ -12,6 +12,10 @@ public sealed class S3Credentials
     public string? Region { get; set; }
     public string? AccessKey { get; set; }
     public string? SecretKey { get; set; }
+
+    /// <summary>Only for temporary credentials (an assumed role, SSO). As secret as <see cref="SecretKey"/>.</summary>
+    public string? SessionToken { get; set; }
+
     public string? Prefix { get; set; }
     public string? PublicUrl { get; set; }
 

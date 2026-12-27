@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using ChunkFerry.Common.Release;
 using ChunkFerry.Common.Chunking;
 using ChunkFerry.SDK.Formats;
@@ -124,4 +126,36 @@ public sealed class DiskSpaceTests : IDisposable
         File.WriteAllText(Path.Combine(_install, "d", "b.bin"), "old");
         DiskSpace.EnsureTargetPathsUsable(_install, plan);
     }
+
+    [Fact]
+    public async Task Preflight_SparsePart_CountsOnlyVerifiedSlots()
+    {
+        var (release, plan) = await FreshInstall();
+        long total = plan.Staged.Sum(f => f.File.Size);
+        await using var area = await StagingArea.OpenAsync(_install, release, Ct);
+        var file = plan.Staged.MaxBy(f => f.Slots.Length)!;
+        using (var part = File.OpenHandle(area.GetStagedPath(file.FileIndex), FileMode.CreateNew, FileAccess.ReadWrite))
+        {
+            if (OperatingSystem.IsWindows()) SetSparse(part);
+            RandomAccess.SetLength(part, file.File.Size);
+        }
+
+        Assert.Equal(total, DiskSpace.RequiredBytes(plan, area));
+
+        // Verified bytes need no more space, whatever a compressing file system reports.
+        file.Slots[0] = file.Slots[0] with { Source = SlotSource.Staged };
+        Assert.Equal(total - file.Slots[0].Length, DiskSpace.RequiredBytes(plan, area));
+    }
+
+    private static void SetSparse(SafeFileHandle handle)
+    {
+        const uint fsctlSetSparse = 0x900C4;
+        if (!DeviceIoControl(handle, fsctlSetSparse, 0, 0, 0, 0, out _, 0))
+            Assert.Skip("The file system has no sparse files.");
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(SafeFileHandle device, uint code, nint input, uint inputSize, nint output,
+        uint outputSize, out uint returned, nint overlapped);
 }

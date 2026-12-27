@@ -739,4 +739,32 @@ public sealed class PatchEngineV2Tests
 
     private static Task<LoadedRelease> Load(ReleaseFixture fx, string version) =>
         ManifestLoader.LoadAsync(fx.Storage, ReleaseFixture.Prefix(version), version, UnsignedManifestVerifier.Instance, None);
+
+    [Fact]
+    public async Task Patch_NothingToDownload_FlushesStagedDataBeforeTheJournal()
+    {
+        using var fx = new ReleaseFixture();
+        var content = TestTrees.Random(50_000, 1);
+        fx.Tree.Add("old/a.bin", content);
+        await fx.BuildAsync("1.0.0");
+        fx.Tree.Add("new/a.bin", content);
+        await fx.BuildAsync("2.0.0", strategyOverrides: [("old/a.bin", UpdateStrategy.Delete)]);
+        var install = fx.Tree.Output("install");
+        var points = new List<string>();
+        PatchEngine Engine(IPatchFaultHook? hook) => new(fx.Storage, new PatchEngineOptions
+        {
+            FreeSpaceProbe = _ => long.MaxValue,
+            FaultHook = hook,
+            StagingCheckpointInterval = TimeSpan.FromHours(1),
+        });
+        await Engine(null).PatchAsync(install, await Load(fx, "1.0.0"), null, None);
+
+        var result = await Engine(new ActionHook((point, _) => { lock (points) points.Add(point); }))
+            .PatchAsync(install, await Load(fx, "2.0.0"), null, None);
+
+        Assert.Empty(result.FetchedChunks);
+        Assert.Equal(content, File.ReadAllBytes(Path.Combine(install, "new", "a.bin")));
+        var checkpoint = points.IndexOf(FaultPoints.Checkpoint);
+        Assert.InRange(checkpoint, points.LastIndexOf(FaultPoints.LocalCopied) + 1, points.IndexOf(FaultPoints.JournalWritten) - 1);
+    }
 }

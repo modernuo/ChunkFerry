@@ -217,6 +217,7 @@ Publishing to a bucket needs its access key and secret. `chunkferry` never write
 for them in this order:
 
 1. **Environment variables**: `CHUNKFERRY_S3_ACCESS_KEY` and `CHUNKFERRY_S3_SECRET_KEY` (and optionally
+   `CHUNKFERRY_S3_SESSION_TOKEN` for [temporary AWS credentials](hosting-aws-s3-cloudfront.md#temporary-credentials),
    `CHUNKFERRY_S3_ENDPOINT`, `CHUNKFERRY_S3_BUCKET`, `CHUNKFERRY_S3_REGION`, `CHUNKFERRY_S3_PREFIX`,
    `CHUNKFERRY_S3_PUBLIC_URL`). When any of them is set, the environment is used alone. Use this in CI, and on Linux
    and macOS.

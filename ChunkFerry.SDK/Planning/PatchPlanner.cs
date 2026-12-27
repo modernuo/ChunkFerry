@@ -60,8 +60,8 @@ internal static class PatchPlanner
     /// <see cref="FileDecision.Stage"/>. A missing file is always staged.</item>
     /// <item>Otherwise <see cref="FileDecision.Stage"/>.</item>
     /// </list>
-    /// "Exists" means present in <paramref name="local"/>. Staged files are planned by the strategy registered for
-    /// their <see cref="ReleaseFile.Format"/>, or <see cref="ChunkListFilePlanStrategy"/>.
+    /// "Exists" means present in <paramref name="local"/>. Staged files are planned from their chunk list,
+    /// whatever their <see cref="ReleaseFile.Format"/>.
     /// </summary>
     /// <exception cref="InstallPathConflictException">A target path collides with an existing file or directory the other way round.</exception>
     public static PatchPlan Plan(LoadedRelease release, LocalChunkIndex local, StagingSnapshot staged, InstallState state, PlannerOptions options)
@@ -76,7 +76,6 @@ internal static class PatchPlanner
         var files = release.Manifest.Files;
         CheckPathConflicts(files, local);
 
-        var context = new PlanContext(release, local, staged);
         var decisions = new Dictionary<string, FileDecision>(files.Count, StringComparer.Ordinal);
         var stagedPlans = new List<FilePlan>();
         var deletes = new List<string>();
@@ -93,17 +92,38 @@ internal static class PatchPlanner
             }
             else if (decision == FileDecision.Stage)
             {
-                var strategy = file.Format is not null && options.FormatStrategies.TryGetValue(file.Format, out var s)
-                    ? s
-                    : ChunkListFilePlanStrategy.Instance;
-                var plan = strategy.Plan(i, file, context);
-                if (plan.FileIndex != i)
-                    throw new InvalidOperationException($"Strategy for '{file.Path}' returned a plan for file {plan.FileIndex}.");
-                stagedPlans.Add(plan);
+                stagedPlans.Add(PlanFile(i, file, release, local, staged));
             }
         }
 
         return Build(release, stagedPlans, deletes, decisions, warnings, options.Fetch);
+    }
+
+    /// <summary>
+    /// One slot per entry of the file's chunk list, sourced <see cref="SlotSource.Staged"/> (snapshot verified) &gt;
+    /// <see cref="SlotSource.Local"/> (in the index) &gt; <see cref="SlotSource.Remote"/>.
+    /// </summary>
+    private static FilePlan PlanFile(int fileIndex, ReleaseFile file, LoadedRelease release, LocalChunkIndex local, StagingSnapshot staged)
+    {
+        var records = release.Chunks.Chunks;
+        var refs = release.Chunks.GetFileChunks(fileIndex);
+        var slots = new Slot[refs.Length];
+        long offset = 0;
+        for (int i = 0; i < refs.Length; i++)
+        {
+            var chunkIndex = refs[i];
+            var record = records[chunkIndex];
+            if (staged.IsSlotVerified(fileIndex, i))
+                slots[i] = new Slot(chunkIndex, offset, record.Length, SlotSource.Staged, default);
+            else if (local.TryFind(record.Hash, out var found) && found.Length == record.Length)
+                slots[i] = new Slot(chunkIndex, offset, record.Length, SlotSource.Local, found);
+            else
+                slots[i] = new Slot(chunkIndex, offset, record.Length, SlotSource.Remote, default);
+            offset += record.Length;
+        }
+        if (offset != file.Size)
+            throw new InvalidReleaseException($"Chunk list of '{file.Path}' covers {offset} bytes, but the file is {file.Size} bytes.");
+        return new FilePlan { FileIndex = fileIndex, File = file, Slots = slots };
     }
 
     /// <summary>

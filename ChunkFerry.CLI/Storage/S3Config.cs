@@ -15,6 +15,9 @@ public sealed class S3Config
 
     public string? SecretKey { get; set; }
 
+    /// <summary>Only for temporary credentials, sent and signed with every request. As secret as <see cref="SecretKey"/>.</summary>
+    public string? SessionToken { get; set; }
+
     public string? Prefix { get; set; }
 
     /// <summary>Required by some S3-compatible providers.</summary>

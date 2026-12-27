@@ -183,9 +183,6 @@ public sealed class ChunkingDefaults
     public int AvgChunkSize { get; set; } = 65536;
 
     public int MaxChunkSize { get; set; } = 262144;
-
-    /// <summary>Smaller files are downloaded whole.</summary>
-    public int MinDeltaSize { get; set; } = 65536;
 }
 
 public sealed class ChannelConfig

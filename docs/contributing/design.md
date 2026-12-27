@@ -35,7 +35,8 @@ Every criterion must hold for 1.0, each proven by an automated test unless marke
 [release checklist](release-checklist.md) maps each one to its evidence, and a test keeps the two in step.
 
 1. **Resumable:** killing the process at any point during `patch`, then re-running, completes the patch
-   without re-downloading bytes already verified, and leaves no file in a mixed state.
+   and leaves no file in a mixed state. Data recorded at a checkpoint is not downloaded again; only what arrived
+   since the last checkpoint (about 16 MiB or 2 seconds) is.
 2. **Tamper-evident:** a manifest whose signature does not verify against the configured public key(s) is
    rejected before any file is touched; a downloaded chunk or file whose hash mismatches is never committed.
 3. **Contained:** no manifest content can cause a read, write or delete outside the install root, or of a
@@ -147,7 +148,8 @@ Plugins only pay off if the pack converter (in ClassicUO, not this repository) k
 Downloads stage under `.chunkferry/staging/` on the install volume. Before the first rename, a commit journal lists
 every pending `(staged → final)` move; on start a present journal is replayed to completion before anything else
 reads the install. A disk-space preflight runs before downloading. Network requests retry with exponential backoff
-and jitter, and verified staged chunks survive a crash or cancellation, so a re-run resumes.
+and jitter. Staged data is flushed to disk and recorded about every 16 MiB or 2 seconds and on cancellation, so a
+re-run resumes from there. All staged data is flushed before the journal is written.
 
 ### Platform and dependencies
 
