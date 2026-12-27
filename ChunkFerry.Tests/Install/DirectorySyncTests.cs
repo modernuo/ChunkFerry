@@ -21,6 +21,14 @@ public sealed class DirectorySyncTests : IDisposable
     }
 
     [Fact]
+    public void ParentsOf_ListsEveryFolderUpToTheRoot_DeepestFirst()
+    {
+        var parents = DirectorySync.ParentsOf(_dir, ["a/b/c/one.bin", "a/b/two.bin", "d/three.bin", "four.bin"]).ToList();
+
+        Assert.Equal(["a/b/c", "a/b", "a", "d", ""], parents.Select(p => Path.GetRelativePath(_dir, p).Replace('\\', '/').TrimStart('.')));
+    }
+
+    [Fact]
     public void Flush_MissingDirectory_IsNoOpOnWindows_AndReportsFailureElsewhere()
     {
         var missing = Path.Combine(_dir, "missing");

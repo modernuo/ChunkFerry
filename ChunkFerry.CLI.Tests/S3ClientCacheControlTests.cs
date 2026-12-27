@@ -72,6 +72,43 @@ public class S3ClientCacheControlTests : IDisposable
         Assert.Contains("InternalError", ex.ToString());
     }
 
+    /// <summary>Cancels while the first part is uploading; like HttpClient, it sends nothing with a cancelled token.</summary>
+    private sealed class CancelledPartHandler(CancellationTokenSource cts) : HttpMessageHandler
+    {
+        public List<string> Sent { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Sent.Add($"{request.Method} {request.RequestUri!.Query}");
+            if (request.Method == HttpMethod.Put)
+            {
+                cts.Cancel();
+                ct.ThrowIfCancellationRequested();
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("<InitiateMultipartUploadResult><UploadId>u1</UploadId></InitiateMultipartUploadResult>"),
+            });
+        }
+    }
+
+    [Fact]
+    public async Task Multipart_Cancelled_StillRemovesTheUploadedParts()
+    {
+        Directory.CreateDirectory(_dir);
+        var file = Path.Combine(_dir, "0000.cfb");
+        File.WriteAllBytes(file, new byte[S3Client.MultipartThreshold + 1]);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var handler = new CancelledPartHandler(cts);
+        using var client = NewClient(handler);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            client.UploadFileAsync(file, "prod/versions/1/bundles/0000.cfb", cancellationToken: cts.Token));
+
+        Assert.Equal("DELETE ?uploadId=u1", handler.Sent[^1]);
+    }
+
     private sealed class CopyHandler(HttpStatusCode status, string body) : HttpMessageHandler
     {
         public HttpRequestMessage? Request { get; private set; }

@@ -256,8 +256,8 @@ internal static class JournalReplayer
 
         // The moves and deletes must be durable before the state records the new version and the journal goes.
         if (!OperatingSystem.IsWindows())
-            DirectorySync.FlushAll(journal.Deletes.Concat(journal.Moves.Select(m => m.To)).Concat(journal.OldNames ?? [])
-                .Select(p => Path.GetDirectoryName(ManifestPath.Resolve(installRoot, p))!));
+            DirectorySync.FlushAll(DirectorySync.ParentsOf(installRoot,
+                journal.Deletes.Concat(journal.Moves.Select(m => m.To)).Concat(journal.OldNames ?? [])));
 
         // Uncommitted moves keep their previous base hash, if any: the new one describes bytes that are not on disk.
         var state = inconsistent.Count + kept.Count == 0 ? journal.State : journal.State with

@@ -41,6 +41,19 @@ internal static partial class DirectorySync
             Flush(directory);
     }
 
+    /// <summary>
+    /// The folders whose entries change when <paramref name="files"/> (relative, with <c>/</c>) are added or removed: every
+    /// parent up to and including <paramref name="root"/>, deepest first. A new folder is itself an entry in its parent.
+    /// </summary>
+    public static IEnumerable<string> ParentsOf(string root, IEnumerable<string> files)
+    {
+        var parents = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in files)
+            for (var i = file.LastIndexOf('/'); i > 0; i = file.LastIndexOf('/', i - 1))
+                if (!parents.Add(file[..i])) break;
+        return parents.OrderByDescending(p => p.Count(c => c == '/')).Select(p => Path.Combine(root, p)).Append(root);
+    }
+
     [LibraryImport("libc", EntryPoint = "open", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     private static partial int Open(string path, int flags);
 

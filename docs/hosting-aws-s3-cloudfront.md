@@ -25,6 +25,9 @@ prod/versions/1.0.1/bundles/0000.cfb           compressed chunks, read with rang
    `publish` reads back what is already uploaded (to skip it and to detect a conflicting build), and without
    `s3:ListBucket` S3 answers a missing object with `403` instead of `404`. Create an access key for it: these are
    the credentials `chunkferry publish` needs.
+4. Add a [lifecycle rule](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpu-abort-incomplete-mpu-lifecycle-config.html) with
+   **Delete incomplete multipart uploads** after 7 days. `publish` removes the parts of an upload that fails, but cannot when
+   the connection or the credentials are gone.
 
 ## 2. CLI profile values
 

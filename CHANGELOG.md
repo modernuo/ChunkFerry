@@ -207,6 +207,7 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   release has such files.
 - Temporary AWS credentials work too (`CHUNKFERRY_S3_SESSION_TOKEN`), so a GitHub Actions role can publish without stored
   AWS keys. If they expire during a publish, the error says so.
+- Cancelling `publish` during a large upload removes the parts already uploaded.
 - Global `--json` output with stable error and warning codes, and documented exit codes. See the
   [CLI reference](docs/cli-reference.md) and [troubleshooting](docs/troubleshooting.md).
 

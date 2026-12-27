@@ -184,7 +184,9 @@ public sealed class S3Client : IDisposable
         {
             try
             {
-                await AbortMultipartUploadAsync(remotePath, uploadId, cancellationToken);
+                // Not the caller's token: after Ctrl+C it is cancelled, and the parts would stay in the bucket.
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await AbortMultipartUploadAsync(remotePath, uploadId, cleanup.Token);
             }
             catch
             {
