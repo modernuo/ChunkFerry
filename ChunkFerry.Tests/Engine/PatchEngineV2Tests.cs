@@ -265,6 +265,32 @@ public sealed class PatchEngineV2Tests
     }
 
     [Fact]
+    public async Task Patch_ChunkCacheHashDamaged_UnmodifiedFileIsStillUpdated()
+    {
+        using var fx = new ReleaseFixture();
+        var install = Path.Combine(fx.Tree.Root, "install");
+        var engine = new PatchEngine(fx.Storage, new PatchEngineOptions { Time = new ManualTimeProvider(DateTimeOffset.UtcNow.AddHours(1)) });
+        async Task Patch(string version, byte[] content)
+        {
+            fx.Tree.Add("options.cfg", content);
+            await fx.BuildAsync(version, strategyOverrides: [("options.cfg", UpdateStrategy.UpdateIfNotModified)]);
+            await engine.PatchAsync(install, await ManifestLoader.LoadAsync(fx.Storage, ReleaseFixture.Prefix(version), version, UnsignedManifestVerifier.Instance, None), null, None);
+        }
+        var first = TestTrees.Random(100, 1);
+        await Patch("1.0.0", first);
+        await Patch("1.0.0", first); // the cache now lists the file
+        var cache = File.ReadAllBytes(InstallLayout.ChunkCachePath(install));
+        var hash = cache.AsSpan().IndexOf(System.Security.Cryptography.SHA256.HashData(first));
+        Assert.True(hash > 0);
+        cache[hash] ^= 0xFF;
+        File.WriteAllBytes(InstallLayout.ChunkCachePath(install), cache);
+
+        await Patch("2.0.0", TestTrees.Random(100, 2));
+
+        Assert.Equal(TestTrees.Random(100, 2), File.ReadAllBytes(Path.Combine(install, "options.cfg")));
+    }
+
+    [Fact]
     public async Task Patch_DiskWriteFails_StagingKept_ResumeCompletes()
     {
         using var s = await EngineScenario.CreateAsync();

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text;
 using ChunkFerry.Common.Hashing;
 using ChunkFerry.Common.Manifest;
@@ -19,12 +20,13 @@ internal sealed record CachedFile(string Path, long Size, long LastWriteUtcTicks
 /// <summary>
 /// Persistent per-file chunk lists (<c>.chunkferry/chunkcache.bin</c>), keyed by (path, size, last-write ticks, format id)
 /// and valid only for one set of chunking parameters. The file is untrusted on read: any parse error, bound violation,
-/// version or parameter mismatch yields an empty cache plus a warning, never an exception.
+/// version or parameter mismatch yields an empty cache plus a warning, never an exception. It ends with the SHA-256 of all
+/// before it: a damaged file hash would make an untouched file look like the player's edit, which updates then keep.
 /// </summary>
 internal sealed class ChunkCache
 {
     private static readonly byte[] Magic = "CFCC"u8.ToArray();
-    private const ushort FormatVersion = 1;
+    private const ushort FormatVersion = 2;
     private const long MaxCacheFileBytes = 128L * 1024 * 1024;
     private const int MaxPathBytes = 4096;
     private const int MinEntryBytes = 2 + 1 + 1 + 8 + 8 + 32 + 4;
@@ -147,7 +149,9 @@ internal sealed class ChunkCache
         {
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024))
             {
-                using (var w = new BinaryWriter(new BufferedStream(fs, 64 * 1024), Encoding.UTF8, leaveOpen: true))
+                using var sha = SHA256.Create();
+                using (var hashed = new CryptoStream(fs, sha, CryptoStreamMode.Write, leaveOpen: true))
+                using (var w = new BinaryWriter(new BufferedStream(hashed, 64 * 1024), Encoding.UTF8))
                 {
                     w.Write(Magic);
                     w.Write(FormatVersion);
@@ -180,6 +184,7 @@ internal sealed class ChunkCache
                         }
                     }
                 }
+                fs.Write(sha.Hash!);
                 fs.Flush(true);
             }
             File.Move(tmp, path, overwrite: true);
@@ -242,7 +247,9 @@ internal sealed class ChunkCache
             if (!into.TryAdd(path, new CachedFile(path, size, mtime, new Hash256(fileHash), chunks, FormatId: formatId))) return "duplicate entry";
         }
 
-        return r.Remaining == 0 ? null : "trailing bytes";
+        if (!r.TryRead(SHA256.HashSizeInBytes, out var checksum)) return "truncated checksum";
+        if (r.Remaining != 0) return "trailing bytes";
+        return checksum.SequenceEqual(SHA256.HashData(data.AsSpan(0, data.Length - checksum.Length))) ? null : "wrong checksum";
     }
 
     /// <summary>Printable ASCII, at most 255 bytes (the u8 length prefix); <c>""</c> is plain.</summary>
