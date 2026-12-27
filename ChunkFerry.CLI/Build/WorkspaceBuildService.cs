@@ -44,6 +44,9 @@ public sealed class WorkspaceBuildRequest
     /// </summary>
     public IReadOnlyList<string> ExcludePaths { get; init; } = [];
 
+    /// <summary>Release private key files too, instead of failing with <see cref="PrivateKeyInSourceException"/>.</summary>
+    public bool AllowPrivateKeys { get; init; }
+
     /// <summary>Test hook: zstd level (null = builder default, 19) and a fixed build date.</summary>
     public int? CompressionLevel { get; init; }
     public DateTime? BuildDate { get; init; }
@@ -56,6 +59,10 @@ public sealed class WorkspaceBuildRequest
 public sealed record WorkspaceBuildOutcome(
     ReleaseBuildResult Result, VersionMetadata Metadata, TimeSpan Duration, int BundleCount, IReadOnlyList<string> SignedBy,
     string? PreviousRelease = null, IReadOnlyList<string>? ExcludedPaths = null);
+
+/// <summary>The source folder holds private keys that could sign releases; nothing was built.</summary>
+public sealed class PrivateKeyInSourceException(IReadOnlyList<string> paths)
+    : WorkspaceException($"The release would contain private key files, which every player could download: {string.Join(", ", paths)}.");
 
 /// <summary>
 /// Builds a release into a workspace version directory and records the version metadata, channel history and
@@ -194,6 +201,12 @@ public sealed class WorkspaceBuildService
         return paths;
     }
 
+    /// <summary>The release's files that are signing keys or key backups, such as a spare key the config does not name.</summary>
+    private static List<string> PrivateKeys(string inputPath, ReleaseManifest manifest) =>
+        [.. manifest.Files.Where(f => f.Size is > 0 and <= SigningKeyStore.MaxDetectedKeyBytes && f.Strategy != UpdateStrategy.Delete)
+            .Select(f => f.Path)
+            .Where(p => SigningKeyStore.IsPrivateKey(File.ReadAllBytes(ManifestPath.Resolve(inputPath, p))))];
+
     /// <summary>The excluded paths that exist under <paramref name="inputPath"/>, relative with '/', sorted and distinct.</summary>
     private static List<string> ExistingUnder(string inputPath, IEnumerable<string> paths) =>
         paths.Select(p => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p)))
@@ -277,6 +290,12 @@ public sealed class WorkspaceBuildService
         try
         {
             result = await builder.BuildAsync(request.InputPath, versionPath, request.Version, options, progress, ct);
+            if (!request.AllowPrivateKeys && PrivateKeys(request.InputPath, result.Manifest) is { Count: > 0 } found)
+            {
+                // Without its manifest a rebuilt version cannot be published either.
+                File.Delete(Path.Combine(versionPath, ReleaseLayout.ManifestFileName));
+                throw new PrivateKeyInSourceException(found);
+            }
             if (signingKeys.IsSigned)
                 ArtifactSigner.SignFile(Path.Combine(versionPath, ReleaseLayout.ManifestFileName), signingKeys, add: false);
         }

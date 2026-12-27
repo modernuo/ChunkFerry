@@ -281,6 +281,45 @@ public sealed class RepublishTests : IDisposable
         Assert.False(workspace.VersionExists("prod", "1.0.2"));
     }
 
+    [Theory]
+    [InlineData("1.0.0")] // the version to publish again
+    [InlineData("1.0.1")] // the live one, whose file list decides what is deleted
+    public async Task Republish_WhenTheRemoteHoldsAnotherReleaseOfTheSameKey_Refused(string swapped)
+    {
+        var workspace = await TwoVersionsAsync();
+        var published = _remote.Remote.ToDictionary();
+        var config = await workspace.LoadConfigAsync(Ct);
+        config.Channels["beta"].VersionPattern = null; // the default one would keep the numbers apart
+        await workspace.SaveConfigAsync(config, Ct);
+        // Beta has another build under that number, signed with the same key. Someone copies it over prod's.
+        var source = ReleaseTestHelper.WriteTree(Path.Combine(_root, "src-beta"), ("beta.bin", Data(9)));
+        Assert.True((await _service.BuildAsync(new BuildRequest(Workspace, source, swapped, "beta", CompressionLevel: 3), null, Ct)).Ok);
+        var beta = await _service.PublishAsync(new PublishRequest(Workspace, "beta", swapped, PublishTarget.ChannelProfile), null, Ct);
+        Assert.True(beta.Ok, beta.Error?.Message);
+        foreach (var (path, bytes) in _remote.Remote.Where(o => o.Key.StartsWith("beta/versions/", StringComparison.Ordinal)).ToList())
+            _remote.Remote["prod" + path["beta".Length..]] = bytes;
+        Directory.Delete(workspace.GetVersionPath("prod", swapped), true);
+
+        await AssertRefusedAsync(RepublishAsync(), ExitCodes.VerificationFailed, "republish.notTrusted");
+        Assert.False(workspace.VersionExists("prod", "1.0.2"));
+
+        foreach (var (path, bytes) in published) _remote.Remote[path] = bytes;
+        var result = await RepublishAsync();
+        Assert.True(result.Ok, result.Error?.Message);
+    }
+
+    [Fact]
+    public async Task Republish_FromTheRemote_WithoutARecordOfWhatWasPublished_Refused()
+    {
+        var workspace = await TwoVersionsAsync();
+        Directory.Delete(workspace.GetVersionPath("prod", "1.0.0"), true);
+        var state = (await workspace.LoadChannelStateAsync("prod", Ct))!;
+        foreach (var entry in state.History) entry.ManifestSha256 = null;
+        await workspace.SaveChannelStateAsync("prod", state, Ct);
+
+        await AssertRefusedAsync(RepublishAsync(), ExitCodes.Failure, "republish.notAvailable");
+    }
+
     [Fact]
     public async Task Republish_DamagedFiles_Refused_NothingLeftBehind()
     {

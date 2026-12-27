@@ -375,6 +375,10 @@ public static class CliBuilder
         var notes = new Option<string?>("--notes") { Description = "Release notes" };
         var tags = new Option<string?>("--tags") { Description = "Comma-separated tags" };
         var force = new Option<bool>("--force") { Description = "Rebuild a version that already exists" };
+        var allowKeys = new Option<bool>("--allow-private-keys")
+        {
+            Description = "Release private key files found in the source folder (only for keys the game itself needs)",
+        };
         var dryRun = new Option<bool>("--dry-run") { Description = "Validate and report what would be built; write nothing" };
         var algorithm = new Option<string?>("--algorithm") { Description = "Advanced: chunking algorithm (fastcdc-v1)" };
         var minChunk = new Option<int?>("--min-chunk") { Description = "Advanced: minimum chunk size in bytes" };
@@ -383,7 +387,7 @@ public static class CliBuilder
 
         var command = new Command("build", "Chunk and bundle the game files into a staged release version")
         {
-            source, version, channel, key, baseVersion, managed, notes, tags, force, dryRun,
+            source, version, channel, key, baseVersion, managed, notes, tags, force, allowKeys, dryRun,
             algorithm, minChunk, avgChunk, maxChunk,
         };
 
@@ -408,7 +412,8 @@ public static class CliBuilder
                 MinChunk: p.GetValue(minChunk) ?? 0,
                 AvgChunk: p.GetValue(avgChunk) ?? 0,
                 MaxChunk: p.GetValue(maxChunk) ?? 0,
-                Managed: managedSet);
+                Managed: managedSet,
+                AllowPrivateKeys: p.GetValue(allowKeys));
 
             ServiceResult<BuildResult> result = null!;
             if (cli.Host.IsTerminal && !writer.Json && !request.DryRun)

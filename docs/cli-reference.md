@@ -264,7 +264,7 @@ Findings are warnings, with the same codes as in `build`; the exit code stays 0.
 
 ```
 chunkferry build --version <v> [--source <folder>] [--channel <id>] [--key <file>] [--base <v|channel:v>] [--managed <preset>]
-                [--notes <text>] [--tags <a,b>] [--force] [--dry-run]
+                [--notes <text>] [--tags <a,b>] [--force] [--allow-private-keys] [--dry-run]
                 [--algorithm <name>] [--min-chunk <n>] [--avg-chunk <n>] [--max-chunk <n>]
 ```
 
@@ -294,6 +294,7 @@ five. These never fail a build; `"packagingWarnings": false` in the workspace's 
 | `--notes` | Release notes. |
 | `--tags` | Comma-separated tags. |
 | `--force` | Rebuild a version that already exists. |
+| `--allow-private-keys` | Release private key files found in the source folder. Only for keys the game itself needs: every player can download them. |
 | `--dry-run` | Validate and report what would be built; write nothing. |
 | `--algorithm` | Advanced: chunking algorithm (`fastcdc-v1`). |
 | `--min-chunk` | Advanced: minimum chunk size in bytes. |
@@ -656,6 +657,7 @@ the field to fix. Both are exit 3.
 | `build.failed` | 1 | The build failed (the message says why); nothing was staged. |
 | `build.sourceMissing` | 2 | No source folder given and the workspace has no `defaults.inputPath`. |
 | `build.sourceNotFound` | 1 | The source folder does not exist. |
+| `build.privateKeyInSource` | 1 | The source folder holds a private key that could sign releases, or a key backup. Move it out, or pass `--allow-private-keys` if the game itself needs it. |
 | `build.versionExists` | 1 | The version is already built in this channel; pass `--force` to rebuild it. |
 | `build.versionInvalid` | 2 | The version is not a single path segment. |
 | `build.versionMissing` | 2 | No `--version` given. |
@@ -754,8 +756,8 @@ the field to fix. Both are exit 3.
 | `republish.alreadyLive` | 1 | The version is already live. |
 | `republish.failed` | 1 | The new version could not be made (the message says why); nothing was published. |
 | `republish.io` | 1 | The new version could not be written. |
-| `republish.notAvailable` | 1 | The version's files are neither in the workspace nor on the remote. |
-| `republish.notTrusted` | 4 | The version on the remote is unsigned or its signature does not verify; nothing was changed. |
+| `republish.notAvailable` | 1 | The version's files are neither in the workspace nor on the remote, or the workspace has no record to check the remote's against. |
+| `republish.notTrusted` | 4 | The version on the remote is unsigned, its signature does not verify, or it is not the release this workspace published under that number; nothing was changed. |
 | `republish.profileMissing` | 3 | The channel has no storage yet (use `--target dir:<folder>`, or set it up with `init --endpoint ...`), or `--target` names a publish profile the workspace does not have. |
 | `republish.targetInvalid` | 2 | `--target dir:` has no folder path, or an invalid one. |
 | `republish.targetUnreachable` | 5 | The target could not be read. |

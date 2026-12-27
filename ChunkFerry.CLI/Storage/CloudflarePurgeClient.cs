@@ -32,7 +32,7 @@ public sealed class CloudflarePurgeClient : IDisposable
             Timeout = TimeSpan.FromSeconds(30)
         };
         _httpClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", apiToken);
+            new AuthenticationHeaderValue("Bearer", apiToken.Trim());
     }
 
     private string PurgeUrl => $"{BaseUrl}/zones/{_zoneId}/purge_cache";

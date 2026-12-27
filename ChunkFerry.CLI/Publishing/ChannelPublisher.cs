@@ -105,7 +105,11 @@ public static class ChannelPublisher
         return JsonSerializer.SerializeToUtf8Bytes(channelJson, WorkspaceJsonContext.Default.ChannelJson);
     }
 
-    internal const long MaxRemoteSequence = 1L << 48;
+    /// <summary>
+    /// How far the target's sequence may be above the workspace's record. Anyone who can write to the bucket can change it, and
+    /// clients refuse a lower one for good, so one change can use up only a small part of the numbers.
+    /// </summary>
+    internal const long MaxSequenceJump = 1_000_000;
 
     /// <summary>Lowercase hex SHA-256 of manifest bytes, as channel.json records it.</summary>
     public static string ManifestSha256(ReadOnlySpan<byte> manifestBytes) => Convert.ToHexStringLower(SHA256.HashData(manifestBytes));
@@ -121,7 +125,7 @@ public static class ChannelPublisher
         {
             using var doc = JsonDocument.Parse(bytes);
             return doc.RootElement.ValueKind == JsonValueKind.Object
-                   && doc.RootElement.TryGetProperty("sequence", out var value)
+                   && doc.RootElement.TryGetProperty("sequence", out var value) && value.ValueKind == JsonValueKind.Number
                    && value.TryGetInt64(out var sequence) && sequence > 0
                 ? sequence
                 : 0;
@@ -190,7 +194,7 @@ public static class ChannelPublisher
     /// channel.json was deleted). Signs those exact bytes when keys are configured and uploads .sig then channel.json.
     /// </summary>
     /// <returns>The sequence written.</returns>
-    /// <exception cref="IOException">The target's sequence is so high that no later release could follow.</exception>
+    /// <exception cref="IOException">The target's sequence is too far above <paramref name="lastSequence"/>.</exception>
     public static async Task<long> UpdateChannelJsonAsync(
         IUploadTarget target,
         string channelId,
@@ -209,9 +213,8 @@ public static class ChannelPublisher
         var path = Join(channelPrefix, ChannelJsonFileName);
         var current = await target.ReadAsync(path, ChunkFerryClient.MaxChannelFileBytes, ct);
         var remote = ReadSequence(current);
-        // Clients refuse a lower sequence for good, so a damaged or tampered file must not push it near the end.
-        if (remote > MaxRemoteSequence)
-            throw new IOException($"{path} on the remote has sequence {remote}, which cannot be right. Check who can write to the "
+        if (remote > lastSequence && remote - lastSequence > MaxSequenceJump)
+            throw new IOException($"{path} on the remote has sequence {remote}, far above this workspace's {lastSequence}, which cannot be right. Check who can write to the "
                 + "bucket, then delete that file and publish again.");
         var sequence = Math.Max(remote, lastSequence) + 1;
         var json = BuildChannelJsonBytes(channelId, version, manifestSha256, sequence, size, fileCount, now, updates, requires);

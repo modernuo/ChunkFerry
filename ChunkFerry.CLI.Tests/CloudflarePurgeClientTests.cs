@@ -59,6 +59,12 @@ public class CloudflarePurgeClientTests
     }
 
     [Fact]
+    public void Token_WithALineBreakAtItsEnd_IsAccepted()
+    {
+        using var client = new CloudflarePurgeClient("zone", "token\r\n", new HttpClientHandler());
+    }
+
+    [Fact]
     public async Task PurgeUrls_Empty_SendsNothing()
     {
         var handler = new FakeHandler(_ => Ok());

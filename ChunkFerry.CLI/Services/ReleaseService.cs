@@ -146,6 +146,11 @@ public sealed class ReleaseService : IReleaseService
         {
             return Locked<BuildResult>(channel, r.Version, versionPath);
         }
+        catch (PrivateKeyInSourceException ex)
+        {
+            return ServiceResult<BuildResult>.Fail(ExitCodes.Failure, "build.privateKeyInSource", ex.Message,
+                "move them out of the source folder; if the game itself needs them, build with --allow-private-keys");
+        }
         catch (WorkspaceException ex)
         {
             return ServiceResult<BuildResult>.Fail(ExitCodes.Failure, "build.failed", ex.Message);
@@ -176,6 +181,7 @@ public sealed class ReleaseService : IReleaseService
         Managed = r.Managed,
         Signing = signing,
         CompressionLevel = r.CompressionLevel,
+        AllowPrivateKeys = r.AllowPrivateKeys,
         ExcludePaths = string.IsNullOrWhiteSpace(r.SigningKeyPath)
             ? []
             : [Path.GetFullPath(r.SigningKeyPath), Path.GetFullPath(r.SigningKeyPath) + KeyService.PublicKeySuffix],
@@ -403,6 +409,7 @@ public sealed class ReleaseService : IReleaseService
             var uploaded = new List<UploadedObject>();
             var notCopied = new List<string>();
             long channelSequence = 0;
+            string? manifestSha256 = null;
             try
             {
                 p?.Report(new OwnerProgress("publish", "bytes", 0, totalBytes, null));
@@ -425,9 +432,10 @@ public sealed class ReleaseService : IReleaseService
                 if (!r.SkipChannelJson)
                 {
                     var manifestBytes = await File.ReadAllBytesAsync(Path.Combine(versionPath, ReleaseLayout.ManifestFileName), ct);
+                    manifestSha256 = ChannelPublisher.ManifestSha256(manifestBytes);
                     var lastSequence = (await manager.LoadChannelStateAsync(channel, ct))?.ChannelJsonSequence ?? 0;
                     channelSequence = await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, version,
-                        ChannelPublisher.ManifestSha256(manifestBytes), lastSequence, metadata.Input.TotalSize,
+                        manifestSha256, lastSequence, metadata.Input.TotalSize,
                         metadata.Input.FileCount, ReleaseMetadata.DecodeManifest(manifestBytes).Requires, signing, UtcNow, updates, ct);
                     // The replaced channel.json has a higher sequence than this workspace ever wrote: it came from elsewhere.
                     if (channelSequence > lastSequence + 1)
@@ -461,7 +469,7 @@ public sealed class ReleaseService : IReleaseService
                 warnings.AddRange(await PurgeChannelJsonAsync(profile, channelJsonPath));
 
             await RecordPublishAsync(manager, channel, channelConfig, version, metadata, versionPath, uploaded, manifestUrl,
-                live: !r.SkipChannelJson, channelSequence);
+                live: !r.SkipChannelJson, channelSequence, manifestSha256);
 
             return ServiceResult<PublishResult>.Success(new PublishResult(
                 uploaded.Count(u => !u.Skipped && !u.Copied),
@@ -505,7 +513,7 @@ public sealed class ReleaseService : IReleaseService
     /// </summary>
     private async Task RecordPublishAsync(WorkspaceManager manager, string channel, ChannelConfig channelConfig, string version,
         VersionMetadata metadata, string versionPath, List<UploadedObject> uploaded, string? manifestUrl, bool live,
-        long channelSequence)
+        long channelSequence, string? manifestSha256)
     {
         // Past the point of no return: the target is updated, so the local record is written even if cancelled now.
         var ct = CancellationToken.None;
@@ -552,6 +560,7 @@ public sealed class ReleaseService : IReleaseService
         }
         history.Status = VersionStatus.Live;
         history.PublishedAt = now;
+        history.ManifestSha256 = manifestSha256;
         state.Current = new CurrentVersionInfo { Version = version, PublishedAt = now, ManifestUrl = manifestUrl };
         state.ChannelJsonSequence = channelSequence;
         await manager.SaveChannelStateAsync(channel, state, ct);
@@ -583,6 +592,10 @@ public sealed class ReleaseService : IReleaseService
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TaskCanceledException)
         {
             return [new ServiceWarning("cdn.purgeFailed", $"CDN purge failed: {ex.Message}")];
+        }
+        catch (FormatException)
+        {
+            return [new ServiceWarning("cdn.purgeFailed", "CDN purge failed: the Cloudflare API token contains characters that cannot be sent.")];
         }
     }
 
@@ -937,10 +950,10 @@ public sealed class ReleaseService : IReleaseService
             {
                 if (await target.StatAsync(ChannelPublisher.Join(ChannelPublisher.VersionPath(prefix, version), ReleaseLayout.ManifestFileName), ct) is not null)
                     return VersionExists($"{channel}/{version} is already on the remote.");
-                if (!local) remoteSource = (await ReadPublishedAsync(target, prefix, source, signing, ct)).Bytes;
+                if (!local) remoteSource = (await ReadPublishedAsync(target, prefix, source, state, signing, ct)).Bytes;
                 // Its files must be known, or the new version could not delete the ones it does not have.
                 if (!File.Exists(manager.GetManifestPath(channel, live)))
-                    remoteLive = (await ReadPublishedAsync(target, prefix, live, signing, ct)).Manifest;
+                    remoteLive = (await ReadPublishedAsync(target, prefix, live, state, signing, ct)).Manifest;
             }
             catch (FileNotFoundException ex)
             {
@@ -1017,7 +1030,7 @@ public sealed class ReleaseService : IReleaseService
         catch (ManifestSignatureException ex)
         {
             return ServiceResult<RepublishResult>.Fail(ExitCodes.VerificationFailed, "republish.notTrusted",
-                $"A release of {channel} on the remote is not signed with a key this workspace trusts, so it was not used: {ex.Message}",
+                $"A release of {channel} on the remote was not used, because it could not be verified: {ex.Message}",
                 "nothing was changed; build the files as a new version: chunkferry build");
         }
         catch (FormatException ex)
@@ -1054,9 +1067,12 @@ public sealed class ReleaseService : IReleaseService
     /// <summary>A published manifest, checked like a client would when the workspace signs.</summary>
     /// <exception cref="FileNotFoundException">The version is not on the remote.</exception>
     private static async Task<(byte[] Bytes, ReleaseManifest Manifest)> ReadPublishedAsync(IUploadTarget target, string channelPrefix,
-        string version, SigningKeySet signing, CancellationToken ct)
+        string version, ChannelState state, SigningKeySet signing, CancellationToken ct)
     {
         var path = ChannelPublisher.Join(ChannelPublisher.VersionPath(channelPrefix, version), ReleaseLayout.ManifestFileName);
+        if (state.Published(version)?.ManifestSha256 is not { } published)
+            throw new FileNotFoundException($"The files of version {version} are not in this workspace, which does not record what was published "
+                + "as that version, so the remote's files cannot be checked.");
         var bytes = await target.ReadAsync(path, ReleaseUploadPlan.MaxManifestSize, ct)
                     ?? throw new FileNotFoundException($"The files of version {version} are not in this workspace, and {path} is not on the remote.");
         if (signing.IsSigned)
@@ -1065,6 +1081,10 @@ public sealed class ReleaseService : IReleaseService
                             ?? throw new InvalidReleaseException($"{path} has no signature.");
             SignatureEnvelopeVerifier.Verify(bytes, signature, signing.TrustedKeys);
         }
+        // The signature does not say which channel or build this is: the key also signed the other ones.
+        if (!string.Equals(ChannelPublisher.ManifestSha256(bytes), published, StringComparison.OrdinalIgnoreCase))
+            throw new ManifestSignatureException(SignatureFailure.Invalid,
+                $"{path} is not the release this workspace published as {version}. Check who can write to the bucket.");
         var manifest = ReleaseMetadata.DecodeManifest(bytes);
         ReleaseValidator.Validate(manifest);
         if (manifest.Version != version)
