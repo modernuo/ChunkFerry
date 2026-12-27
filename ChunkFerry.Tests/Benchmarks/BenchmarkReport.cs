@@ -109,6 +109,9 @@ public static class BenchmarkReport
         File.WriteAllText(path, md.ToString().ReplaceLineEndings("\n"));
     }
 
+    /// <summary>What release criterion 5 compares: the bundle bytes and the chunk list, which the player also downloads.</summary>
+    private static long Download(BenchmarkRow r) => r.WireBytes + r.ChunkTableBytes;
+
     private static string Pair(BenchmarkRow r) => $"{r.From} → {r.To}";
 
     private static IEnumerable<IGrouping<string, BenchmarkRow>> Pairs(IReadOnlyList<BenchmarkRow> rows) => rows.GroupBy(Pair);
@@ -128,7 +131,9 @@ public static class BenchmarkReport
                           $"{Mb(r.WireBytes)} ({Pct(r.WireBytes, r.ShippedBytes)}) | {Mb(r.BytesFromLocal)} | {r.RequestCount:N0} | " +
                           $"{Mb(r.ChunkTableBytes)} | {r.ChunkCount:N0} | {Secs(r.BuildTime)} | {Secs(r.PlanTime)} |");
         md.AppendLine();
-        md.AppendLine("| Upgrade | Plain wire | Plugin | Plugin wire | Plugin / plain | Plugin ≤ plain |");
+        md.AppendLine("Download = wire + chunk list (chunks.bin.zst).");
+        md.AppendLine();
+        md.AppendLine("| Upgrade | Plain download | Plugin | Plugin download | Plugin / plain | Plugin ≤ plain |");
         md.AppendLine("|---|---:|---|---:|---:|---|");
         foreach (var pair in Pairs(rows))
         {
@@ -136,8 +141,8 @@ public static class BenchmarkReport
             foreach (var plugin in pair.Where(r => r.Mode != "plain"))
             {
                 if (plain is null) continue;
-                md.AppendLine($"| {pair.Key} | {Mb(plain.WireBytes)} | {plugin.Mode} | {Mb(plugin.WireBytes)} | " +
-                              $"{Ratio(plugin.WireBytes, plain.WireBytes)} | {(plugin.WireBytes <= plain.WireBytes ? "yes" : "**no**")} |");
+                md.AppendLine($"| {pair.Key} | {Mb(Download(plain))} | {plugin.Mode} | {Mb(Download(plugin))} | " +
+                              $"{Ratio(Download(plugin), Download(plain))} | {(Download(plugin) <= Download(plain) ? "yes" : "**no**")} |");
             }
         }
         md.AppendLine();
@@ -176,8 +181,8 @@ public static class BenchmarkReport
         md.AppendLine();
         md.AppendLine("> Formats: delta patching works for UOP containers and ModernUO packs (frame/record level), measured on real data.");
         md.AppendLine();
-        md.AppendLine("Acceptance rule (release criterion 5 in design.md): *plugin wire ≤ plain wire on every pair.* `alt:` rows are");
-        md.AppendLine("rejected designs measured for the record and are not judged.");
+        md.AppendLine("Acceptance rule (release criterion 5 in design.md): *plugin download ≤ plain download on every pair*, where the");
+        md.AppendLine("download is wire + chunk list. `alt:` rows are rejected designs measured for the record and are not judged.");
         md.AppendLine();
         md.AppendLine("Plugin delta vs plain delta, per upgrade:");
         md.AppendLine();
@@ -188,14 +193,12 @@ public static class BenchmarkReport
             foreach (var plugin in pair.Where(r => r.Mode != "plain" && !r.Mode.StartsWith(AlternativePrefix, StringComparison.Ordinal)))
             {
                 if (plain is null) continue;
-                var verdict = plugin.WireBytes <= plain.WireBytes ? "plugin ≤ plain" : "plugin > plain";
-                var excess = plugin.WireBytes > plain.WireBytes
-                    ? $"; +{plugin.WireBytes - plain.WireBytes:N0} bytes, from local {Mb(plugin.BytesFromLocal)} vs {Mb(plain.BytesFromLocal)}"
-                    : "";
-                var holds = plugin.WireBytes <= plain.WireBytes;
+                var holds = Download(plugin) <= Download(plain);
+                var verdict = holds ? "plugin ≤ plain" : "plugin > plain";
+                var parts = $"; wire {plugin.WireBytes - plain.WireBytes:+#,0;-#,0;0} bytes, chunk list {plugin.ChunkTableBytes - plain.ChunkTableBytes:+#,0;-#,0;0} bytes";
                 ruleHolds &= holds;
-                md.AppendLine($"- {pair.Key}: {verdict} ({plugin.Mode} {Mb(plugin.WireBytes)} vs plain " +
-                              $"{Mb(plain.WireBytes)}, {Ratio(plugin.WireBytes, plain.WireBytes)}{excess})" +
+                md.AppendLine($"- {pair.Key}: {verdict} ({plugin.Mode} {Mb(Download(plugin))} vs plain " +
+                              $"{Mb(Download(plain))}, {Ratio(Download(plugin), Download(plain))}{parts})" +
                               $"{(IsSynthetic(plugin) ? ", synthetic data" : IsEdited(plugin) ? ", real files with synthetic edits" : "")}; rule {(holds ? "holds" : "**fails**")}.");
             }
         }

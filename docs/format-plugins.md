@@ -85,4 +85,5 @@ other exception, any exception from `Detect`, or a list that does not tile the f
 Launchers add plugins to `PatchClientOptions.Formats`; the CLI registers both in
 `ChunkFerry.CLI/Formats/DefaultFormats.cs`. A new plugin needs: its package, a frozen id, tiling and Detect tests on
 synthetic files (plus real-data tests gated on an environment variable), a fuzz-style test for malformed input,
-and a [benchmark](contributing/benchmarks.md) row showing plugin wire bytes ≤ plain.
+and a [benchmark](contributing/benchmarks.md) row showing that updates download no more with
+the plugin than without it (bundle bytes + chunk list).
