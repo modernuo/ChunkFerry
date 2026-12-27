@@ -44,7 +44,8 @@ Every criterion must hold for 1.0, each proven by an automated test unless marke
 4. **Repair:** `repair` restores every managed file to the manifest state and leaves unmanaged files
    (overrides, player config) byte-identical.
 5. **Formats:** delta patching works for UOP containers and ModernUO packs (frame/record level), measured on
-   real data: plugin wire bytes ≤ plain wire bytes on every measured upgrade (manual: the
+   real data: with the plugin, an update downloads no more than without it, counting the bundle bytes and the chunk
+   list (`chunks.bin.zst`), on every measured upgrade (manual: the
    [benchmark report](benchmarks.md)).
 6. **Hosting:** end-to-end patch succeeds against Cloudflare R2 (single-range) and one multi-range host
    (manual for real CDNs; automated against an in-process HTTP server emulating both).

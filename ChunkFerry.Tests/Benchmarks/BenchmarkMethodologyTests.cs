@@ -206,9 +206,9 @@ public sealed class BenchmarkMethodologyTests : IDisposable
         return Encoding.ASCII.GetBytes(sb.ToString(0, length));
     }
 
-    private static BenchmarkRow Row(string from, string to, string mode, long wire, UnitDiff? units = null) =>
+    private static BenchmarkRow Row(string from, string to, string mode, long wire, UnitDiff? units = null, long table = 900_000) =>
         new(from, to, mode, ShippedBytes: 1_000_000_000, ChangedFileBytes: 600_000_000, WireBytes: wire, RequestCount: 12,
-            BytesFromLocal: 400_000_000, ChunkTableBytes: 900_000, ChunkCount: 16_000, BuildTime: TimeSpan.FromSeconds(61),
+            BytesFromLocal: 400_000_000, ChunkTableBytes: table, ChunkCount: 16_000, BuildTime: TimeSpan.FromSeconds(61),
             PlanTime: TimeSpan.FromSeconds(4), units);
 
     [Fact]
@@ -258,6 +258,19 @@ public sealed class BenchmarkMethodologyTests : IDisposable
         Assert.Contains("classic-1.6 → classic-1.7: plugin > plain", text);
         Assert.Contains("rule **fails**", text);
         Assert.Contains("The rule **fails** on at least one upgrade above.", text);
+    }
+
+    [Theory]
+    [InlineData(300_000, "holds")]
+    [InlineData(300_001, "**fails**")]
+    public void Report_RuleCountsTheChunkList(long pluginTable, string rule)
+    {
+        var path = Path.Combine(_root, "BENCHMARKS.md");
+        BenchmarkRow[] rows = [Row("a", "b", "plain", 1_000_000, table: 1_000_000), Row("a", "b", "uopack-v1", 1_700_000, table: pluginTable)];
+
+        BenchmarkReport.WriteMarkdown(path, rows, [], new BenchmarkEnvironment(DateTime.UtcNow, "m", 4, 19, null));
+
+        Assert.Contains($"; rule {rule}.", File.ReadAllText(path));
     }
 
     [Fact]
