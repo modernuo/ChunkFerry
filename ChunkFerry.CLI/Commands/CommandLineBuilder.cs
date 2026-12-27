@@ -525,7 +525,10 @@ public static class CliBuilder
                     () => cli.Services.Release.RollbackAsync(previewRequest, ct), ct);
                 if (!preview.Ok) return writer.Write("rollback", preview, HumanOutput.Rollback);
                 var plan = preview.Data!;
-                if (!cli.Host.Confirm($"Roll {plan.Channel} back from {plan.From} to {plan.To}? This re-signs and uploads channel.json.", false, ct))
+                var left = preview.Warnings.FirstOrDefault(w => w.Code == ReleaseService.RollbackFilesLeftCode) is { } warning
+                    ? warning.Message + Environment.NewLine
+                    : "";
+                if (!cli.Host.Confirm($"{left}Roll {plan.Channel} back from {plan.From} to {plan.To}? This re-signs and uploads channel.json.", false, ct))
                 {
                     return writer.Write("rollback", ServiceResult<RollbackResult>.Fail(ExitCodes.Cancelled, "cancelled",
                         "Rollback declined; nothing was changed."), HumanOutput.Rollback);

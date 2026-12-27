@@ -452,6 +452,7 @@ static ChunkFerry.Common.Release.ReleaseSnapshot.ManifestJson(System.ReadOnlySpa
 static ChunkFerry.Common.Release.ReleaseSnapshot.Sha256(System.ReadOnlySpan<byte> snapshot) -> string!
 static ChunkFerry.Common.Release.ReleaseSnapshot.TryEncode(System.ReadOnlySpan<byte> manifestJson, ChunkFerry.Common.Release.ChunkTable! table) -> byte[]?
 static ChunkFerry.Common.Release.UpdatePackFormat.ApplySnapshot(System.ReadOnlySpan<byte> file, byte[]! oldSnapshot) -> byte[]!
+static ChunkFerry.Common.Release.UpdatePackFormat.CanEncode(long oldSnapshotLength, long newSnapshotLength) -> bool
 static ChunkFerry.Common.Release.UpdatePackFormat.ReadPatches(System.ReadOnlySpan<byte> file, ChunkFerry.Common.Release.ChunkTable! oldTable, ChunkFerry.Common.Release.ChunkTable! newTable) -> (System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.ChunkPatch!>! Patches, long DataSize)
 static ChunkFerry.Common.Release.UpdatePackFormat.TryEncode(byte[]! oldSnapshot, System.ReadOnlySpan<byte> newSnapshot, System.Collections.Generic.IReadOnlyList<ChunkFerry.Common.Release.ChunkPatch!>! patches) -> byte[]?
 static ChunkFerry.Common.Release.ReleaseSnapshot.Compress(System.ReadOnlySpan<byte> snapshot) -> byte[]!

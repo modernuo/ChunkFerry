@@ -160,6 +160,39 @@ public sealed class ReleaseBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task Build_LargeChunks_AreCompressedInBoundedBatches_WithTheSameBytes()
+    {
+        const int max = ReleaseValidator.MaxChunkSize;
+        var data = TestTrees.Random(18 * max + 12_345, 7);
+        _tree.Add("big.bin", data);
+        var options = new ReleaseBuildOptions
+        {
+            Chunking = new ChunkingOptions { MinSize = max - 64, AverageSize = max - 64, MaxSize = max },
+            CompressionLevel = 1, MaxConcurrency = 2, BuildDate = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+        };
+        var steps = new List<long> { 0 };
+        var result = await new ReleaseBuilder(new FastCDCChunker()).BuildAsync(_tree.Source, _tree.Output("out"), "1.0.0", options,
+            new SyncProgress<ReleaseBuildProgress>(p => { if (p.Phase == ReleaseBuildPhase.Compressing) steps.Add(p.BytesDone); }), CancellationToken.None);
+
+        // The bundles are the chunks' frames back to back, whatever the batches were.
+        var frames = new MemoryStream();
+        long offset = 0;
+        foreach (var chunk in ReadTable(result).Chunks)
+        {
+            var frame = ChunkCodec.Compress(data.AsSpan((int)offset, chunk.Length).ToArray(), options.CompressionLevel);
+            Assert.Equal(frame.Length, chunk.CompressedLength);
+            frames.Write(frame);
+            offset += chunk.Length;
+        }
+        Assert.Equal(data.Length, offset);
+        var bundles = result.Manifest.Bundles.SelectMany(b => File.ReadAllBytes(Path.Combine(_tree.Output("out"), b.Path))).ToArray();
+        Assert.True(frames.ToArray().AsSpan().SequenceEqual(bundles));
+
+        Assert.Equal(data.Length, steps[^1]);
+        Assert.All(steps.Zip(steps.Skip(1), (a, b) => b - a), size => Assert.InRange(size, 1, 64L << 20));
+    }
+
+    [Fact]
     public async Task Build_RollsBundles()
     {
         _tree.Add("a.bin", TestTrees.Random(20_000, 10));

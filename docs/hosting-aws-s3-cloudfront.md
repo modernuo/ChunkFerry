@@ -46,6 +46,40 @@ Credentials: `CHUNKFERRY_S3_ACCESS_KEY` / `CHUNKFERRY_S3_SECRET_KEY`, or the pro
 ([credentials](quickstart.md#credentials)). The launcher's channel URL is then
 `https://patch.example.com/prod/`.
 
+### Temporary credentials
+
+Temporary credentials (an assumed role, AWS SSO, a GitHub Actions role) have three parts. Set all three:
+`CHUNKFERRY_S3_ACCESS_KEY`, `CHUNKFERRY_S3_SECRET_KEY` and `CHUNKFERRY_S3_SESSION_TOKEN`. The prompt in `publish` does
+not ask for a session token, and `chunkferry` does not read the `AWS_*` variables. Treat the token like the secret key.
+
+In GitHub Actions a role means you store no AWS keys. Create an IAM role that trusts GitHub's OIDC provider for your
+repository, give it the permissions from step 1, and pass its credentials to `publish`:
+
+```yaml
+permissions:
+  id-token: write   # lets the job ask for the role
+  contents: read
+
+steps:
+  # ... check out, restore the workspace, build the version ...
+  - id: aws
+    uses: aws-actions/configure-aws-credentials@v6
+    with:
+      role-to-assume: arn:aws:iam::123456789012:role/publish-my-shard
+      aws-region: eu-central-1
+      output-credentials: true
+  - run: chunkferry publish --version "$VERSION" --json
+    env:
+      CHUNKFERRY_S3_ACCESS_KEY: ${{ steps.aws.outputs.aws-access-key-id }}
+      CHUNKFERRY_S3_SECRET_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+      CHUNKFERRY_S3_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+      CHUNKFERRY_SIGNING_KEY: ${{ secrets.CHUNKFERRY_SIGNING_KEY }}
+```
+
+The credentials last one hour by default. If they expire during a publish, it stops, and players keep the previous
+version. Get new credentials and run the same command: files that are already uploaded are skipped. For a long first
+upload, set `role-duration-seconds` (the role's maximum session duration must allow it).
+
 ## 3. CORS
 
 Not required. Launchers are native programs, not web pages, and CORS only applies to browsers. No CORS configuration

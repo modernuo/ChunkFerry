@@ -20,14 +20,20 @@ internal static class DiskSpace
     /// <summary>Free space kept on top of the staged bytes.</summary>
     public const long SafetyMargin = 64L * 1024 * 1024;
 
-    /// <summary>Σ over staged files of (size − bytes already allocated in its <c>.part</c>); excludes the margin.</summary>
+    /// <summary>
+    /// Σ over staged files of (size − bytes its <c>.part</c> already takes on the disk); excludes the margin. Verified
+    /// slots always count as taken: on a compressing file system they may take less than their size.
+    /// </summary>
     public static long RequiredBytes(PatchPlan plan, StagingArea area)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(area);
         long required = 0;
         foreach (var file in plan.Staged)
-            required += file.File.Size - area.GetAllocatedBytes(file.FileIndex, file.File.Size);
+        {
+            var verified = file.Slots.Where(s => s.Source == SlotSource.Staged).Sum(s => (long)s.Length);
+            required += file.File.Size - Math.Max(verified, area.GetAllocatedBytes(file.FileIndex, file.File.Size));
+        }
         return required;
     }
 

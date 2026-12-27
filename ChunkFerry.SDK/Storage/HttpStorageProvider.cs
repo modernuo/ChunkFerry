@@ -47,10 +47,8 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
 
         var handler = new SocketsHttpHandler
         {
-            EnableMultipleHttp2Connections = true,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
-            MaxConnectionsPerServer = 10,
             // Range responses must be raw bytes; never decompress transparently.
             AutomaticDecompression = DecompressionMethods.None,
             // The handler already declines HTTPS-to-HTTP redirects; CheckRedirect enforces it for custom clients too.
@@ -62,7 +60,8 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
         _httpClient = new HttpClient(handler)
         {
             BaseAddress = BaseUrl,
-            DefaultRequestVersion = HttpVersion.Version20,
+            // Several HTTP/1.1 connections measured as fast as, or faster than, one shared HTTP/2 connection.
+            DefaultRequestVersion = HttpVersion.Version11,
             DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
             Timeout = TimeSpan.FromMinutes(30)
         };
@@ -129,7 +128,16 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
     }
 
     private HttpRequestMessage CreateRequest(string path)
-        => new(HttpMethod.Get, BuildUri(path));
+        => new(HttpMethod.Get, BuildUri(path))
+        {
+            // HttpClient applies its defaults only to requests it creates itself.
+            Version = _httpClient.DefaultRequestVersion,
+            VersionPolicy = _httpClient.DefaultVersionPolicy,
+        };
+
+    /// <summary>The URI without user info, query and fragment, which may hold credentials.</summary>
+    private static string Describe(Uri uri) =>
+        uri.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
 
     /// <summary>
     /// Builds the request URI for a storage-relative path. Manifest-supplied paths must stay under
@@ -212,7 +220,7 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
             catch (OperationCanceledException ex) when (idle.IsCancellationRequested && !ct.IsCancellationRequested)
             {
                 throw IdleTimeoutStream.TimeoutError(
-                    $"No response headers from {request.RequestUri} within {_idleTimeout.TotalSeconds:0.###} s.", ex);
+                    $"No response headers from {Describe(request.RequestUri!)} within {_idleTimeout.TotalSeconds:0.###} s.", ex);
             }
         }
 
@@ -234,7 +242,7 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
         if (final is { IsAbsoluteUri: true }
             && string.Equals(BaseUrl.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(final.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-            throw new RedirectRefusedException($"Refused a redirect from HTTPS to '{final.GetLeftPart(UriPartial.Path)}'.",
+            throw new RedirectRefusedException($"Refused a redirect from HTTPS to '{Describe(final)}'.",
                 response.StatusCode);
 
         // A 3xx that reaches here was not followed: a downgrade the handler declined, or too many hops.
@@ -242,7 +250,7 @@ public sealed class HttpStorageProvider : IStorageProvider, IDisposable
         if (status is >= 300 and < 400 && response.StatusCode != HttpStatusCode.NotModified)
         {
             var location = response.Headers.Location;
-            var target = location is null ? "no Location" : location.IsAbsoluteUri ? location.GetLeftPart(UriPartial.Path) : location.OriginalString;
+            var target = location is not null && Uri.TryCreate(final ?? BaseUrl, location, out var absolute) ? Describe(absolute) : "no valid Location";
             throw new RedirectRefusedException(
                 $"Refused to follow redirect {status} to '{target}': HTTPS-to-HTTP downgrade or more than {MaxRedirects} redirects.",
                 response.StatusCode);

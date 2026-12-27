@@ -174,8 +174,10 @@ chunkferry files remove <pattern>
 
 Subcommands `chunkferry files set-strategy`, `chunkferry files add` and `chunkferry files remove`. Listing a version's
 files is `status --files <version>`. Patterns are [`GlobPattern`s](#managed-rules); an invalid
-one is exit 2 `files.invalidPattern`. Strategies: `Delta`, `AlwaysCompressed`, `HashCheck` (`Delete` entries come
-only from `build`).
+one is exit 2 `files.invalidPattern`. Strategies: `Delta` (the default: updated whenever it differs), `CreateOnly`
+(installed once, then never changed) and `UpdateIfNotModified` (updated only while the player has not edited it).
+`AlwaysCompressed` and `HashCheck` are still accepted and do the same as `Delta`. `Delete` entries come only from
+`build`.
 
 - `set-strategy` changes the strategy of every matching file in one **built** version (default: the default channel's
   most recently built version). It rewrites that version's `manifest.json.zst` and drops its stale signature: `publish`
@@ -317,13 +319,16 @@ once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses th
 | `--version`, `-v` | Version to publish. Default: the channel's newest version (by build time) that is staged, or whose publish failed or was interrupted (so a re-run resumes it), and newer than the live version. A bare `publish` never moves a channel backwards: if the only candidates are not newer than the live version, it is exit 1 `publish.nothingStaged` naming them; publish one with `-v` if you mean it (`rollback` is the tool for going back). |
 | `--channel`, `-c` | Channel. Default: the workspace's default channel. |
 | `--target` | `dir:<folder>` (a local mirror, tests, quickstart) or a publish profile name. Default: the channel's profile. |
-| `--force` | Re-upload everything, even over a different build already published as this version. |
+| `--force` | Re-upload everything, even over a different build already published as this version. Also replaces a file on the remote that is damaged but has the right size. |
 | `--key` | Sign with this private key file instead of the workspace's. |
 | `--skip-channel-json` | Upload the version but leave `channel.json` alone (stage now, publish again later to flip). |
 
 ```json
 {"command":"publish","ok":true,"exitCode":0,"data":{"uploadedObjects":4,"skippedObjects":0,"uploadedBytes":251815,"channelJsonUrl":"https://cdn.example.com/prod/channel.json","channel":"prod","version":"1.0.0","remotePath":"prod/versions/1.0.0","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json.zst","channelJsonUpdated":true,"signed":true,"keyIds":["a0a915ed933501c5"],"updatePacks":[]},"error":null,"warnings":[]}
 ```
+
+Before it uploads anything, `publish` reads the bundles it is about to upload and checks every chunk in them. A damaged one
+is exit 4 `release.invalid`. Bundles the remote already has with the same size are skipped and not read.
 
 ### Update packs
 
@@ -340,7 +345,9 @@ published with again.
 chunkferry promote --version <v> --from <channel> --to <channel> [--as <v>] [--force]
 ```
 
-Copies a built version into another channel as a staged version (local only; `publish` uploads and re-signs it).
+Copies a built version into another channel as a staged version (local only; `publish` uploads and re-signs it). Warns with
+`promote.filesLeft` when the target channel's live version has files that the promoted one does not:
+[files left behind](quickstart.md#files-a-rollback-leaves-behind).
 
 | Option | Meaning |
 |---|---|
@@ -362,6 +369,8 @@ chunkferry rollback --to <v> [--channel <id>] [--target <dir:path|profile>] [--k
 
 Points a channel back at a version that was published to it before: only `channel.json` (and its `.sig`) is
 rebuilt, re-signed and uploaded; nothing remote is deleted. The target's `manifest.json.zst` must still be on the remote.
+Files that only the newer version has stay on players' PCs (warning `rollback.filesLeft`):
+[files left behind](quickstart.md#files-a-rollback-leaves-behind).
 In a terminal, missing credentials are asked for as for `publish` (saved only if you answer yes to `[Y/n]`).
 
 | Option | Meaning |
@@ -536,9 +545,12 @@ service as `init --quickstart`). It has no `--json` output (exit 2).
 
 Publishing to S3-compatible storage needs an access key and secret. They are looked up in this order:
 
-1. The environment: `CHUNKFERRY_S3_ACCESS_KEY`, `CHUNKFERRY_S3_SECRET_KEY` (and optionally `CHUNKFERRY_S3_ENDPOINT`,
-   `CHUNKFERRY_S3_BUCKET`, `CHUNKFERRY_S3_REGION`, `CHUNKFERRY_S3_PREFIX`, `CHUNKFERRY_S3_PUBLIC_URL`). When any is set,
-   the environment is used alone. This is the CI path, and the recommended one on Linux and macOS.
+1. The environment: `CHUNKFERRY_S3_ACCESS_KEY`, `CHUNKFERRY_S3_SECRET_KEY` (and optionally
+   `CHUNKFERRY_S3_SESSION_TOKEN`, `CHUNKFERRY_S3_ENDPOINT`, `CHUNKFERRY_S3_BUCKET`, `CHUNKFERRY_S3_REGION`,
+   `CHUNKFERRY_S3_PREFIX`, `CHUNKFERRY_S3_PUBLIC_URL`). When any is set, the environment is used alone. This is the CI
+   path, and the recommended one on Linux and macOS. The session token is for
+   [temporary AWS credentials](hosting-aws-s3-cloudfront.md#temporary-credentials); the standard `AWS_*` variables are
+   not read.
 2. The credential store file, written only when you answer yes to the prompt in `publish`:
    - Windows: `%USERPROFILE%\.chunkferry\credentials.protected`, encrypted with DPAPI for the current user.
    - Elsewhere: `$XDG_CONFIG_HOME/chunkferry/credentials.json` (default `~/.config/chunkferry/credentials.json`),
@@ -666,7 +678,7 @@ the field to fix. Both are exit 3.
 | `install.pathConflict` | 1 | A file is in the way of a path the release needs (for example a folder where a file goes). |
 | `install.pendingCommit` | 1 | An update was half-applied and could not be finished; the next run retries it. |
 | `install.unsafeJournal` | 1 | The install's pending commit journal names paths outside the managed set (it was not written for this install); nothing was changed and the journal is kept. |
-| `install.unsafePath` | 1 | A managed path runs through a symbolic link or junction inside the install; refused before anything was staged. |
+| `install.unsafePath` | 1 | A managed path runs through a symbolic link or junction inside the install, or something in `.chunkferry` is one; refused before anything was staged. Delete the link named in the message and run again. |
 | `internal.unexpected` | 1 | An unexpected internal error; `CHUNKFERRY_DEBUG=1` prints the stack trace on stderr. |
 | `key.backupUnreadable` | 4 | `key import`: the password is wrong, or the file is missing, damaged or not a key backup. |
 | `key.exists` | 1 | `key export`, `key import`: the file already exists; pass `--force` to replace it. |
@@ -784,10 +796,12 @@ the field to fix. Both are exit 3.
 | `files.unmanaged` | `files remove`: matching files are no longer managed from the next build on; installed copies stay. |
 | `key.backupBesideKey` | `key export`: the backup is in the same folder as the key, so both can be lost together. |
 | `patch.warning` | A patch warning the SDK reported without a code. |
+| `promote.filesLeft` | The target channel's live version has files the promoted version does not; publishing it leaves them on players' PCs ([what to do](quickstart.md#files-a-rollback-leaves-behind)). |
 | `publish.unknownLiveVersion` | The release being replaced was not published from this workspace, so `build` could not list the files that were deleted since; they may stay on players' PCs. Keep the workspace's `channels/` folder between builds. |
 | `publish.updatePackSkipped` | No update pack could be made from an earlier version (its folder is damaged or in use); players on it download more. |
 | `quickstart.buildReused` | The version was already built; quickstart reused it. |
 | `quickstart.keyReused` | The signing key already existed; quickstart reused it. |
+| `rollback.filesLeft` | The version rolled back from has files the older one does not; they stay on players' PCs ([what to do](quickstart.md#files-a-rollback-leaves-behind)). |
 | `signature.forbidden` | `status --manifest <url>`: the server refused the signature file (HTTP 403); reported as unsigned. |
 | `signature.malformed` | `status --manifest`: the signature file is malformed. |
 | `signing.ciKey` | The private key is protected for this Windows user only; for CI restore a backup as a portable key (`key import --plaintext`). |

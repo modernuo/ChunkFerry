@@ -175,6 +175,10 @@ workspace keys and replaces any `.sig` that `sign` wrote. To sign published rele
 `channel.json` and every `.sig` are uploaded with `Cache-Control: no-cache`, so a re-signed release reaches clients
 right away. Release content is immutable and cached for a year.
 
+`channel.json.sig` holds the signatures of the new `channel.json` and those of the one it replaces. If a publish or
+rollback stops between steps 4 and 5, clients therefore still accept the old `channel.json`. The next publish drops the
+older signatures. Only signatures that verify with the workspace's keys are kept, up to the limit of 8 in one file.
+
 The file and its `.sig` are separate objects, so for a moment a client can see a new file with an old signature
 or the other way round. The CLI handles this: when a signature check on `channel.json` or `manifest.json.zst` fails, it
 fetches both once more before it reports the failure. Launchers built on the SDK should do the same.
@@ -278,6 +282,8 @@ client API.
   returned unverified.
 - When a signature is required, `PatchAsync`, `ScanAsync`, `VerifyAsync` and `RepairAsync` refuse a
   `LoadedRelease` that was built by hand or loaded with a verifier that does not authenticate.
+  `GetChannelReleaseAsync` and `GetChannelUpdateAsync` refuse a `ChannelInfo` read by a client that did not check
+  signatures, or that trusts a key this client does not.
 - A custom launcher can supply its own `IManifestVerifier` through `PatchClientOptions.ManifestVerifier`. When
   signatures are required it must implement `IAuthenticatingManifestVerifier`, or its releases are refused. An
   `IAuthenticatingManifestVerifier` must throw unless it cryptographically verified the manifest bytes: returning

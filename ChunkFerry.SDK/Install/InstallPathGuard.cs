@@ -6,7 +6,7 @@ namespace ChunkFerry.SDK.Install;
 /// </summary>
 public sealed class UnsafeInstallPathException(string relativePath, string linkPath)
     : IOException($"Refusing to write '{relativePath}': '{linkPath}' in the install is a symbolic link or junction, " +
-        "so the file could end up outside the install folder. Replace the link with a real folder and run again.")
+        "so the file could end up outside the install folder. Delete the link, or replace it with a real folder, and run again.")
 {
     /// <summary>The manifest path that cannot be written.</summary>
     public string RelativePath { get; } = relativePath;
@@ -38,6 +38,27 @@ internal static class InstallPathGuard
     {
         if (FindLink(installRoot, relativePath, includeLeaf: false) is { } link)
             throw new UnsafeInstallPathException(relativePath, link);
+    }
+
+    /// <summary>
+    /// Throws when anything directly in <c>.chunkferry/</c> or <c>.chunkferry/staging/</c> is a link: the client opens
+    /// and writes fixed names there. Call it with the install lock held.
+    /// </summary>
+    /// <exception cref="UnsafeInstallPathException">A state file or directory is a symlink or junction.</exception>
+    internal static void EnsureNoLinkInState(string installRoot)
+    {
+        Check(InstallLayout.StateDir(installRoot), InstallLayout.StateDirectory);
+        var staging = InstallLayout.StagingDir(installRoot);
+        if (Directory.Exists(staging)) Check(staging, InstallLayout.StateDirectory + "/staging");
+
+        static void Check(string directory, string relative)
+        {
+            foreach (var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos())
+            {
+                if (IsLink(entry.FullName, entry.Attributes))
+                    throw new UnsafeInstallPathException($"{relative}/{entry.Name}", $"{relative}/{entry.Name}");
+            }
+        }
     }
 
     /// <summary>Whether <paramref name="fullPath"/> itself is a symlink or junction (false when it does not exist).</summary>

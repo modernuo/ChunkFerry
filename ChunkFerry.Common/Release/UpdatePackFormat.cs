@@ -51,13 +51,24 @@ public static class UpdatePackFormat
     private const int MaxSnapshotWindowLog2 = 27;
     private static readonly byte[] Magic = "CFUP"u8.ToArray();
 
+    /// <summary>
+    /// Whether snapshots of these sizes can be stored as a difference; when false, <see cref="TryEncode"/> returns null.
+    /// </summary>
+    public static bool CanEncode(long oldSnapshotLength, long newSnapshotLength) =>
+        SnapshotWindow(oldSnapshotLength, newSnapshotLength) is not null;
+
     /// <summary>The index file, or null when the snapshots are too large to be stored as a difference.</summary>
     /// <param name="patches">Ordered by chunk index, with frames back to back from offset 0.</param>
+    /// <exception cref="ArgumentException">The patches are not in that order, or a base cannot be written: a part is outside
+    /// its old chunk, does not start at a multiple of <see cref="BaseUnit"/>, or neither has a multiple of it as its length nor
+    /// ends with the chunk; or the parts of a patch exceed <see cref="MaxBaseBytes"/>.</exception>
+    /// <exception cref="InvalidReleaseException"><paramref name="oldSnapshot"/> is malformed.</exception>
     public static byte[]? TryEncode(byte[] oldSnapshot, ReadOnlySpan<byte> newSnapshot, IReadOnlyList<ChunkPatch> patches)
     {
         ArgumentNullException.ThrowIfNull(oldSnapshot);
         ArgumentNullException.ThrowIfNull(patches);
         if (SnapshotWindow(oldSnapshot.Length, newSnapshot.Length) is not { } window) return null;
+        var oldChunks = ReleaseSnapshot.DecodeTable(oldSnapshot).Chunks;
         var difference = ZstdPrefix.Compress(newSnapshot, oldSnapshot, 19, window);
 
         var list = new MemoryStream();
@@ -71,10 +82,20 @@ public static class UpdatePackFormat
             Varint.Write(list, (ulong)(p.Chunk - previous - 1));
             Varint.Write(list, (ulong)p.CompressedLength);
             Varint.Write(list, (ulong)p.Base.Count);
-            long from = 0;
+            long from = 0, bytes = 0;
             foreach (var b in p.Base)
             {
-                if (b.Start % BaseUnit != 0 || b.Length < 1) throw new ArgumentException("A base part is misaligned or empty.", nameof(patches));
+                if (b.Chunk < 0 || b.Chunk >= oldChunks.Count)
+                    throw new ArgumentException($"A base part names chunk {b.Chunk}, which the old release does not have.", nameof(patches));
+                var size = oldChunks[b.Chunk].Length;
+                var end = (long)b.Start + b.Length;
+                if (b.Start < 0 || b.Start % BaseUnit != 0 || b.Length < 1 || end > size || (b.Length % BaseUnit != 0 && end != size))
+                    throw new ArgumentException(
+                        $"A base part (chunk {b.Chunk}, start {b.Start}, length {b.Length}) must lie inside its chunk of {size} bytes, start at " +
+                        $"a multiple of {BaseUnit}, and have a multiple of {BaseUnit} as its length or end with the chunk.", nameof(patches));
+                bytes += b.Length;
+                if (bytes > MaxBaseBytes)
+                    throw new ArgumentException($"The base of the patch for chunk {p.Chunk} is over {MaxBaseBytes} bytes.", nameof(patches));
                 Varint.Write(list, Varint.ZigZag(b.Chunk - from));
                 Varint.Write(list, (ulong)(b.Start / BaseUnit));
                 Varint.Write(list, b.Length % BaseUnit == 0 ? (ulong)(b.Length / BaseUnit) : 0);

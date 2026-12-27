@@ -305,4 +305,61 @@ public sealed class ContainmentTests : IDisposable
         Assert.All(result.Failed, f => Assert.Equal(FileStatusType.Missing, f.Status));
         sentinels.AssertUnchanged();
     }
+
+    [Theory]
+    [InlineData("lock")]
+    [InlineData("state.json.tmp")]
+    [InlineData("release.bin.tmp")]
+    [InlineData("chunkcache.bin.tmp")]
+    [InlineData("journal.json.tmp")]
+    [InlineData("staging/staging.json.tmp")]
+    [InlineData("staging/slots.log")]
+    [InlineData("staging/f000000.part")]
+    public async Task Patch_LinkedFileInStateDirectory_RefusedAndTargetUntouched(string name)
+    {
+        _fx.Tree.Add("art.uop", TestTrees.Random(20_000, 1));
+        await Build("1.0.0");
+        var client = Client();
+        var release = await Load(client, "1.0.0");
+        var target = Path.Combine(Outside, "victim.bin");
+        var content = TestTrees.Random(3_000, 2);
+        File.WriteAllBytes(target, content);
+        Directory.CreateDirectory(InstallLayout.StagingDir(Install));
+        // A marker for this release, so the staging directory is resumed and not wiped.
+        File.WriteAllText(Path.Combine(InstallLayout.StagingDir(Install), "staging.json"),
+            $$"""{"manifestSha256":"{{release.ManifestSha256}}","version":"1.0.0"}""");
+        // Without the privilege for file symlinks (Windows) a junction of that name still checks the refusal.
+        var link = Full(".chunkferry/" + name);
+        if (TestLinks.TryFileSymlink(link, target)) _links.Add(link);
+        else Link(link, Outside, directory: true);
+
+        var ex = await Record.ExceptionAsync(() => client.PatchAsync(Install, release, null, Ct));
+
+        Assert.Equal([target], Directory.GetFileSystemEntries(Outside));
+        Assert.Equal(content, File.ReadAllBytes(target));
+        Assert.Equal(".chunkferry/" + name, Assert.IsType<UnsafeInstallPathException>(ex).LinkPath);
+        Assert.False(File.Exists(Full("art.uop")));
+    }
+
+    [Fact]
+    public async Task Patch_LinkedStagingDirectory_RefusedAndTargetUntouched()
+    {
+        _fx.Tree.Add("art.uop", TestTrees.Random(20_000, 1));
+        await Build("1.0.0");
+        var client = Client();
+        var release = await Load(client, "1.0.0");
+        File.WriteAllText(Path.Combine(Outside, "staging.json"),
+            $$"""{"manifestSha256":"{{release.ManifestSha256}}","version":"1.0.0"}""");
+        Directory.CreateDirectory(InstallLayout.StateDir(Install));
+        Link(InstallLayout.StagingDir(Install), Outside, directory: true);
+
+        var ex = await Record.ExceptionAsync(() => client.PatchAsync(Install, release, null, Ct));
+
+        Assert.Equal([Path.Combine(Outside, "staging.json")], Directory.GetFileSystemEntries(Outside));
+        Assert.Equal(".chunkferry/staging", Assert.IsType<UnsafeInstallPathException>(ex).LinkPath);
+        // The lock was released: once the link is gone the same patch runs.
+        TestLinks.RemoveLink(InstallLayout.StagingDir(Install));
+        await client.PatchAsync(Install, release, null, Ct);
+        Assert.True(File.Exists(Full("art.uop")));
+    }
 }

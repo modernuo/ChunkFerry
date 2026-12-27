@@ -258,16 +258,35 @@ public sealed class UpdatePackTests : IDisposable
     }
 
     [Fact]
-    public async Task ChannelThisClientDidNotVerify_GetsTheSignedManifest()
+    public async Task ChannelFromAnotherClientWithTheSameTrustedKeys_UsesThePack()
     {
         await PrepareAsync();
-        using var unsigned = Client(signed: false);
-        var channel = await unsigned.GetChannelAsync(Ct);
+        using var first = Client();
+        var channel = await first.GetChannelAsync(Ct);
         _seen = _fx.Cdn.Requests.Count;
         using var client = Client();
         var release = await client.GetChannelUpdateAsync(channel, _install, Ct);
-        Assert.Equal(V2, release.Manifest.Version);
-        Assert.Equal(1, Requests("manifest.json.zst.sig"));
+        Assert.Equal((V2, true), (release.Manifest.Version, release.Authenticated));
+        Assert.Equal(0, Requests("manifest.json.zst"));
+    }
+
+    [Fact]
+    public async Task SnapshotsTooLargeForAPack_AreFoundBeforeTheOldDataIsRead()
+    {
+        var chunking = ReleaseFixture.SmallChunks;
+        // Two manifests just under their limit, plus chunk lists, are over the 128 MiB window.
+        var metadata = new Dictionary<string, string> { ["padding"] = new('a', (int)ReleaseMetadata.MaxManifestSize - 4096) };
+        for (var v = 0; v < 2; v++)
+        {
+            _fx.Tree.Add("a.bin", TestTrees.Random(300_000, v));
+            var version = v == 0 ? V1 : V2;
+            await new ReleaseBuilder(new Common.Chunking.FastCDCChunker()).BuildAsync(_fx.Tree.Source, Dir(version), version,
+                new ReleaseBuildOptions { Chunking = chunking, CompressionLevel = 1, Metadata = metadata }, null, Ct);
+        }
+        Directory.Delete(Path.Combine(Dir(V1), ReleaseLayout.BundlesDirectory), true);
+
+        Assert.Null(await UpdatePackBuilder.BuildAsync(Dir(V1), Dir(V2), ct: Ct));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(DataFile)));
     }
 
     [Fact]
@@ -302,6 +321,19 @@ public sealed class UpdatePackTests : IDisposable
         Assert.Empty(UpdatePackBuilder.Find(Dir(V2), [Dir(V1)]));
         Assert.Equal(pack, await UpdatePackBuilder.BuildAsync(Dir(V1), Dir(V2), new UpdatePackOptions { CompressionLevel = 3 }, ct: Ct)); // and builds are deterministic
         Assert.Null(await UpdatePackBuilder.BuildAsync(Dir(V2), Dir(V2), ct: Ct));
+    }
+
+    [Fact]
+    public async Task Build_RebuildsAPackWhoseDataIsDamaged()
+    {
+        var pack = await PrepareAsync();
+        var good = File.ReadAllBytes(DataFile);
+        var bad = good.ToArray();
+        bad[bad.Length / 2] ^= 0x40;
+        File.WriteAllBytes(DataFile, bad);
+
+        Assert.Equal(pack, await UpdatePackBuilder.BuildAsync(Dir(V1), Dir(V2), new UpdatePackOptions { CompressionLevel = 3 }, ct: Ct));
+        Assert.Equal(good, File.ReadAllBytes(DataFile));
     }
 
     [Fact]

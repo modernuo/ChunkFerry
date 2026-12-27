@@ -61,6 +61,7 @@ Compact, source-generated JSON (`ReleaseManifest`, `ChunkFerry.Common/Release/Re
 | `chunkTable` | `path`, `size`, `sha256`, `chunkCount` and `rawSize` of `chunks.bin.zst`. Size and hash are of the compressed file and are checked first; `rawSize` is the exact decompressed size. |
 | `bundles` | `path` and `size` of each bundle, in index order, and `version` when it belongs to an earlier release ([below](#bundles-of-earlier-releases)). |
 | `files` | Per file: `path`, `size`, `sha256`, `strategy`, optional `format` (plugin id), strategy-override flag, and `executable` ([below](#executable-files)). Index *i* matches file list *i* in `chunks.bin.zst`. |
+| `files[].strategy` | `Delta`, `CreateOnly`, `UpdateIfNotModified` or `Delete`. `AlwaysCompressed` and `HashCheck` are also valid and mean the same as `Delta`; `build` writes them only when the owner chose them. |
 | `managed` | Required. The managed set: exact (only listed files) or glob `include`/`exclude` rules. |
 | `metadata` | Optional string map for the owner. |
 | `requires` | Optional. [Features](#required-features) a client must know to install the release. |
@@ -156,7 +157,8 @@ custom `ManifestVerifier` it always loads the manifest. The `.cfb` needs no pin,
 
 `SignatureEnvelope` (`ChunkFerry.Common/Signing/`): a JSON array of `{ "alg": "ecdsa-p256-sha256", "keyId": "...",
 "sig": "<base64>" }`, where `keyId` is the first 16 hex characters of the SHA-256 of the public key's SPKI DER. A file is accepted when any
-signature verifies against a trusted key. Two entries let an old key endorse a new one during rotation. See
+signature verifies against a trusted key, so entries that do not match are not an error. Two entries let an old key endorse a
+new one during rotation, and `channel.json.sig` also keeps the signatures of the `channel.json` it replaced. See
 [signing and keys](signing-and-keys.md).
 
 ## Client state

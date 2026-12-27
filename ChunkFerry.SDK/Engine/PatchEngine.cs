@@ -210,7 +210,7 @@ internal sealed class PatchEngine
             }, plan);
         }
 
-        // Preflight before anything is written or downloaded (RequiredBytes reads the .part sizes as they are now).
+        // Preflight before anything is written or downloaded (RequiredBytes reads the .part files as they are now).
         // No directory on the way to a staged or deleted path may be a link out of the root.
         foreach (var path in plan.Staged.Select(f => f.File.Path).Concat(plan.Deletes))
             InstallPathGuard.EnsureNoLinkInParents(root, path);
@@ -234,6 +234,11 @@ internal sealed class PatchEngine
         {
             progress?.Report(counters.Snapshot(PatchEnginePhase.Downloading));
             wireBytes += await FetchAsync(fetcher, staging, index, plan, counters, progress, fetched, warnings, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            // As after a fetch: the journal must not reach the disk before the bytes it moves into place.
+            await staging.CheckpointAsync(ct).ConfigureAwait(false);
         }
 
         progress?.Report(counters.Snapshot(PatchEnginePhase.Verifying));
@@ -674,11 +679,9 @@ internal sealed class PatchEngine
     /// </summary>
     private PlannerOptions PlannerOptions(bool restoreModified)
     {
-        var configured = _options.Planner;
-        var fetch = configured.Fetch;
+        var fetch = _options.Planner.Fetch;
         return new PlannerOptions
         {
-            FormatStrategies = configured.FormatStrategies,
             RestoreLocallyModified = restoreModified,
             Fetch = new FetchPlannerOptions
             {
@@ -719,6 +722,7 @@ internal sealed class PatchEngine
                         second.Undelivered, [.. result.Warnings, .. second.Warnings]);
                 }
             }
+            await staging.CheckpointAsync(ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -735,7 +739,6 @@ internal sealed class PatchEngine
             }
             throw;
         }
-        await staging.CheckpointAsync(ct).ConfigureAwait(false);
         fetched.UnionWith(result.Delivered);
         warnings.AddRange(result.Warnings.Select(w => new PatchWarning("", $"{w.Code}: {w.Message}", w.Code)));
         if (result.Undelivered.Count > 0)

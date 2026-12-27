@@ -125,9 +125,21 @@ public sealed class ChunkFerryClient : IDisposable
     {
         var bytes = await GetVerifiedChannelBytesAsync(ChannelFileName, ct).ConfigureAwait(false);
         var channel = ChannelParser.Parse(bytes.Span, ChannelFileName);
+        if (_options.RequireSignature) channel = channel.VerifiedWith(_signatureVerifier!);
+        EnsureAllowed(channel);
+        return channel;
+    }
+
+    // Before anything the channel says is used: it may come from a client with other options.
+    private void EnsureAllowed(ChannelInfo channel)
+    {
+        if (_options.RequireSignature && !(channel.VerifiedBy is { } verifier && _signatureVerifier!.Covers(verifier)))
+            throw new ManifestSignatureException(
+                channel.VerifiedBy is null ? SignatureFailure.Missing : SignatureFailure.NoTrustedSignature,
+                "Signatures are required, but this ChannelInfo was not verified with this client's trusted keys "
+                + "(fetch it with this client's GetChannelAsync).") { SignedPath = ChannelFileName };
         if (_options.ExpectedChannelId is { } expected && !string.Equals(channel.ChannelId, expected, StringComparison.Ordinal))
             throw new ChannelMismatchException(expected, channel.ChannelId);
-        return _options.RequireSignature ? channel.VerifiedWith(_signatureVerifier!) : channel;
     }
 
     /// <summary>
@@ -152,7 +164,14 @@ public sealed class ChunkFerryClient : IDisposable
     }
 
     /// <summary>Loads and verifies the release a previously read <paramref name="channel"/> names.</summary>
-    /// <exception cref="ManifestSignatureException">The manifest failed its signature check.</exception>
+    /// <remarks>
+    /// Fetch <paramref name="channel"/> with this client's <see cref="GetChannelAsync"/>. When signatures are required, one
+    /// from another client is accepted only if this client trusts every key that client trusts.
+    /// </remarks>
+    /// <exception cref="ManifestSignatureException">The manifest failed its signature check, or signatures are required and
+    /// <paramref name="channel"/> was not verified with this client's trusted keys.</exception>
+    /// <exception cref="ChannelMismatchException"><paramref name="channel"/> is not
+    /// <see cref="PatchClientOptions.ExpectedChannelId"/>.</exception>
     /// <exception cref="ManifestVerificationException">The manifest verifier rejected the release, or the manifest is not
     /// the one channel.json names (SHA-256 mismatch).</exception>
     /// <exception cref="InvalidReleaseException">The release is malformed.</exception>
@@ -160,6 +179,7 @@ public sealed class ChunkFerryClient : IDisposable
     public async Task<LoadedRelease> GetChannelReleaseAsync(ChannelInfo channel, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(channel);
+        EnsureAllowed(channel);
         channel.ThrowIfUnsupported();
         var release = await GetReleaseAsync(channel.CurrentVersion, ct: ct).ConfigureAwait(false);
         if (!string.Equals(release.ManifestSha256, channel.CurrentManifestSha256, StringComparison.OrdinalIgnoreCase))
@@ -196,10 +216,9 @@ public sealed class ChunkFerryClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentException.ThrowIfNullOrEmpty(installRoot);
+        EnsureAllowed(channel); // the channel's signature stands in for the manifest's below
         channel.ThrowIfUnsupported();
-        // The channel's signature stands in for the manifest's, so it must be one this client checked.
-        if (channel.CurrentReleaseSha256 is not null && _options.ManifestVerifier is null
-            && (!_options.RequireSignature || ReferenceEquals(channel.VerifiedBy, _signatureVerifier)))
+        if (channel.CurrentReleaseSha256 is not null && _options.ManifestVerifier is null)
         {
             try
             {

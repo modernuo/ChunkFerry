@@ -211,9 +211,9 @@ Pass a `CancellationToken` and cancel it when the player clicks Cancel or closes
 - **Resume** is a re-run: call `PatchAsync` again with the same release and it keeps what was already downloaded and
   verified, downloading only the rest (`BytesResumed` says how much was kept). Staging progress is checkpointed
   every 16 MiB or 2 seconds of staged data and again when a cooperative cancel arrives, so a cancel keeps everything
-  downloaded so far and a killed process or a power cut loses at most the last window. Staged data belongs to one
-  release: if the channel moved to a newer release in the meantime, the next patch to it starts staging afresh (it
-  still reuses the player's existing files).
+  downloaded so far and a killed process or a power cut loses only about the last 16 MiB or 2 seconds. Staged data
+  belongs to one release: if the channel moved to a newer release in the meantime, the next patch to it starts staging
+  afresh (it still reuses the player's existing files).
 - **Once the commit has started** (the journal `.chunkferry/journal.json` is written), cancellation is ignored and the
   commit runs to completion in this run. If the process dies during the commit, the next `PatchAsync`, `RepairAsync`
   or `ScanAsync` finishes it first, so no file is left half old, half new. `VerifyAsync` refuses an install with a
@@ -279,6 +279,24 @@ must not decompress responses automatically.
   the request fails with an `HttpRequestException` and is not retried. After a redirect, a range request must still
   be answered with `206` and the requested `Content-Range`. With your own `HttpClient`, its handler's redirect
   settings apply, but a response that arrived over `http` for an `https` channel is still refused.
+
+## HTTP version
+
+ChunkFerry downloads over HTTP/1.1, with one connection per parallel request. HTTP/2 puts all requests on one connection;
+in our measurements it was never clearly faster, and often slower. To use it anyway, set the version on your own `HttpClient`:
+
+```csharp
+var http = new HttpClient
+{
+    BaseAddress = new Uri("https://patch.example.com/prod/"),
+    Timeout = TimeSpan.FromMinutes(30),
+    DefaultRequestVersion = HttpVersion.Version20,
+    DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+};
+using var client = new ChunkFerryClient(new HttpStorageProvider(http), options);
+```
+
+With `RequestVersionOrLower`, a host without HTTP/2 is used over HTTP/1.1.
 
 ## Private buckets, auth headers and proxies
 
@@ -443,7 +461,7 @@ else as a generic failure.
 | `InsufficientDiskSpaceException` (`Required`, `Available`) | Not enough disk space; nothing was downloaded. | 1 |
 | `PendingCommitException` | An interrupted update could not be finished (a file is in use); close the game and run again. | 1 |
 | `InstallPathConflictException` | A file or folder in the install blocks a path of the release; remove or rename it. | 1 |
-| `UnsafeInstallPathException` | A symlink or junction sits where ChunkFerry writes (for example `.chunkferry`); show the message. Nothing was changed. | 1 |
+| `UnsafeInstallPathException` | A symlink or junction sits where ChunkFerry writes (for example `.chunkferry` or a file in it); show the message. Nothing was changed. | 1 |
 | `UnsafeCommitJournalException` | A pending journal deletes a path outside the managed files, so it is not applied; show the message. Nothing was changed. | 1 |
 | `DirectoryNotFoundException` | `ScanAsync`, `RepairAsync` or `VerifyAsync` on a folder that does not exist: offer an install instead. | 1 |
 | `ArgumentException` from `ParseTrustedKeys` (bad key), or from the `ChunkFerryClient` constructor with `ParamName` `TrustedKeys` (`RequireSignature`, the default, with no key) | A launcher configuration bug: no valid trusted key. Do not patch. | 3, as the CLI's `trust.keyInvalid` (the sample maps both cases to 3) |
@@ -461,7 +479,7 @@ difference: the CLI reports a 403 on `channel.json` as "no channel.json" (exit 1
 | `GetUpdateAsync` | `GetChannelAsync`, then `GetChannelUpdateAsync`. Use this one to update an install. |
 | `GetChannelUpdateAsync` | As `GetChannelReleaseAsync`, but from the installed release and an update pack when possible. Reads the install, changes nothing. |
 | `GetCurrentReleaseAsync` | `GetChannelAsync`, then `GetChannelReleaseAsync`. |
-| `GetChannelReleaseAsync` | Load and verify the release a `ChannelInfo` names; its manifest must have the SHA-256 `channel.json` names. |
+| `GetChannelReleaseAsync` | Load and verify the release a `ChannelInfo` names; its manifest must have the SHA-256 `channel.json` names. Pass a `ChannelInfo` from this client's `GetChannelAsync`: one that was not verified with this client's trusted keys is refused with `ManifestSignatureException`, and `ExpectedChannelId` is checked again. |
 | `GetReleaseAsync` | Load and verify a given version from `versions/{version}/` (no channel, so no replay check). |
 | `GetInstalledAsync` | What an install was last patched or repaired to (`InstalledRelease`: `Version`, `ChannelId`, `ChannelSequence`, `InstalledAtUtc`, `HasPendingCommit`), or null when nothing is installed or the state is unreadable. Read-only, no lock. |
 | `GetVerifiedChannelBytesAsync` | Raw bytes of a small signed file, signature checked. |

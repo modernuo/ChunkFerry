@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ChunkFerry.Common.Release;
+using ChunkFerry.SDK.Signing;
 
 namespace ChunkFerry.SDK.Client;
 
@@ -57,12 +58,12 @@ public sealed class ChannelInfo
     internal IReadOnlyList<UpdatePackRef> Updates { get; }
 
     /// <summary>
-    /// The verifier that accepted channel.json's signature. Update packs replace the signed manifest, so a client uses them
-    /// only from a channel it verified itself.
+    /// The verifier that accepted channel.json's signature; null when it was read without one. A client that requires
+    /// signatures uses only channels whose verifier trusts no key it does not trust itself.
     /// </summary>
-    internal object? VerifiedBy { get; private init; }
+    internal SignatureManifestVerifier? VerifiedBy { get; private init; }
 
-    internal ChannelInfo VerifiedWith(object verifier) =>
+    internal ChannelInfo VerifiedWith(SignatureManifestVerifier verifier) =>
         new(ChannelId, Sequence, CurrentVersion, CurrentManifestSha256, CurrentReleaseSha256, Updates, RequiredFeatures) { VerifiedBy = verifier };
 }
 

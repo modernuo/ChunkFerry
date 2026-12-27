@@ -22,7 +22,9 @@ namespace ChunkFerry.SDK.Release;
 /// </summary>
 public sealed class ReleaseBuilder
 {
+    // Chunks compressed at a time. The byte limit matters only for format plugins and large chunking sizes.
     private const int BatchSize = 256;
+    private const long BatchBytes = 64L << 20;
 
     private static readonly GlobPattern StateDirectory = GlobPattern.Parse(".chunkferry/**");
 
@@ -91,7 +93,7 @@ public sealed class ReleaseBuilder
         progress?.Report(new(ReleaseBuildPhase.Scanning, 0, 0, 0, 0, null));
         var files = Enumerate(sourceDirectory, outputDirectory, excludes, options.ExcludePaths, scope);
         foreach (var f in files)
-            (f.Strategy, f.IsOverride) = DetermineStrategy(f, options, overrides, scope);
+            (f.Strategy, f.IsOverride) = DetermineStrategy(f, overrides, scope);
         if (options.PreviousManifest is { } previous)
         {
             AddTombstones(files, previous, scope);
@@ -160,10 +162,15 @@ public sealed class ReleaseBuilder
             {
                 var raw = new byte[BatchSize][];
                 var frames = new byte[BatchSize][];
-                for (var start = 0; start < firstUse.Count; start += BatchSize)
+                for (int start = 0, count; start < firstUse.Count; start += count)
                 {
                     ct.ThrowIfCancellationRequested();
-                    var count = Math.Min(BatchSize, firstUse.Count - start);
+                    count = 0;
+                    for (long bytes = 0; count < BatchSize && start + count < firstUse.Count; count++)
+                    {
+                        bytes += firstUse[start + count].Length;
+                        if (count > 0 && bytes > BatchBytes) break;
+                    }
                     for (var k = 0; k < count; k++)
                     {
                         var u = firstUse[start + k];
@@ -491,15 +498,13 @@ public sealed class ReleaseBuilder
     }
 
     private static (UpdateStrategy Strategy, bool IsOverride) DetermineStrategy(
-        FileWork f, ReleaseBuildOptions options, List<(GlobPattern Glob, UpdateStrategy Strategy)> overrides, ManagedScope scope)
+        FileWork f, List<(GlobPattern Glob, UpdateStrategy Strategy)> overrides, ManagedScope scope)
     {
         foreach (var (glob, strategy) in overrides)
             if (glob.IsMatch(f.RelativePath)) return (strategy, true);
         if (scope.DecidingRule(f.RelativePath)?.Strategy is { } ruleStrategy)
             return (ruleStrategy, false);
-        if (options.CompressedMediaExtensions.Contains(Path.GetExtension(f.RelativePath)))
-            return (UpdateStrategy.AlwaysCompressed, false);
-        return (f.Size < options.MinDeltaSize ? UpdateStrategy.HashCheck : UpdateStrategy.Delta, false);
+        return (UpdateStrategy.Delta, false);
     }
 
     private static GlobPattern ParsePattern(string pattern, string optionName) =>

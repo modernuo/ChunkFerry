@@ -67,7 +67,8 @@ The client engine, organised by pipeline stage:
 9. **Commit**: write the journal, move staged files into place, apply deletes, save state, clean up.
 
 Every step after 5 is resumable: a crash at any fault point (`Engine/FaultPoints.cs`) and a re-run finish the patch
-without re-downloading verified bytes. Cancellation keeps what was fetched.
+without downloading checkpointed data again. A checkpoint runs about every 16 MiB or 2 seconds, so a crash can lose
+that much. Cancellation keeps what was fetched.
 
 ## ChunkFerry.CLI
 
