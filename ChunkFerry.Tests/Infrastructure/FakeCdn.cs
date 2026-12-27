@@ -67,6 +67,8 @@ public sealed class FakeCdn
         get { lock (_gate) return _requests.ToArray(); }
     }
 
+    public CdnRangeMode Mode => _mode;
+
     public long BytesServed
     {
         get { lock (_gate) return _bytesServed; }
