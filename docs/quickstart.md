@@ -360,10 +360,29 @@ codes and their meanings are in the [exit-code table](cli-reference.md#exit-code
 [troubleshooting](troubleshooting.md). `--json`, `--non-interactive`, redirected input/output and `CI=true` all turn
 prompts off; a missing input is then exit 2 or 3 instead of a question.
 
-**Keep the workspace's `channels/` folder between CI runs**, for example in the build server's cache or on a disk that
-stays. It is how `build` knows which files you deleted, how `publish` makes update packs, and how `rollback` knows the
-earlier versions. In a fresh copy without it, deleted files stay on players' PCs, and `publish` warns with
-`publish.unknownLiveVersion`.
+**Keep the workspace's `channels/` folder between CI runs**, for example on a disk that stays or in storage that each run
+restores and saves again. In a fresh copy without it, deleted files stay on players' PCs, and `publish` warns with
+`publish.unknownLiveVersion`. What needs which part:
+
+| Under `channels/<channel>/` | Needed for |
+|---|---|
+| `channel.json` | The live version, the publish history and the last `sequence`. `rollback` and update packs use the history. |
+| `versions/<last built version>/`: `manifest.json.zst` and `version.json` | `build`: which files were deleted since. After a `promote`, also the version before the promoted one. |
+| `versions/<version>/`, complete, for the last three published versions | `publish`: the update packs. Without them players download more. |
+
+`chunkferry versions cleanup` removes older version folders. The `.chunkferry/` folder of the workspace may be lost.
+
+**Run only one job per channel at a time**, from `build` to the end of `publish`, and the same for `promote` and
+`rollback`. The version lock works only inside one workspace folder: two build servers that publish at the same time
+can both write the same `sequence`, and the last one wins. On GitHub Actions, put this in the workflow (or the job):
+
+```yaml
+concurrency:
+  group: chunkferry-prod        # one group per channel; the same name in every workflow that publishes to it
+  cancel-in-progress: false     # let a running publish finish
+```
+
+If the jobs share one `channels/` folder, use one group for the whole workspace.
 
 In CI, pass the bucket credentials and the signing key as secrets through the environment. The signing key variable
 holds the PEM **text** of a portable key (`chunkferry key import <backup> --out ci.key --plaintext`), and it is used only when the workspace has

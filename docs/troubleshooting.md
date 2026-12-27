@@ -214,7 +214,10 @@ These are known behaviours of 1.0, not bugs to report:
 - **Files in use are detected on Windows only.** On Linux and macOS an open file does not block the check, so the update
   proceeds while the game runs.
 - **Old versions on the CDN are never deleted.** Cleaning up the files of retired versions is manual.
-- **Publish a channel from one place.** Two people publishing the same channel at once can write the same `sequence`.
+- **Publish a channel from one place.** Two people or build jobs publishing the same channel at once can write the same
+  `sequence`. See [CI and scripts](quickstart.md#ci-and-scripts).
+- **A rollback or promote cannot delete files the older or promoted version does not know.** They stay on players' PCs.
+  See [files a rollback leaves behind](quickstart.md#files-a-rollback-leaves-behind).
 - **The expected channel id is opt-in.** A launcher that does not set `ExpectedChannelId` accepts a `channel.json` signed
   with the same key for another channel (`prod` served at the `beta` URL).
 - **A new install can be served an old release.** Replay protection is per install, so an install with no recorded
