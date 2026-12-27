@@ -47,6 +47,16 @@ public sealed class FastCDCReadPatternTests
         Assert.Throws<ArgumentException>(() => Chunker.Chunk(new MemoryStream(data), options, new byte[2 * options.MaxSize - 1]));
     }
 
+    [Fact]
+    public void MaxSize_WhoseDoubleDoesNotFitAnArray_IsRejected()
+    {
+        static ChunkingOptions WithMax(int max) => new() { MaxSize = max };
+        WithMax(Array.MaxLength / 2).Validate();
+        Assert.Throws<ArgumentOutOfRangeException>(() => WithMax(Array.MaxLength / 2 + 1).Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => WithMax(1 << 30).Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => Chunker.Chunk(new MemoryStream(), WithMax(1 << 30), []));
+    }
+
     /// <summary>A read-only stream that returns 1–7 bytes per Read.</summary>
     private sealed class ShortReadStream(byte[] data, int seed) : Stream
     {
