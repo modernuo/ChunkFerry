@@ -31,7 +31,7 @@ internal static class ReleaseTestHelper
         return data;
     }
 
-    /// <summary>A workspace as `chunkferry init` creates it (default config, channels, state, .gitignore).</summary>
+    /// <summary>A workspace as `chunkferry init` with storage creates it (default config, channels, state, .gitignore).</summary>
     public static async Task<WorkspaceManager> InitWorkspaceAsync(string path, params string[] channels)
     {
         Directory.CreateDirectory(path);
@@ -40,7 +40,17 @@ internal static class ReleaseTestHelper
         if (channels.Length == 0) channels = ["prod", "beta"];
         foreach (var channel in channels)
             manager.CreateChannelStructure(channel);
-        await manager.SaveConfigAsync(WorkspaceService.CreateDefaultConfig("Test", "test", channels, null));
+        var config = WorkspaceService.CreateDefaultConfig("Test", "test", channels, null);
+        foreach (var channel in channels)
+        {
+            config.PublishProfiles[$"{channel}-cdn"] = new PublishProfile
+            {
+                Endpoint = "https://s3.example.test",
+                Bucket = "test-bucket",
+                PublicUrl = $"https://{channel}.cdn.example.com",
+            };
+        }
+        await manager.SaveConfigAsync(config);
         await manager.SaveStateAsync(new WorkspaceState());
         await manager.CreateGitIgnoreAsync();
         return manager;

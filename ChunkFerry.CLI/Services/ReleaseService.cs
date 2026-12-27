@@ -1165,13 +1165,15 @@ public sealed class ReleaseService : IReleaseService
         }
 
         var profileName = target.Profile ?? channelConfig.Publish?.Profile;
-        if (string.IsNullOrEmpty(profileName) || !config.PublishProfiles.TryGetValue(profileName, out var profile))
-            return (null, null, ServiceResult<T>.Fail(ExitCodes.NotConfigured, $"{operation}.profileMissing",
-                profileName is null
-                    ? $"The {channel} channel has no publish profile."
-                    : $"Publish profile '{profileName}' is not in the workspace config.",
-                "configure storage with: chunkferry init"));
-        return (profile, null, null);
+        PublishProfile? profile = null;
+        if (!string.IsNullOrEmpty(profileName)) config.PublishProfiles.TryGetValue(profileName, out profile);
+        if (profile is not null && !WorkspaceService.IsPlaceholder(config, profile)) return (profile, null, null);
+
+        return (null, null, ServiceResult<T>.Fail(ExitCodes.NotConfigured, $"{operation}.profileMissing",
+            profile is null && target.Profile is not null && target.Profile != channelConfig.Publish?.Profile
+                ? $"Publish profile '{target.Profile}' is not in the workspace config."
+                : $"The {channel} channel has no storage yet.",
+            "use --target dir:<folder>, or set up storage with: chunkferry init --endpoint <url> --bucket <name> --public-url <url>"));
     }
 
     /// <summary>

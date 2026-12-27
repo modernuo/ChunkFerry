@@ -171,10 +171,35 @@ public sealed class WorkspaceServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Init_StorageOnPlainWorkspace_ReplacesPlaceholderProfiles()
+    public async Task Init_WithoutStorage_WritesNoPublishProfile()
+    {
+        var folder = Folder("ws");
+
+        Assert.True((await _service.InitAsync(new InitRequest(folder), null, Ct)).Ok);
+
+        Assert.Empty((await WorkspaceManager.ForPath(folder).LoadConfigAsync(Ct)).PublishProfiles);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Init_StorageOnPlainWorkspace_SetsProfiles(bool placeholderFromAnOlderInit)
     {
         var folder = Folder("ws");
         await InitAsync(folder, "prod");
+        if (placeholderFromAnOlderInit)
+        {
+            var old = WorkspaceManager.ForPath(folder);
+            var config = await old.LoadConfigAsync(Ct);
+            config.PublishProfiles["prod-cdn"] = new PublishProfile
+            {
+                Endpoint = "https://s3.amazonaws.com",
+                Bucket = config.Project.Id + "-cdn",
+                Region = "us-east-1",
+                PublicUrl = "https://prod.cdn.example.com",
+            };
+            await old.SaveConfigAsync(config, Ct);
+        }
 
         var result = await _service.InitAsync(new InitRequest(folder, Storage: Storage()), null, Ct);
 
