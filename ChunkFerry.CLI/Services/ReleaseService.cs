@@ -338,8 +338,7 @@ public sealed class ReleaseService : IReleaseService
             catch (Exception ex) when (ex is FormatException or InvalidDataException or InvalidOperationException or CryptographicException
                                            or JsonException)
             {
-                return ServiceResult<PublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
-                    $"{channel}/{version} cannot be published: {ex.Message}") with { Warnings = warnings };
+                return CannotPublish(ex);
             }
             warnings.AddRange(ChannelPublisher.DescribeSigning(signing, versionPath)
                 .Where(n => n.Warning)
@@ -356,8 +355,7 @@ public sealed class ReleaseService : IReleaseService
             }
             catch (FormatException ex)
             {
-                return ServiceResult<PublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
-                    $"{channel}/{version} cannot be published: {ex.Message}") with { Warnings = warnings };
+                return CannotPublish(ex);
             }
 
             // Resume only the same build; a different build under this version is refused unless forced.
@@ -373,6 +371,16 @@ public sealed class ReleaseService : IReleaseService
             catch (Exception ex) when (IsStorageFailure(ex, ct))
             {
                 return StorageFailed(warnings, "publish.targetUnreachable", $"Could not read the target: {ex.Message}", channel, version);
+            }
+
+            try
+            {
+                await ReleaseUploadPlan.VerifyBundlesAsync(plan, versionPath,
+                    p is null ? null : (done, total) => p.Report(new OwnerProgress("publish", "check", done, total, null)), ct);
+            }
+            catch (FormatException ex)
+            {
+                return CannotPublish(ex);
             }
 
             var totalBytes = plan.Sum(i => new FileInfo(i.LocalPath).Length);
@@ -460,6 +468,14 @@ public sealed class ReleaseService : IReleaseService
         {
             client?.Dispose();
         }
+
+        // Rebuilding a version that is already on the CDN makes a different build of it.
+        ServiceResult<PublishResult> CannotPublish(Exception ex) =>
+            ServiceResult<PublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
+                $"{channel}/{version} cannot be published: {ex.Message}",
+                metadata?.Publish?.PublishedAt is null
+                    ? $"nothing was uploaded; build it again: chunkferry build -c {channel} -v {version} --force"
+                    : "nothing was uploaded; build the files again as a new version and publish that") with { Warnings = warnings };
     }
 
     /// <summary>

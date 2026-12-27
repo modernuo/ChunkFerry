@@ -10,12 +10,14 @@ using ChunkFerry.SDK.Storage;
 namespace ChunkFerry.CLI.Publishing;
 
 /// <summary>One object to upload. <paramref name="SkipIfSameSize"/> is false for objects that must always be rewritten.</summary>
+/// <param name="Existing">The object already on the remote that makes this upload unnecessary, when that is known.</param>
 public sealed record UploadItem(
     string LocalPath,
     string RemotePath,
     string ContentType,
     string CacheControl,
-    bool SkipIfSameSize = true);
+    bool SkipIfSameSize = true,
+    (long Size, string ETag)? Existing = null);
 
 /// <summary>An uploaded or skipped object, with the remote ETag when known.</summary>
 public sealed record UploadedObject(UploadItem Item, long Size, string ETag, bool Skipped);
@@ -238,7 +240,8 @@ public static class ReleaseUploadPlan
     /// <summary>
     /// Decides whether this publish may resume what is on the remote. Resume is only allowed for the SAME build:
     /// <list type="bullet">
-    /// <item>Remote manifest.json.zst equals the local one: same build, equal-size objects can be skipped.</item>
+    /// <item>Remote manifest.json.zst equals the local one: same build, equal-size objects can be skipped. The bundles the
+    /// remote has get their <see cref="UploadItem.Existing"/>, so <see cref="VerifyBundlesAsync"/> need not read them.</item>
     /// <item>Remote manifest.json.zst differs: another build occupies this version. Versioned objects are immutable at the CDN
     /// edge (cached up to a year), so re-publishing different content under one version can serve stale data.
     /// Refused with <see cref="VersionConflictException"/> unless <paramref name="force"/> (which re-uploads everything).</item>
@@ -267,7 +270,78 @@ public static class ReleaseUploadPlan
                 $"A different build is already published at '{manifestItem.RemotePath}'. Versioned objects are immutable at the CDN edge " +
                 "(cached for up to a year), so republishing different content under the same version can serve stale data. " +
                 "Publish under a new version number, or pass --force to re-upload everything anyway.");
-        return plan;
+
+        var result = new List<UploadItem>(plan.Count);
+        foreach (var item in plan)
+            result.Add(IsBundle(item) && await target.StatAsync(item.RemotePath, ct) is { } existing
+                       && existing.Size == new FileInfo(item.LocalPath).Length
+                ? item with { Existing = existing }
+                : item);
+        return result;
+    }
+
+    private static bool IsBundle(UploadItem item) =>
+        item.RemotePath.EndsWith($"/{ReleaseLayout.BundlesDirectory}/{Path.GetFileName(item.LocalPath)}", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Reads the bundles of <paramref name="plan"/> that will be uploaded and checks every chunk in them, so a file damaged
+    /// on this disk never reaches the CDN, where it would be cached as immutable. Holds one chunk per thread.
+    /// </summary>
+    /// <param name="progress">Bytes checked and bytes to check, after each bundle.</param>
+    /// <exception cref="InvalidReleaseException">A bundle is damaged.</exception>
+    public static async Task VerifyBundlesAsync(IReadOnlyList<UploadItem> plan, string versionDirectory,
+        Action<long, long>? progress = null, CancellationToken ct = default)
+    {
+        var upload = plan.Where(i => i.Existing is null && IsBundle(i)).ToDictionary(i => Path.GetFileName(i.LocalPath), StringComparer.Ordinal);
+        if (upload.Count == 0) return;
+
+        var manifest = ReleaseMetadata.DecodeManifest(await File.ReadAllBytesAsync(Path.Combine(versionDirectory, ReleaseLayout.ManifestFileName), ct));
+        var chunks = ReleaseMetadata.DecodeChunkTable(await File.ReadAllBytesAsync(Path.Combine(versionDirectory, ReleaseLayout.ChunkTableFileName), ct),
+            manifest.ChunkTable, manifest.Files.Count).Chunks;
+        var bundles = manifest.Bundles
+            .Select((bundle, index) => (Bundle: bundle, Index: index, Item: upload.GetValueOrDefault(Path.GetFileName(bundle.Path)), Chunks: new List<int>()))
+            .ToArray();
+        for (var i = 0; i < chunks.Count; i++)
+            if (bundles[chunks[i].Bundle].Item is not null)
+                bundles[chunks[i].Bundle].Chunks.Add(i);
+
+        var toCheck = bundles.Where(b => b.Item is not null).ToList();
+        var total = toCheck.Sum(b => b.Bundle.Size);
+        long done = 0;
+        var gate = new Lock();
+        progress?.Invoke(0, total);
+        await Parallel.ForEachAsync(toCheck, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct },
+            async (b, token) =>
+            {
+                await VerifyBundleAsync(b.Item!.LocalPath, b.Bundle.Path, chunks, b.Chunks, token);
+                lock (gate) progress?.Invoke(done += b.Bundle.Size, total);
+            });
+    }
+
+    private static async Task VerifyBundleAsync(string file, string name, IReadOnlyList<ChunkRecord> chunks, List<int> indexes, CancellationToken ct)
+    {
+        if (indexes.Count == 0) return;
+        var frame = new byte[indexes.Max(i => chunks[i].CompressedLength)];
+        var data = new byte[indexes.Max(i => chunks[i].Length)];
+        using var handle = File.OpenHandle(file, options: FileOptions.Asynchronous | FileOptions.SequentialScan);
+        foreach (var index in indexes)
+        {
+            var chunk = chunks[index];
+            for (var read = 0; read < chunk.CompressedLength;)
+            {
+                var n = await RandomAccess.ReadAsync(handle, frame.AsMemory(read, chunk.CompressedLength - read), chunk.Offset + read, ct);
+                if (n == 0) throw new InvalidReleaseException($"Bundle {name} is damaged: it is too short ({file}).");
+                read += n;
+            }
+            try
+            {
+                ChunkCodec.DecodeAndVerify(chunk, index, frame.AsSpan(0, chunk.CompressedLength), data.AsSpan(0, chunk.Length));
+            }
+            catch (Exception ex) when (ex is InvalidDataException or ChunkIntegrityException)
+            {
+                throw new InvalidReleaseException($"Bundle {name} is damaged: {ex.Message} ({file})");
+            }
+        }
     }
 
     /// <summary>Uploads channel.json (always last) with <see cref="ChannelJsonCacheControl"/>. Shared by CLI and TUI.</summary>
@@ -310,7 +384,7 @@ public static class ReleaseUploadPlan
             {
                 var localSize = new FileInfo(item.LocalPath).Length;
                 UploadedObject result;
-                var existing = !force && item.SkipIfSameSize ? await target.StatAsync(item.RemotePath, ct) : null;
+                var existing = !force && item.SkipIfSameSize ? item.Existing ?? await target.StatAsync(item.RemotePath, ct) : null;
                 if (existing is { } e && e.Size == localSize)
                 {
                     result = new UploadedObject(item, localSize, e.ETag, Skipped: true);

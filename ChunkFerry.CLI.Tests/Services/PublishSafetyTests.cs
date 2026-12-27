@@ -58,6 +58,95 @@ public sealed class PublishSafetyTests : IDisposable
         Assert.True(publish.Ok, publish.Error?.Message);
     }
 
+    #region damaged bundles
+
+    /// <summary>Changes one byte in the middle of a file and keeps its length.</summary>
+    private static void Damage(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        bytes[bytes.Length / 2] ^= 0x40;
+        File.WriteAllBytes(path, bytes);
+    }
+
+    private static string Bundle(WorkspaceManager manager, string version) =>
+        Path.Combine(manager.GetVersionPath("prod", version), "bundles", "0000.cfb");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Publish_DamagedBundleOfTheSameSize_IsRefused_BeforeAnyUpload(bool force)
+    {
+        var manager = await InitAsync();
+        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)));
+        Damage(Bundle(manager, "1.0.0"));
+
+        var publish = await TryPublishAsync("1.0.0", force: force);
+
+        Assert.Equal((ExitCodes.VerificationFailed, "release.invalid"), (publish.ExitCode, publish.Error?.Code));
+        Assert.Contains("bundles/0000.cfb", publish.Error!.Message);
+        Assert.Contains("--force", publish.Error.Hint);
+        Assert.Empty(_remote.Log);
+    }
+
+    [Fact]
+    public async Task Publish_DamagedBundleOfAPublishedVersion_SaysToUseANewVersion()
+    {
+        var manager = await InitAsync();
+        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)));
+        await PublishAsync("1.0.0");
+        Damage(Bundle(manager, "1.0.0"));
+
+        var publish = await TryPublishAsync("1.0.0", force: true);
+
+        Assert.Equal("release.invalid", publish.Error?.Code);
+        Assert.Contains("new version", publish.Error!.Hint);
+    }
+
+    [Fact]
+    public async Task Publish_DoesNotReadBundlesTheRemoteAlreadyHas()
+    {
+        var manager = await InitAsync();
+        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)));
+        await PublishAsync("1.0.0");
+        // Nobody else can open it: reading it would fail.
+        using var held = new FileStream(Bundle(manager, "1.0.0"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        await PublishAsync("1.0.0");
+    }
+
+    [Fact]
+    public async Task Publish_Force_RepairsADamagedBundleOnTheRemote()
+    {
+        var manager = await InitAsync();
+        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)));
+        await PublishAsync("1.0.0");
+        var good = File.ReadAllBytes(Bundle(manager, "1.0.0"));
+        const string path = "prod/versions/1.0.0/bundles/0000.cfb";
+        _remote.Remote[path] = new byte[good.Length];
+
+        await PublishAsync("1.0.0");
+        Assert.NotEqual(good, _remote.Remote[path]);
+
+        Assert.True((await TryPublishAsync("1.0.0", force: true)).Ok);
+        Assert.Equal(good, _remote.Remote[path]);
+    }
+
+    [Fact]
+    public async Task Publish_ReportsTheCheck_AndCanBeCancelledDuringIt()
+    {
+        await InitAsync();
+        await BuildAsync("1.0.0", "prod", ("a.bin", Data(1)));
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var progress = new SyncProgress<OwnerEvent>(e => { if (e is OwnerProgress { Phase: "check" }) cancel.Cancel(); });
+
+        var publish = await TryPublishAsync("1.0.0", progress: progress, ct: cancel.Token);
+
+        Assert.Equal(ExitCodes.Cancelled, publish.ExitCode);
+        Assert.Empty(_remote.Log);
+    }
+
+    #endregion
+
     #region interrupted channel.json
 
     private string NewKey(string name)

@@ -317,13 +317,16 @@ once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses th
 | `--version`, `-v` | Version to publish. Default: the channel's newest version (by build time) that is staged, or whose publish failed or was interrupted (so a re-run resumes it), and newer than the live version. A bare `publish` never moves a channel backwards: if the only candidates are not newer than the live version, it is exit 1 `publish.nothingStaged` naming them; publish one with `-v` if you mean it (`rollback` is the tool for going back). |
 | `--channel`, `-c` | Channel. Default: the workspace's default channel. |
 | `--target` | `dir:<folder>` (a local mirror, tests, quickstart) or a publish profile name. Default: the channel's profile. |
-| `--force` | Re-upload everything, even over a different build already published as this version. |
+| `--force` | Re-upload everything, even over a different build already published as this version. Also replaces a file on the remote that is damaged but has the right size. |
 | `--key` | Sign with this private key file instead of the workspace's. |
 | `--skip-channel-json` | Upload the version but leave `channel.json` alone (stage now, publish again later to flip). |
 
 ```json
 {"command":"publish","ok":true,"exitCode":0,"data":{"uploadedObjects":4,"skippedObjects":0,"uploadedBytes":251815,"channelJsonUrl":"https://cdn.example.com/prod/channel.json","channel":"prod","version":"1.0.0","remotePath":"prod/versions/1.0.0","manifestUrl":"https://cdn.example.com/prod/versions/1.0.0/manifest.json.zst","channelJsonUpdated":true,"signed":true,"keyIds":["a0a915ed933501c5"],"updatePacks":[]},"error":null,"warnings":[]}
 ```
+
+Before it uploads anything, `publish` reads the bundles it is about to upload and checks every chunk in them. A damaged one
+is exit 4 `release.invalid`. Bundles the remote already has with the same size are skipped and not read.
 
 ### Update packs
 

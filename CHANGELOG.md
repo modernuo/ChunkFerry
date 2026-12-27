@@ -164,7 +164,9 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
 - `tui` (or `chunkferry` with no arguments in a terminal) opens a terminal UI that calls the same services as the
   commands.
 - Publishes to S3-compatible storage (Cloudflare R2, AWS S3 and others) or to a local folder (`dir:<folder>`).
-  `channel.json` is uploaded last, so players never see a version whose files are not all uploaded.
+  `channel.json` is uploaded last, so players never see a version whose files are not all uploaded. Bundles are checked
+  before anything is uploaded, so a file damaged on the owner's disk is never published, and a publish cut off just
+  before `channel.json` leaves the old one valid.
 - Publish credentials come from the `CHUNKFERRY_S3_*` environment variables or a stored credentials file
   (DPAPI-encrypted on Windows, `0600` on Linux and macOS). S3 uploads use a built-in request signer, with no AWS SDK
   dependency.
