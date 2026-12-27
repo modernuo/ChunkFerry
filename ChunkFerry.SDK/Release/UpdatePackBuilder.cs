@@ -60,18 +60,6 @@ public static class UpdatePackBuilder
     public static string? GetReleaseSha256(string releaseDirectory) =>
         ReleaseFolder.Load(releaseDirectory).Snapshot is { } snapshot ? ReleaseSnapshot.Sha256(snapshot) : null;
 
-    /// <summary>The packs in a release folder that are complete, for example to list them again after a rollback.</summary>
-    public static IReadOnlyList<UpdatePack> Find(string releaseDirectory, IEnumerable<string> oldReleaseDirectories)
-    {
-        ArgumentNullException.ThrowIfNull(oldReleaseDirectories);
-        var release = ReleaseFolder.Load(releaseDirectory);
-        var packs = new List<UpdatePack>();
-        foreach (var directory in oldReleaseDirectories)
-            if (TryReuse(ReleaseFolder.Load(directory), release) is { } pack)
-                packs.Add(pack);
-        return packs;
-    }
-
     /// <summary>
     /// Writes the pack from the release in <paramref name="oldReleaseDirectory"/> into <paramref name="newReleaseDirectory"/>
     /// (or returns the one already there). Returns null when a release cannot be described by a pack.

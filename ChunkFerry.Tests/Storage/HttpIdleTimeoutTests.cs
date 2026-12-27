@@ -101,13 +101,17 @@ public sealed class HttpIdleTimeoutTests : IDisposable
     [Fact]
     public async Task SlowButProgressingBody_IsNotCutOff()
     {
-        // 4000 bytes, 250 per write, 60 ms apart: about 1 s in total, far longer than the idle timeout.
-        var cdn = new FakeCdn(_root, CdnRangeMode.SingleRange) { Faults = (_, _) => new CdnFault.Trickle(250, TimeSpan.FromMilliseconds(60)) };
+        // 4000 bytes, 250 per write, 200 ms apart: at least 3 s in total, longer than the idle timeout. The timeout is ten
+        // times the gap, so a busy test machine does not look like a stall.
+        var idle = TimeSpan.FromSeconds(2);
+        var cdn = new FakeCdn(_root, CdnRangeMode.SingleRange) { Faults = (_, _) => new CdnFault.Trickle(250, TimeSpan.FromMilliseconds(200)) };
         await using var host = new LoopbackCdnHost(cdn);
-        using var provider = new HttpStorageProvider(host.BaseUrl) { IdleTimeout = ShortIdle };
+        using var provider = new HttpStorageProvider(host.BaseUrl) { IdleTimeout = idle };
 
+        var sw = Stopwatch.StartNew();
         await using var body = await provider.GetAsync("f.bin", Ct);
         Assert.Equal(_data, await ReadAllAsync(body, Ct));
+        Assert.True(sw.Elapsed > idle, $"took only {sw.Elapsed}: the test proves nothing");
     }
 
     [Fact]

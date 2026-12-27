@@ -332,4 +332,44 @@ public sealed class ChannelTests : IDisposable
         Assert.Throws<ArgumentException>(() => new ChunkFerryClient(_fx.Storage,
             new PatchClientOptions { RequireSignature = false, ExpectedChannelId = id }));
     }
+
+    private ChunkFerryClient MinimumClient(long minimum) => new(_fx.Storage, new PatchClientOptions
+    {
+        TrustedKeys = [_key.PublicKey], Retry = EngineScenario.NoDelayRetry, ExpectedChannelId = "prod", MinimumChannelSequence = minimum,
+    });
+
+    [Fact]
+    public async Task MinimumChannelSequence_LowerSequence_Refused_FetchedAndSupplied()
+    {
+        await BuildSignedAsync("1.0.0");
+        WriteSigned(ChannelFile, Channel("1.0.0", ManifestSha(_fx.VersionDirectory("1.0.0")), sequence: 6));
+        using var any = Client();
+        using var client = MinimumClient(7);
+
+        var ex = await Assert.ThrowsAsync<ChannelBelowMinimumException>(() => client.GetChannelAsync(Ct));
+        Assert.Equal(("prod", 6L, 7L), (ex.ChannelId, ex.Sequence, ex.MinimumSequence));
+        await Assert.ThrowsAsync<ChannelBelowMinimumException>(() => client.GetUpdateAsync(_fx.Tree.Root, Ct));
+        await RefusedWithoutARequest<ChannelBelowMinimumException>(client, await any.GetChannelAsync(Ct), e => Assert.Equal(6, e.Sequence));
+    }
+
+    [Fact]
+    public async Task MinimumChannelSequence_SameSequence_Loads()
+    {
+        await BuildSignedAsync("1.0.0");
+        WriteSigned(ChannelFile, Channel("1.0.0", ManifestSha(_fx.VersionDirectory("1.0.0")), sequence: 7));
+        using var client = MinimumClient(7);
+
+        Assert.Equal(7, (await client.GetCurrentReleaseAsync(Ct)).ChannelSequence);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void MinimumChannelSequence_BelowOne_Throws(long minimum) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => MinimumClient(minimum));
+
+    [Fact]
+    public void MinimumChannelSequence_WithoutExpectedChannelId_Throws() =>
+        Assert.Throws<ArgumentException>(() => new ChunkFerryClient(_fx.Storage,
+            new PatchClientOptions { RequireSignature = false, MinimumChannelSequence = 7 }));
 }

@@ -11,7 +11,7 @@ namespace ChunkFerry.CLI.Publishing;
 
 /// <summary>
 /// The remote layout of a channel and its <c>channel.json</c> pointer: where a channel's objects live, the exact
-/// channel.json bytes for a version, and their signed upload. Shared by publish and rollback.
+/// channel.json bytes for a version, and their signed upload.
 /// </summary>
 public static class ChannelPublisher
 {

@@ -21,7 +21,7 @@ public sealed class JsonOutputTests
         "build --version 1.0.0",
         "publish",
         "promote --version 1.0.0 --from beta --to prod",
-        "rollback --to 1.0.0",
+        "republish 1.0.0 --as 1.0.2",
         "keygen",
         "key export --out k.keybackup",
         "key import k.keybackup",
@@ -121,7 +121,7 @@ public sealed class JsonOutputTests
     [Theory]
     [InlineData("status", "--bogus", "--json")]
     [InlineData("--json", "frobnicate")]
-    [InlineData("rollback", "--json")]
+    [InlineData("republish", "--json")]
     [InlineData("--json")]
     public async Task Json_UsageErrors_OneEnvelope_Exit2(params string[] args)
     {

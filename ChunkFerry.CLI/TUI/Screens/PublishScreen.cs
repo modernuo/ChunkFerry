@@ -7,7 +7,7 @@ namespace ChunkFerry.CLI.TUI.Screens;
 /// <summary>A publish's progress (per uploaded object) and result, signing status included.</summary>
 public sealed class PublishScreen : IScreen
 {
-    private static readonly string[] Operations = [TuiOperations.Publish, TuiOperations.Rollback, TuiOperations.Promote];
+    private static readonly string[] Operations = [TuiOperations.Publish, TuiOperations.Republish, TuiOperations.Promote];
 
     public TuiScreen Screen => TuiScreen.Publish;
 

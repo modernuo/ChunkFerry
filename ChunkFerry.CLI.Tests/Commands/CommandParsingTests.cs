@@ -314,16 +314,14 @@ public sealed class CommandParsingTests
     }
 
     [Theory]
-    [InlineData(true, "--to", "1.0.0")]
-    [InlineData(false, "--to", "1.0.0")]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Rollback_MissingCredentials_Terminal_PromptsLikeTheTui_SavesOnlyWhenAgreed(bool save, params string[] args)
+    public async Task Republish_MissingCredentials_Terminal_PromptsLikeTheTui_SavesOnlyWhenAgreed(bool save)
     {
         var cli = new CliHarness();
         var questions = new List<string>();
-        cli.Services.Respond = (r, _) => r is RollbackRequest && cli.Services.SessionCredentials.Count == 0
-            ? Fail<RollbackResult>(ExitCodes.NotConfigured, "credentials.missing")
+        cli.Services.Respond = (r, _) => r is RepublishRequest && cli.Services.SessionCredentials.Count == 0
+            ? Fail<RepublishResult>(ExitCodes.NotConfigured, "credentials.missing")
             : null;
         cli.Host = cli.Terminal(q =>
         {
@@ -331,14 +329,13 @@ public sealed class CommandParsingTests
             return q.StartsWith("Save", StringComparison.Ordinal) ? save : true;
         }) with { PromptCredentials = _ => new S3Credentials { AccessKey = "AK", SecretKey = "SK" } };
 
-        Assert.Equal(ExitCodes.Success, await cli.RunAsync(["rollback", .. args]));
+        Assert.Equal(ExitCodes.Success, await cli.RunAsync("republish", "1.0.0", "--as", "1.0.2"));
 
         Assert.Equal("Save the credentials to test store?", questions[0]);
         Assert.Equal(save ? 1 : 0, cli.Services.SavedCredentials.Count);
         Assert.Equal("AK", Assert.Single(cli.Services.SessionCredentials).AccessKey);
-        var rollbacks = cli.Services.Requests.OfType<RollbackRequest>().ToList();
-        Assert.False(rollbacks[^1].DryRun);
-        Assert.Equal("1.0.0", rollbacks[^1].ToVersion);
+        // The preview without credentials, the preview again, and the republish.
+        Assert.Equal([true, true, false], cli.Services.Requests.OfType<RepublishRequest>().Select(r => r.DryRun));
     }
 
     [Fact]
@@ -409,38 +406,27 @@ public sealed class CommandParsingTests
     }
 
     [Fact]
-    public async Task Parse_Rollback_To()
+    public async Task Parse_Republish()
     {
         var cli = new CliHarness();
 
-        await cli.RunAsync("rollback", "--channel", "beta", "--to", "1.0.0", "--target", "dir:out", "--key", "k.key");
+        await cli.RunAsync("republish", "1.0.0", "--as", "1.0.2", "--channel", "beta", "--target", "dir:out", "--key", "k.key", "--dry-run");
 
-        Assert.Equal(new RollbackRequest(cli.CurrentDirectory, "beta", "1.0.0", new PublishTarget(Directory: "out"), "k.key"),
-            cli.Services.Single<RollbackRequest>());
+        Assert.Equal(new RepublishRequest(cli.CurrentDirectory, "beta", "1.0.0", "1.0.2", new PublishTarget(Directory: "out"), "k.key", DryRun: true),
+            cli.Services.Single<RepublishRequest>());
     }
 
-    [Fact]
-    public async Task Rollback_NoTo_NonInteractive_Exit2_NoServiceCall()
+    [Theory]
+    [InlineData("republish")]
+    [InlineData("republish", "1.0.0")]
+    [InlineData("republish", "--as", "1.0.2")]
+    public async Task Republish_MissingPart_Exit2(params string[] args)
     {
         var cli = new CliHarness();
 
-        Assert.Equal(ExitCodes.Usage, await cli.RunAsync("rollback"));
+        Assert.Equal(ExitCodes.Usage, await cli.RunAsync(args));
 
         Assert.Empty(cli.Services.Requests);
-        Assert.Contains("--to", cli.Stderr.ToString());
-    }
-
-    [Fact]
-    public async Task Rollback_NoTo_Terminal_DryRunConfirmThenRollsBackToPlannedVersion()
-    {
-        var cli = new CliHarness();
-        cli.Host = cli.Terminal(_ => true);
-
-        Assert.Equal(ExitCodes.Success, await cli.RunAsync("rollback"));
-
-        Assert.True(((RollbackRequest)cli.Services.Requests[0]).DryRun);
-        var real = (RollbackRequest)cli.Services.Requests[1];
-        Assert.Equal((false, "1.0.0"), (real.DryRun, real.ToVersion));
     }
 
     #endregion

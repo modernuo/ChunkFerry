@@ -56,7 +56,7 @@ CORS policy empty unless something else needs it.
 | Objects | `Cache-Control` | Why |
 |---|---|---|
 | `bundles/*.cfb`, `chunks.bin.zst`, `versions/<v>/manifest.json.zst` | `public, max-age=31536000, immutable` (one year) | A published version never changes; a new build is a new version folder. |
-| `channel.json`, `channel.json.sig`, `manifest.json.zst.sig` | `no-cache` | `channel.json` is the pointer that moves on every publish and rollback; signatures can be replaced when you rotate keys. |
+| `channel.json`, `channel.json.sig`, `manifest.json.zst.sig` | `no-cache` | `channel.json` is the pointer that moves on every publish; signatures can be replaced when you rotate keys. |
 
 Make sure your zone respects these headers for the custom domain: do not add a Cache Rule or Page Rule that forces a
 long edge TTL on `channel.json` or the `.sig` files, or players keep seeing the old version after a publish.
@@ -111,7 +111,7 @@ anything rewrite `channel.json`, `manifest.json.zst` or the `.sig` files either:
 
 R2 bills for stored data and for operations; Cloudflare advertises no egress fees for R2. A ChunkFerry release is mostly
 large bundles that rarely change, and a player's update makes a small number of range requests, so storage and
-request counts are what to watch. Old versions stay in the bucket until you delete them (`rollback` needs them).
+request counts are what to watch. Old versions stay in the bucket until you delete them (`republish` copies their bundles).
 Check Cloudflare's current pricing; this guide does not quote numbers.
 
 See also: [signing and keys](signing-and-keys.md), [troubleshooting](troubleshooting.md#server-ignores-ranges).

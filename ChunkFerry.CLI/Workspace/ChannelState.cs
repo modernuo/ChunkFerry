@@ -17,8 +17,8 @@ public sealed class ChannelState
 
     public List<VersionHistoryEntry> History { get; set; } = new();
 
-    /// <summary>Versions still on the CDN, available for rollback.</summary>
-    public List<string> RollbackAvailable { get; set; } = new();
+    /// <summary>Whether <paramref name="version"/> was live on the channel at some time (or still is).</summary>
+    public bool WasPublished(string version) => History.Any(h => h.Version == version && h.PublishedAt is not null);
 }
 
 public sealed class CurrentVersionInfo

@@ -25,7 +25,7 @@ public sealed class ChannelInfo
     public string ChannelId { get; }
 
     /// <summary>
-    /// Write counter (1 or more); every publish and rollback increases it, so an install that saw a higher value refuses
+    /// Write counter (1 or more); every publish increases it, so an install that saw a higher value refuses
     /// this file as a replay.
     /// </summary>
     public long Sequence { get; }

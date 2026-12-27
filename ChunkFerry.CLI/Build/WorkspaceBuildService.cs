@@ -113,39 +113,39 @@ public sealed class WorkspaceBuildService
     /// previous release's forward unless the path is listed again), so chaining from the last build also removes files
     /// of skipped versions. A force-rebuilt old version therefore may carry tombstones for files that only newer
     /// versions listed; that is harmless (deleting an absent file is a no-op, and a listed file is never deleted).
-    /// A promoted version counts from its promotion. Its own tombstones are another channel's, so the files of this
-    /// channel's version before it are added as tombstones.
+    /// A promoted version counts from its promotion. One promoted by an older tool has another channel's tombstones, so the
+    /// files of this channel's version before it are added as tombstones.
     /// </summary>
     /// <exception cref="WorkspaceException">That version's manifest cannot be read or is invalid.</exception>
-    private async Task<(ReleaseManifest Manifest, string Name)?> LoadPreviousManifestAsync(
-        WorkspaceBuildRequest request, CancellationToken ct)
+    internal async Task<(ReleaseManifest Manifest, string Name)?> LoadPreviousManifestAsync(
+        string channel, string newVersion, BasedOnInfo? basedOn, CancellationToken ct)
     {
         var versions = new List<(string Version, DateTime At, bool Promoted)>();
-        foreach (var version in _workspace.GetVersions(request.Channel))
+        foreach (var version in _workspace.GetVersions(channel))
         {
-            if (string.Equals(version, request.Version, StringComparison.OrdinalIgnoreCase)) continue;
-            if (!File.Exists(_workspace.GetManifestPath(request.Channel, version))) continue;
+            if (string.Equals(version, newVersion, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!File.Exists(_workspace.GetManifestPath(channel, version))) continue;
             VersionMetadata? metadata;
-            try { metadata = await _workspace.LoadVersionMetadataAsync(request.Channel, version, ct); }
+            try { metadata = await _workspace.LoadVersionMetadataAsync(channel, version, ct); }
             catch (JsonException) { continue; } // unreadable version.json: no build time, not a candidate
             if (metadata?.Build is not { BuiltAt: var builtAt } || builtAt == default) continue;
             var promotedAt = metadata.PromotedFrom?.PromotedAt;
             versions.Add((version, promotedAt > builtAt ? promotedAt.Value : builtAt, promotedAt is not null));
         }
         if (versions.Count == 0)
-            return request.BasedOn is { } basedOn && File.Exists(_workspace.GetManifestPath(basedOn.Channel, basedOn.Version))
+            return basedOn is not null && File.Exists(_workspace.GetManifestPath(basedOn.Channel, basedOn.Version))
                 ? (await ReadPreviousAsync(basedOn.Channel, basedOn.Version, ct), $"{basedOn.Channel}/{basedOn.Version}")
                 : null;
 
         versions = [.. versions.OrderByDescending(v => v.At)];
-        var manifest = await ReadPreviousAsync(request.Channel, versions[0].Version, ct);
+        var manifest = await ReadPreviousAsync(channel, versions[0].Version, ct);
         var files = manifest.Files.ToList();
         var listed = files.Select(f => f.Path).ToHashSet(ManifestPath.PortableComparer);
         for (var i = 1; i < versions.Count && versions[i - 1].Promoted; i++)
-            foreach (var file in (await ReadPreviousAsync(request.Channel, versions[i].Version, ct)).Files)
+            foreach (var file in (await ReadPreviousAsync(channel, versions[i].Version, ct)).Files)
                 if (listed.Add(file.Path))
                     files.Add(file with { Strategy = UpdateStrategy.Delete });
-        return (manifest with { Files = files }, $"{request.Channel}/{versions[0].Version}");
+        return (manifest with { Files = files }, $"{channel}/{versions[0].Version}");
     }
 
     private async Task<ReleaseManifest> ReadPreviousAsync(string channel, string version, CancellationToken ct)
@@ -239,7 +239,7 @@ public sealed class WorkspaceBuildService
 
         var boundaries = new BoundaryRules(request.InputPath, config.Defaults?.Boundaries);
         var managed = request.Managed ?? config.Defaults?.Managed?.ToManagedSet() ?? ManagedSet.Exact;
-        var previous = await LoadPreviousManifestAsync(request, ct);
+        var previous = await LoadPreviousManifestAsync(request.Channel, request.Version, request.BasedOn, ct);
 
         // Before any work: signing that is configured but cannot load a key fails the build.
         using var ownedKeys = request.Signing is null ? WorkspaceSigning.ResolveKeys(config, _workspace.WorkspacePath) : null;

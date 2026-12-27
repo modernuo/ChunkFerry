@@ -28,7 +28,7 @@ public static class CliBuilder
 
     /// <summary>The command table, in help order.</summary>
     public static IReadOnlyList<string> CommandNames { get; } =
-        ["init", "status", "files", "versions", "analyze", "build", "publish", "promote", "rollback", "keygen", "key", "sign", "patch", "repair", "scan",
+        ["init", "status", "files", "versions", "analyze", "build", "publish", "promote", "republish", "keygen", "key", "sign", "patch", "repair", "scan",
          "verify", "tui"];
 
     /// <summary>The command line with console streams and an explicit environment; see <see cref="Create(IOwnerServices, Func{bool, ResultWriter}, Func{string, string?}, CliHost?)"/>.</summary>
@@ -58,7 +58,7 @@ public static class CliBuilder
             BuildPublishCommand(cli),
             BuildAnalyzeCommand(cli),
             BuildPromoteCommand(cli),
-            BuildRollbackCommand(cli),
+            BuildRepublishCommand(cli),
             BuildKeygenCommand(cli),
             BuildKeyCommand(cli),
             BuildSignCommand(cli),
@@ -346,7 +346,7 @@ public static class CliBuilder
             return writer.Write("versions cleanup", await cli.Services.Workspace.CleanupVersionsAsync(request, ct), HumanOutput.VersionsCleanup);
         });
 
-        // Listing is `status --versions`; rolling back is `rollback`.
+        // Listing is `status --versions`.
         return new Command("versions", "Maintain the local built versions") { cleanup };
     }
 
@@ -359,7 +359,7 @@ public static class CliBuilder
 
     #endregion
 
-    #region Release: build, publish, promote, rollback
+    #region Release: build, publish, promote, republish
 
     private static Command BuildBuildCommand(Cli cli)
     {
@@ -497,56 +497,46 @@ public static class CliBuilder
         return command;
     }
 
-    private static Command BuildRollbackCommand(Cli cli)
+    private static Command BuildRepublishCommand(Cli cli)
     {
+        var version = new Argument<string>("version") { Description = "The earlier published version whose files players should get again" };
+        var asVersion = new Option<string?>("--as") { Description = "The new version to publish them as (required)" };
         var channel = new Option<string?>("--channel", "-c") { Description = "Channel (default: the workspace's default channel)" };
-        var to = new Option<string?>("--to") { Description = "Published version to go back to (default in a terminal: the previous one, after a confirmation)" };
         var target = new Option<string?>("--target") { Description = "dir:<folder>, or a publish profile name (default: the channel's profile)" };
-        var key = new Option<string?>("--key") { Description = "Sign channel.json with this private key file" };
+        var key = new Option<string?>("--key") { Description = "Sign with this private key file instead of signing.keyPath / CHUNKFERRY_SIGNING_KEY" };
+        var dryRun = new Option<bool>("--dry-run") { Description = "Check and report what would be published; write and upload nothing" };
 
-        var command = new Command("rollback", "Point a channel back at a version published earlier (re-signs and uploads channel.json only)")
+        var command = new Command("republish", "Publish the files of an earlier version again, as a new version")
         {
-            channel, to, target, key,
+            version, asVersion, channel, target, key, dryRun,
         };
 
         cli.SetAction(command, async (p, writer, ct) =>
         {
-            var request = new RollbackRequest(cli.WorkspacePath(p), p.GetValue(channel) ?? "", p.GetValue(to),
-                PublishTarget.Parse(p.GetValue(target)), p.GetValue(key));
+            var request = new RepublishRequest(cli.WorkspacePath(p), p.GetValue(channel), p.GetValue(version)!,
+                Required(p.GetValue(asVersion), "--as"), PublishTarget.Parse(p.GetValue(target)), p.GetValue(key), p.GetValue(dryRun));
 
-            // Without --to, the target is resolved and shown first: never a silent rollback to a default version.
-            if (string.IsNullOrWhiteSpace(request.ToVersion))
+            if (!request.DryRun && cli.Interactive(p))
             {
-                if (!cli.Interactive(p)) throw new UsageException("Missing required option: --to (only a terminal session may confirm the previous version).");
-
-                var previewRequest = request with { DryRun = true };
-                var preview = await cli.Services.Release.RollbackAsync(previewRequest, ct);
-                preview = await RetryWithEnteredCredentialsAsync(cli, p, writer, "rollback", preview,
-                    () => cli.Services.Release.RollbackAsync(previewRequest, ct), ct);
-                if (!preview.Ok) return writer.Write("rollback", preview, HumanOutput.Rollback);
+                var preview = await RunAsync(request with { DryRun = true });
+                if (!preview.Ok) return writer.Write("republish", preview, HumanOutput.Republish);
                 var plan = preview.Data!;
-                var left = preview.Warnings.FirstOrDefault(w => w.Code == ReleaseService.RollbackFilesLeftCode) is { } warning
-                    ? warning.Message + Environment.NewLine
-                    : "";
-                if (!cli.Host.Confirm($"{left}Roll {plan.Channel} back from {plan.From} to {plan.To}? This re-signs and uploads channel.json.", false, ct))
-                {
-                    return writer.Write("rollback", ServiceResult<RollbackResult>.Fail(ExitCodes.Cancelled, "cancelled",
-                        "Rollback declined; nothing was changed."), HumanOutput.Rollback);
-                }
-
-                request = request with { ToVersion = plan.To };
+                if (!cli.Host.Confirm($"Publish the files of {plan.Channel}/{plan.SourceVersion} as {plan.Version}? It replaces {plan.ReplacedVersion} for all players.", false, ct))
+                    return writer.Write("republish", ServiceResult<RepublishResult>.Fail(ExitCodes.Cancelled, "cancelled",
+                        "Republish declined; nothing was changed."), HumanOutput.Republish);
             }
+            return writer.Write("republish", await RunAsync(request), HumanOutput.Republish);
 
-            var result = await cli.Services.Release.RollbackAsync(request, ct);
-            result = await RetryWithEnteredCredentialsAsync(cli, p, writer, "rollback", result,
-                () => cli.Services.Release.RollbackAsync(request, ct), ct);
-            return writer.Write("rollback", result, HumanOutput.Rollback);
+            async Task<ServiceResult<RepublishResult>> RunAsync(RepublishRequest r) =>
+                await RetryWithEnteredCredentialsAsync(cli, p, writer, "republish",
+                    await cli.Services.Release.RepublishAsync(r, writer.Progress, ct),
+                    () => cli.Services.Release.RepublishAsync(r, writer.Progress, ct), ct);
         });
         return command;
     }
 
     /// <summary>
-    /// After <c>credentials.missing</c> (publish, rollback, or a quickstart stopped at its publish step), a terminal
+    /// After <c>credentials.missing</c> (publish, republish, or a quickstart stopped at its publish step), a terminal
     /// session may enter the credentials once: saved to the credential store only if the owner agrees
     /// (<c>[Y/n]</c>), else used for this run only; then <paramref name="retry"/> runs. The TUI follows the same rule.
     /// Any other result, and every result outside a terminal, is returned as is. <paramref name="keepFirstWarnings"/>
@@ -656,7 +646,7 @@ public static class CliBuilder
     {
         private readonly Option<string?> _url = new("--url", "-u") { Description = "Channel root (holds channel.json and versions/): http(s) URL, file:// URI or folder (required)" };
         private readonly Option<string?> _install = new("--install") { Description = "Installation folder (required)" };
-        private readonly Option<string?> _version = new("--version") { Description = "Release to use (default: channel.json's current version)" };
+        private readonly Option<string?> _version = new("--version") { Description = "Release to use (default: channel.json's current version). An install updated from a channel accepts only the version it has" };
         private readonly Option<bool> _multiRange = new("--multi-range") { Description = "The CDN answers multi-range requests (fewer requests)" };
         private readonly Option<string[]> _trustedKey = new("--trusted-key")
         {

@@ -20,8 +20,8 @@ internal static class InstallStateTransition
     /// is kept (absent stays absent). Unlisted, undecided and <c>Delete</c> paths have none.</item>
     /// <item><see cref="InstallState.Version"/> and <see cref="InstallState.ManifestSha256"/> come from the release.</item>
     /// <item><see cref="InstallState.ChannelId"/> and <see cref="InstallState.ChannelSequence"/> come from the release
-    /// when it was loaded from <c>channel.json</c>; a release loaded by version keeps the previous values, so the
-    /// replay guard's high-water mark survives an explicit install.</item>
+    /// when it was loaded from <c>channel.json</c>; a release loaded by version keeps the previous values, so repairing
+    /// the installed release by version does not lose the replay guard's high-water mark.</item>
     /// </list>
     /// </summary>
     public static InstallState Next(InstallState previous, LoadedRelease release,

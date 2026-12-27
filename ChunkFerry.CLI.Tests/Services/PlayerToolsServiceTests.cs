@@ -193,6 +193,24 @@ public sealed class PlayerToolsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ExplicitVersion_OnAChannelInstall_Exit4_VersionRefused_VerifyStillRuns()
+    {
+        await using var cdn = Serve(await PublishAsync());
+        Assert.True((await _service.PatchAsync(Request(cdn.Url), null, Ct)).Ok);
+        var byVersion = Request(cdn.Url, "1.0");
+        Assert.True((await _service.RepairAsync(byVersion, null, Ct)).Ok); // the installed release
+
+        // As if the install held another release of the channel.
+        var (state, _) = await InstallState.LoadAsync(Install, Ct);
+        await (state with { Version = "2.0", ManifestSha256 = new string('0', 64) }).SaveAsync(Install, Ct);
+
+        AssertFailed(await _service.PatchAsync(byVersion, null, Ct), ExitCodes.VerificationFailed, "channel.versionRefused");
+        AssertFailed(await _service.RepairAsync(byVersion, null, Ct), ExitCodes.VerificationFailed, "channel.versionRefused");
+        AssertFailed(await _service.ScanAsync(byVersion, false, Ct), ExitCodes.VerificationFailed, "channel.versionRefused");
+        Assert.True((await _service.VerifyAsync(byVersion, Ct)).Ok);
+    }
+
+    [Fact]
     public async Task Patch_AllowUnsigned_WithKey_SkipsVerification_WarnsTrustUnverified()
     {
         using var key = SigningKey.Generate();
@@ -564,6 +582,7 @@ public sealed class PlayerToolsServiceTests : IDisposable
         { new ClientTooOldException("2.0.0", ["bc-split-v1"]), ExitCodes.Failure, "client.tooOld" },
         { new ChunkIntegrityException(3, "bad chunk"), ExitCodes.VerificationFailed, "release.chunkCorrupt" },
         { new PatchDownloadException(2, new IOException("reset")), ExitCodes.Network, "network.downloadFailed" },
+        { new InstallFollowsChannelException("prod", "1.0"), ExitCodes.VerificationFailed, "channel.versionRefused" },
         { new ManifestVerificationException("bad"), ExitCodes.VerificationFailed, "release.rejected" },
         { new InvalidReleaseException("bad"), ExitCodes.VerificationFailed, "release.invalid" },
         { new UnsafeManifestPathException("../x", "dot segment"), ExitCodes.VerificationFailed, "release.unsafePath" },

@@ -5,7 +5,7 @@ using Spectre.Console.Rendering;
 
 namespace ChunkFerry.CLI.TUI.Screens;
 
-/// <summary>Channels and their versions: build, promote, roll back, clean up.</summary>
+/// <summary>Channels and their versions: build, promote, republish, clean up.</summary>
 public sealed class VersionsScreen : IScreen
 {
     public TuiScreen Screen => TuiScreen.Versions;
@@ -19,13 +19,13 @@ public sealed class VersionsScreen : IScreen
     {
         if (KeyMatch.Plain(key, ConsoleKey.N)) return new OpenForm(FormKind.Build);
         if (KeyMatch.Plain(key, ConsoleKey.P)) return new OpenForm(FormKind.Promote);
-        if (KeyMatch.Shifted(key, ConsoleKey.R)) return new OpenForm(FormKind.Rollback);
+        if (KeyMatch.Shifted(key, ConsoleKey.R)) return new OpenForm(FormKind.Republish);
         if (KeyMatch.Plain(key, ConsoleKey.X)) return new CleanupVersions();
         return null;
     }
 
     public IEnumerable<(string Key, string Label)> Actions(TuiState state) =>
     [
-        ("Tab", "panel"), ("Enter", "open"), ("n", "build"), ("p", "promote"), ("R", "rollback"), ("x", "clean up"),
+        ("Tab", "panel"), ("Enter", "open"), ("n", "build"), ("p", "promote"), ("R", "republish"), ("x", "clean up"),
     ];
 }

@@ -175,8 +175,8 @@ workspace keys and replaces any `.sig` that `sign` wrote. To sign published rele
 `channel.json` and every `.sig` are uploaded with `Cache-Control: no-cache`, so a re-signed release reaches clients
 right away. Release content is immutable and cached for a year.
 
-`channel.json.sig` holds the signatures of the new `channel.json` and those of the one it replaces. If a publish or
-rollback stops between steps 4 and 5, clients therefore still accept the old `channel.json`. The next publish drops the
+`channel.json.sig` holds the signatures of the new `channel.json` and those of the one it replaces. If a publish
+stops between steps 4 and 5, clients therefore still accept the old `channel.json`. The next publish drops the
 older signatures. Only signatures that verify with the workspace's keys are kept, up to the limit of 8 in one file.
 
 The file and its `.sig` are separate objects, so for a moment a client can see a new file with an old signature
@@ -201,7 +201,8 @@ chunkferry patch --url https://cdn.example.com/prod/ --install C:/Games/MyShard 
 
 With a trusted key, `channel.json` is checked against `channel.json.sig` before it is read, and `manifest.json.zst`
 against `manifest.json.zst.sig` before it is parsed. With `--version`, `channel.json` is not read at all (and so not
-verified); only `manifest.json.zst` and its `.sig` are checked. On success the command prints
+verified); only `manifest.json.zst` and its `.sig` are checked. An install that follows a channel refuses `--version`,
+except for the version it has (`channel.versionRefused`). On success the command prints
 `Signature verified against trusted key(s) <key ids>`. On failure it names the file whose check failed, fetches once
 more, and if it still fails nothing in the install is touched and the command exits with code 4
 (`VerificationFailed`) and one of these messages:
@@ -272,8 +273,8 @@ client API.
   verification off, even when keys are configured; use it only in development (unsigned local builds).
 - Failures throw `ManifestSignatureException` (a `ManifestVerificationException`) with `Reason` = `Missing`,
   `Malformed`, `NoTrustedSignature` or `Invalid`, and `SignedPath` naming the file. Another channel's
-  `channel.json` throws `ChannelMismatchException`, and a replayed older one `StaleChannelException` (both
-  `ManifestVerificationException`s).
+  `channel.json` throws `ChannelMismatchException`, a replayed older one `StaleChannelException`, and one below
+  `MinimumChannelSequence` `ChannelBelowMinimumException` (all `ManifestVerificationException`s).
 - Trust is established in two places only: `GetReleaseAsync` (through the `IManifestVerifier` hook, before the
   manifest is parsed and before `chunks.bin.zst` is requested) and `GetVerifiedChannelBytesAsync`.
   `GetChannelAsync` and `GetCurrentReleaseAsync` build on these two. Read `channel.json` only through
@@ -383,12 +384,16 @@ Signing protects against:
 
 Signing does not protect against:
 
-- **Replay to a fresh install.** Every `channel.json` carries a `sequence` that each publish and rollback raises,
+- **Replay to a fresh install.** Every `channel.json` carries a `sequence` that each publish raises,
   and an install records the highest one it was updated from. Patch and repair refuse a lower sequence of the same
-  channel (`StaleChannelException`, CLI `channel.replayed`) before touching a file, so an installed client cannot be
-  downgraded by replaying an old signed `channel.json`. A new install has no record yet: an attacker who controls
-  the CDN can still serve it an older, genuinely signed `channel.json`, and it installs that release. Its next
-  update from the real channel moves it forward again.
+  channel (`StaleChannelException`, CLI `channel.replayed`) and a release picked by version number
+  (`InstallFollowsChannelException`, CLI `channel.versionRefused`) before touching a file, so replaying an old signed
+  `channel.json` cannot downgrade an installed client. A new install has no record yet: an attacker who controls the CDN
+  can still serve it an older, genuinely signed `channel.json`, and it installs that release. Set
+  [`MinimumChannelSequence`](sdk-integration.md#installs-only-go-forward) in your launcher to refuse files older than the
+  one you choose; anything from that one on is still accepted.
+- **A player who wants an old version.** Players control their own PC: they can delete `.chunkferry/state.json`, switch
+  channels or copy old files. Game servers must check the client version themselves.
 - **Channel substitution without `ExpectedChannelId`.** `channel.json` names its channel, and a launcher that sets
   `ExpectedChannelId` (CLI `--channel-id`) refuses another channel's file (`ChannelMismatchException`, CLI
   `channel.mismatch`). A launcher that does not set it accepts any channel signed with a trusted key: the signed

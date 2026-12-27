@@ -6,6 +6,21 @@ using ChunkFerry.Common.Manifest;
 
 namespace ChunkFerry.CLI.Workspace;
 
+/// <summary>Files written before 1.0 can hold the status <c>rolledBack</c>, which no longer exists: it reads as Superseded.</summary>
+internal sealed class WorkspaceVersionStatusConverter : JsonConverter<VersionStatus>
+{
+    private static readonly JsonConverter<VersionStatus> Inner = (JsonConverter<VersionStatus>)
+        new CamelCaseEnumConverter<VersionStatus>().CreateConverter(typeof(VersionStatus), JsonSerializerOptions.Default);
+
+    public override VersionStatus Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String && reader.ValueTextEquals("rolledBack")
+            ? VersionStatus.Superseded
+            : Inner.Read(ref reader, typeToConvert, options);
+
+    public override void Write(Utf8JsonWriter writer, VersionStatus value, JsonSerializerOptions options) =>
+        Inner.Write(writer, value, options);
+}
+
 /// <summary>Source-generated for NativeAOT.</summary>
 [JsonSerializable(typeof(WorkspaceConfig))]
 [JsonSerializable(typeof(ProjectInfo))]
@@ -53,7 +68,7 @@ namespace ChunkFerry.CLI.Workspace;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     WriteIndented = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    Converters = [typeof(CamelCaseEnumConverter<VersionStatus>), typeof(CamelCaseEnumConverter<UpdateStrategy>)])]
+    Converters = [typeof(WorkspaceVersionStatusConverter), typeof(CamelCaseEnumConverter<UpdateStrategy>)])]
 public partial class WorkspaceJsonContext : JsonSerializerContext
 {
     public static JsonSerializerOptions DefaultOptions => Default.Options;

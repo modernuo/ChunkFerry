@@ -28,7 +28,8 @@ The command ran but could not finish. The error code says why; common ones:
 | `publish.nothingStaged` | No staged version newer than the live one. | `build` a new version first, or `publish -v <version>` to publish a specific one. |
 | `publish.versionConflict` | The CDN already holds this version with different content. | Publish under a new version number; `--force` only if you know no player has fetched it. |
 | `promote.targetLive` | `promote` would replace the live version of the target channel. | Promote under a new version name with `--as`. |
-| `rollback.notOnRemote` | The version's files are no longer on the CDN. | Publish it again, or roll back to a version that is still there. |
+| `publish.wasLive` | The version was live before, and versions only go forward. | [Publish its files as a new version](quickstart.md#go-back-to-an-earlier-version). |
+| `republish.notAvailable` | The version's files are neither in the workspace nor on the CDN. | Restore its folder, or `build` its files as a new version. |
 | `install.locked` | Another ChunkFerry process is using the install. | See [install locked](#install-locked). |
 | `install.diskFull` | Not enough free space for the update. | See [not enough disk space](#not-enough-disk-space). |
 | `install.filesInUse`, `install.pendingCommit` | The game, or a scanner, holds files open. | See [files locked by the game or antivirus](#files-locked-by-the-game-or-antivirus). |
@@ -66,7 +67,8 @@ Something did not verify, and nothing in the install was changed. Signature prob
 | `release.unsafePath` | The manifest names a path outside the install; nothing was written. | Check who can write to your bucket, then rebuild and re-publish the release. |
 | `client.tooOld` | The release uses features this version of `chunkferry` or of the launcher does not know. The release is not damaged. | Update `chunkferry` or the launcher and run again. |
 | `channel.mismatch` | `channel.json` at `--url` names another channel than `--channel-id`. | Check `--url`: it points at another channel's folder, or someone copied that channel's `channel.json` here. |
-| `channel.replayed` | `channel.json` has a lower `sequence` than the one the install was last updated from. | A CDN cache or mirror serves an old copy: purge `channel.json` (it must be served `no-cache`). If nobody published, check who can write to your bucket. `--version` picks a release explicitly. |
+| `channel.replayed` | `channel.json` has a lower `sequence` than the one the install was last updated from. | A CDN cache or mirror serves an old copy: purge `channel.json` (it must be served `no-cache`). If nobody published, check who can write to your bucket. |
+| `channel.versionRefused` | `--version` was used on an install that is updated from a channel. Such an install only goes forward. | Leave out `--version` to update from the channel, or install the version into an empty folder. |
 
 ### exit 5: `Network`
 
@@ -221,13 +223,14 @@ These are known behaviours of 1.0, not bugs to report:
 - **Old versions on the CDN are never deleted.** Cleaning up the files of retired versions is manual.
 - **Publish a channel from one place.** Two people or build jobs publishing the same channel at once can write the same
   `sequence`. See [CI and scripts](quickstart.md#ci-and-scripts).
-- **A rollback or promote cannot delete files the older or promoted version does not know.** They stay on players' PCs.
-  See [files a rollback leaves behind](quickstart.md#files-a-rollback-leaves-behind).
 - **The expected channel id is opt-in.** A launcher that does not set `ExpectedChannelId` accepts a `channel.json` signed
   with the same key for another channel (`prod` served at the `beta` URL).
 - **A new install can be served an old release.** Replay protection is per install, so an install with no recorded
-  `sequence` (new, or its `state.json` was lost) accepts an older, validly signed `channel.json`. See the
+  `sequence` (new, or its `state.json` was lost) accepts an older, validly signed `channel.json`, unless the launcher sets
+  [`MinimumChannelSequence`](sdk-integration.md#installs-only-go-forward). See the
   [threat model](signing-and-keys.md#threat-model).
+- **Players can still run an old version.** They control their own PC and can restore old files. Game servers must check
+  the client version themselves.
 - **No warning when a recognised file is chunked as a plain file.** A `.uop` or pack file that a plugin recognises but
   cannot use (for example a damaged `.uop`) is still updated correctly, but downloads more, and `build` does not say so.
   Errors that make the plugin fail outright do warn (`build.formatFallback`).

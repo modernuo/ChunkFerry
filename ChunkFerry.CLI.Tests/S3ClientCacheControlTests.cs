@@ -72,6 +72,48 @@ public class S3ClientCacheControlTests : IDisposable
         Assert.Contains("InternalError", ex.ToString());
     }
 
+    private sealed class CopyHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        public HttpRequestMessage? Request { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Request = request;
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+        }
+    }
+
+    private static Task CopyAsync(HttpMessageHandler handler) => new ReleaseUploadPlan.S3Target(NewClient(handler)).CopyAsync(
+        "prod/versions/1.0+a/bundles/0000.cfb",
+        new UploadItem("unused", "prod/versions/2/bundles/0000.cfb", "application/octet-stream", ReleaseUploadPlan.ImmutableCacheControl),
+        TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task Copy_NamesTheSource_ReplacesTheHeaders_AndSignsThem()
+    {
+        var handler = new CopyHandler(HttpStatusCode.OK,
+            "\n <?xml version=\"1.0\"?>\n<CopyObjectResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><ETag>x</ETag></CopyObjectResult>");
+
+        await CopyAsync(handler);
+
+        var request = handler.Request!;
+        Assert.Equal(HttpMethod.Put, request.Method);
+        Assert.EndsWith("/prod/versions/2/bundles/0000.cfb", request.RequestUri!.AbsolutePath);
+        Assert.Equal("b/prod/versions/1.0%2Ba/bundles/0000.cfb", request.Headers.GetValues("x-amz-copy-source").Single());
+        Assert.Equal("REPLACE", request.Headers.GetValues("x-amz-metadata-directive").Single());
+        Assert.Equal("public, max-age=31536000, immutable", request.Headers.CacheControl?.ToString());
+        Assert.Equal("application/octet-stream", request.Content!.Headers.ContentType?.ToString());
+        Assert.Contains("SignedHeaders=host;x-amz-content-sha256;x-amz-copy-source;x-amz-date;x-amz-metadata-directive,",
+            request.Headers.GetValues("Authorization").Single());
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, "<Error><Code>InternalError</Code></Error>")]
+    [InlineData(HttpStatusCode.OK, "")]
+    [InlineData(HttpStatusCode.NotImplemented, "<Error><Code>NotImplemented</Code></Error>")]
+    public async Task Copy_NotDone_Fails_AlsoWithA200(HttpStatusCode status, string body) =>
+        await Assert.ThrowsAsync<HttpRequestException>(() => CopyAsync(new CopyHandler(status, body)));
+
     [Fact]
     public async Task SmallBundle_SinglePut_IsSentImmutable()
     {

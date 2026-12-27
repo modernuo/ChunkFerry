@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ChunkFerry.CLI.Publishing;
 using ChunkFerry.CLI.Services;
 using ChunkFerry.CLI.Services.Credentials;
 using ChunkFerry.CLI.Workspace;
@@ -6,7 +7,7 @@ using ChunkFerry.Common.Release;
 
 namespace ChunkFerry.CLI.Tests.Services;
 
-/// <summary>Update packs and supplied boundaries through <c>build</c>, <c>publish</c>, <c>rollback</c> and <c>patch</c>.</summary>
+/// <summary>Update packs and supplied boundaries through <c>build</c>, <c>publish</c> and <c>patch</c>.</summary>
 [Collection(SigningEnvironmentCollection.Name)]
 public sealed class UpdatePackPublishTests : IDisposable
 {
@@ -161,25 +162,6 @@ public sealed class UpdatePackPublishTests : IDisposable
     }
 
     [Fact]
-    public async Task Rollback_IgnoresOtherVersionsItCannotRead()
-    {
-        var manager = await InitAsync();
-        for (var i = 0; i < 3; i++)
-        {
-            await BuildAsync($"1.0.{i}", ("game.bin", Game(i)));
-            await PublishAsync($"1.0.{i}");
-        }
-        File.Delete(Path.Combine(manager.GetVersionPath("prod", "1.0.2"), "chunks.bin.zst"));
-        // Open for writing by someone else: reading it is an IOException, not a missing file.
-        using var held = new FileStream(manager.GetManifestPath("prod", "1.0.0"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-
-        var rollback = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", "1.0.1", Target), Ct);
-
-        Assert.True(rollback.Ok, rollback.Error?.Message);
-        Assert.True(Current().TryGetProperty("releaseSha256", out _));
-    }
-
-    [Fact]
     public async Task Build_WithABadBoundaryRule_LeavesNoVersionBehind()
     {
         var manager = await InitAsync();
@@ -196,60 +178,20 @@ public sealed class UpdatePackPublishTests : IDisposable
     }
 
     [Fact]
-    public async Task Rollback_ListsThePacksOfTheTargetAgain_WhileTheyAreOnTheRemote()
-    {
-        await InitAsync();
-        for (var i = 0; i < 3; i++)
-        {
-            await BuildAsync($"1.0.{i}", ("game.bin", Game(i)));
-            await PublishAsync($"1.0.{i}");
-        }
-        var rollback = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", "1.0.1", Target), Ct);
-        Assert.True(rollback.Ok, rollback.Error?.Message);
-        Assert.Equal(1, Updates());
-
-        foreach (var file in Directory.GetFiles(Path.Combine(Cdn, "prod", "versions", "1.0.1", "updates"))) File.Delete(file);
-        await PublishAsync("1.0.2");
-        Assert.True((await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", "1.0.1", Target), Ct)).Ok);
-        Assert.Equal(0, Updates());
-    }
-
-    [Fact]
     public async Task ChannelJson_CarriesTheManifestsRequiredFeatures()
     {
         await InitAsync();
         await BuildAsync("1.0.0", ("game.bin", Game(1)));
         await PublishAsync("1.0.0");
         Assert.False(Current().TryGetProperty("requires", out _));
-        await BuildAsync("1.0.1", ("game.bin", Game(2)));
-        await PublishAsync("1.0.1");
 
-        // As if a newer tool had published 1.0.0 with a feature this one does not know.
-        var path = Path.Combine(Cdn, "prod", "versions", "1.0.0", "manifest.json.zst");
-        var manifest = ReleaseMetadata.DecodeManifest(File.ReadAllBytes(path)) with { Requires = ["bc-split-v1"] };
-        File.WriteAllBytes(path, ReleaseMetadata.EncodeManifest(manifest));
-        var rollback = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", "1.0.0", Target), Ct);
+        // As if a newer tool had published it with a feature this one does not know.
+        File.WriteAllBytes(Path.Combine(Cdn, "prod", "channel.json"), ChannelPublisher.BuildChannelJsonBytes("prod", "1.0.0",
+            Current().GetProperty("manifestSha256").GetString()!, 2, 0, 0, DateTime.UtcNow, requires: ["bc-split-v1"]));
 
-        Assert.True(rollback.Ok, rollback.Error?.Message);
         Assert.Equal(["bc-split-v1"], Current().GetProperty("requires").EnumerateArray().Select(e => e.GetString()));
         var patch = await new PlayerToolsService().PatchAsync(new PlayerRequest(Path.Combine(Cdn, "prod"), Install, null, [], AllowUnsigned: true), null, Ct);
         Assert.Equal((ExitCodes.Failure, "client.tooOld"), (patch.ExitCode, patch.Error?.Code));
-    }
-
-    [Fact]
-    public async Task Rollback_ToAnUnreadableManifest_LeavesTheChannelAlone()
-    {
-        await InitAsync();
-        await BuildAsync("1.0.0", ("game.bin", Game(1)));
-        await PublishAsync("1.0.0");
-        await BuildAsync("1.0.1", ("game.bin", Game(2)));
-        await PublishAsync("1.0.1");
-        File.WriteAllText(Path.Combine(Cdn, "prod", "versions", "1.0.0", "manifest.json.zst"), "damaged");
-
-        var rollback = await _service.RollbackAsync(new RollbackRequest(Workspace, "prod", "1.0.0", Target), Ct);
-
-        Assert.Equal((ExitCodes.VerificationFailed, "release.invalid"), (rollback.ExitCode, rollback.Error?.Code));
-        Assert.Equal("1.0.1", Current().GetProperty("version").GetString());
     }
 
     [Fact]

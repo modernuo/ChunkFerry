@@ -15,7 +15,7 @@ using ChunkFerry.SDK.Release;
 namespace ChunkFerry.CLI.Services;
 
 /// <summary>
-/// <c>build</c>, <c>publish</c>, <c>promote</c> and <c>rollback</c>. Never prints or prompts. Exit codes: missing
+/// <c>build</c>, <c>publish</c>, <c>promote</c> and <c>republish</c>. Never prints or prompts. Exit codes: missing
 /// workspace, credentials or signing key <see cref="ExitCodes.NotConfigured"/>; failed validation
 /// <see cref="ExitCodes.VerificationFailed"/>; storage <see cref="ExitCodes.Network"/>; cancellation
 /// <see cref="ExitCodes.Cancelled"/>. An unsigned release succeeds with the warning <c>signing.unsigned</c>.
@@ -269,13 +269,19 @@ public sealed class ReleaseService : IReleaseService
                         $"The {channel} channel has nothing newer than its live version {live} to publish; " +
                         $"{string.Join(", ", olderThanLive)} {(olderThanLive.Count == 1 ? "is" : "are")} not newer than it.",
                         "a bare publish never moves a channel backwards: to publish one of them anyway, name it with " +
-                        $"chunkferry publish -c {channel} -v <version>; to go back to an earlier release, use chunkferry rollback");
+                        $"chunkferry publish -c {channel} -v <version>; to give players an earlier release again, use chunkferry republish");
                 version = candidate;
             }
             if (version is null)
                 return ServiceResult<PublishResult>.Fail(ExitCodes.Failure, "publish.nothingStaged",
                     $"The {channel} channel has no staged version to publish.", "run: chunkferry build");
-            if (!ReleaseValidator.IsValidVersion(version) || !manager!.VersionExists(channel, version))
+            // Also when it was rebuilt since: versions only go forward.
+            var state = await manager!.LoadChannelStateAsync(channel, ct);
+            if (state?.Current?.Version is { } current && current != version && state.WasPublished(version))
+                return ServiceResult<PublishResult>.Fail(ExitCodes.Failure, "publish.wasLive",
+                    $"{channel}/{version} was live before, and {current} is live now. Versions only go forward, so it cannot be published again.",
+                    $"to give players its files again, publish them as a new version: chunkferry republish {version} -c {channel} --as <new version>");
+            if (!ReleaseValidator.IsValidVersion(version) || !manager.VersionExists(channel, version))
                 return ServiceResult<PublishResult>.Fail(ExitCodes.Usage, "publish.versionNotFound", $"Version not found: {channel}/{version}");
 
             return await PublishCoreAsync(manager, config, channel, channelConfig, version, r, p, ct);
@@ -296,7 +302,8 @@ public sealed class ReleaseService : IReleaseService
     }
 
     private async Task<ServiceResult<PublishResult>> PublishCoreAsync(WorkspaceManager manager, WorkspaceConfig config, string channel,
-        ChannelConfig channelConfig, string version, PublishRequest r, IProgress<OwnerEvent>? p, CancellationToken ct)
+        ChannelConfig channelConfig, string version, PublishRequest r, IProgress<OwnerEvent>? p, CancellationToken ct,
+        bool bundlesChecked = false)
     {
         var (profile, sink, destinationError) = ResolveDestination<PublishResult>("publish", r.Target, channel, channelConfig, config);
         if (destinationError is not null) return destinationError;
@@ -361,6 +368,8 @@ public sealed class ReleaseService : IReleaseService
             // Resume only the same build; a different build under this version is refused unless forced.
             try
             {
+                if (metadata.RepublishedFrom is { } original)
+                    plan = ReleaseUploadPlan.WithCopySource(plan, ChannelPublisher.VersionPath(channelPrefix, original));
                 plan = await ReleaseUploadPlan.PrepareResumeAsync(plan, target, r.Force, ct);
             }
             catch (VersionConflictException ex)
@@ -375,8 +384,7 @@ public sealed class ReleaseService : IReleaseService
 
             try
             {
-                await ReleaseUploadPlan.VerifyBundlesAsync(plan, versionPath,
-                    p is null ? null : (done, total) => p.Report(new OwnerProgress("publish", "check", done, total, null)), ct);
+                if (!bundlesChecked) await ReleaseUploadPlan.VerifyBundlesAsync(plan, versionPath, CheckProgress(p), ct);
             }
             catch (FormatException ex)
             {
@@ -393,6 +401,7 @@ public sealed class ReleaseService : IReleaseService
             await manager.SaveVersionMetadataAsync(channel, version, metadata, ct);
 
             var uploaded = new List<UploadedObject>();
+            var notCopied = new List<string>();
             long channelSequence = 0;
             try
             {
@@ -407,7 +416,11 @@ public sealed class ReleaseService : IReleaseService
                         p?.Report(new OwnerProgress("publish", "upload", uploaded.Count, plan.Count, done.Item.RemotePath));
                         p?.Report(new OwnerProgress("publish", "bytes", bytesDone, totalBytes, null));
                     },
+                    onCopyFailed: (item, problem) => notCopied.Add($"{item.CopyFrom}: {problem}"),
                     ct: ct);
+                if (notCopied.Count > 0)
+                    warnings.Add(new ServiceWarning("publish.copyFailed",
+                        $"{notCopied.Count} bundle(s) could not be copied on the remote and were uploaded from this PC instead. First problem: {notCopied[0]}"));
 
                 if (!r.SkipChannelJson)
                 {
@@ -451,9 +464,9 @@ public sealed class ReleaseService : IReleaseService
                 live: !r.SkipChannelJson, channelSequence);
 
             return ServiceResult<PublishResult>.Success(new PublishResult(
-                uploaded.Count(u => !u.Skipped),
+                uploaded.Count(u => !u.Skipped && !u.Copied),
                 uploaded.Count(u => u.Skipped),
-                uploaded.Where(u => !u.Skipped).Sum(u => u.Size),
+                uploaded.Where(u => !u.Skipped && !u.Copied).Sum(u => u.Size),
                 channelJsonUrl,
                 channel,
                 version,
@@ -462,7 +475,8 @@ public sealed class ReleaseService : IReleaseService
                 ChannelJsonUpdated: !r.SkipChannelJson,
                 signing.IsSigned,
                 [.. signing.KeyIds],
-                [.. updates.Packs.Select(u => u.IndexSize + u.DataSize)]), [.. warnings]);
+                [.. updates.Packs.Select(u => u.IndexSize + u.DataSize)],
+                uploaded.Count(u => u.Copied)), [.. warnings]);
         }
         finally
         {
@@ -473,10 +487,15 @@ public sealed class ReleaseService : IReleaseService
         ServiceResult<PublishResult> CannotPublish(Exception ex) =>
             ServiceResult<PublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
                 $"{channel}/{version} cannot be published: {ex.Message}",
-                metadata?.Publish?.PublishedAt is null
-                    ? $"nothing was uploaded; build it again: chunkferry build -c {channel} -v {version} --force"
-                    : "nothing was uploaded; build the files again as a new version and publish that") with { Warnings = warnings };
+                metadata?.RepublishedFrom is { } original
+                    ? $"nothing was uploaded; make another new version of it: chunkferry republish {original} -c {channel} --as <new version>"
+                    : metadata?.Publish?.PublishedAt is null
+                        ? $"nothing was uploaded; build it again: chunkferry build -c {channel} -v {version} --force"
+                        : "nothing was uploaded; build the files again as a new version and publish that") with { Warnings = warnings };
     }
+
+    private static Action<long, long>? CheckProgress(IProgress<OwnerEvent>? p) =>
+        p is null ? null : (done, total) => p.Report(new OwnerProgress("publish", "check", done, total, null));
 
     /// <summary>
     /// Records the outcome locally. Live (channel.json written): the version becomes the channel's current one in
@@ -660,7 +679,7 @@ public sealed class ReleaseService : IReleaseService
             if ((await manager.LoadChannelStateAsync(r.ToChannel, ct))?.Current?.Version == newVersion)
                 return ServiceResult<PromoteResult>.Fail(ExitCodes.Failure, "promote.targetLive",
                     $"{r.ToChannel}/{newVersion} is the live version of {r.ToChannel}; it cannot be replaced.",
-                    "publish a new version instead (promote --as <new version>), or roll the channel back first (chunkferry rollback)");
+                    "publish a new version instead (promote --as <new version>)");
             if (replaced && !r.Force)
                 return ServiceResult<PromoteResult>.Fail(ExitCodes.Failure, "promote.targetExists",
                     $"Version {newVersion} already exists in {r.ToChannel}.", "pass --force to replace it");
@@ -678,11 +697,12 @@ public sealed class ReleaseService : IReleaseService
             // The copy is made and renamed in a staging folder beside the channel's versions, then moved in: a copy that
             // fails leaves a replaced (--force) target as it was.
             var staging = Path.Combine(manager.GetChannelPath(r.ToChannel), $".promote-{Guid.NewGuid():N}");
+            ReleaseManifest manifest;
             try
             {
                 await CopyTreeAsync(sourcePath, staging, ct);
-                await UpdateManifestVersionAsync(Path.Combine(staging, Path.GetFileName(manager.GetManifestPath(r.ToChannel, newVersion))),
-                    newVersion, ct);
+                var previous = await new WorkspaceBuildService(manager).LoadPreviousManifestAsync(r.ToChannel, newVersion, null, ct);
+                manifest = await ReleaseBuilder.RewriteAsync(staging, newVersion, null, previous?.Manifest, ct);
                 ReplaceVersionContents(staging, targetPath);
             }
             catch when (!replaced)
@@ -702,7 +722,13 @@ public sealed class ReleaseService : IReleaseService
                 Version = newVersion,
                 Channel = r.ToChannel,
                 Build = sourceMetadata.Build,
-                Input = sourceMetadata.Input,
+                Input = new InputInfo
+                {
+                    Path = sourceMetadata.Input.Path,
+                    Hash = sourceMetadata.Input.Hash,
+                    FileCount = manifest.Files.Count,
+                    TotalSize = sourceMetadata.Input.TotalSize
+                },
                 Output = sourceMetadata.Output,
                 Chunking = sourceMetadata.Chunking,
                 Status = VersionStatus.Staged,
@@ -719,34 +745,8 @@ public sealed class ReleaseService : IReleaseService
                 },
                 FileOverrides = sourceMetadata.FileOverrides
             };
-            await manager.SaveVersionMetadataAsync(r.ToChannel, newVersion, metadata, CancellationToken.None);
-
-            var state = await manager.LoadChannelStateAsync(r.ToChannel, CancellationToken.None)
-                        ?? new ChannelState { ChannelId = r.ToChannel, DisplayName = toConfig.DisplayName };
-            state.History.RemoveAll(h => h.Version == newVersion);
-            state.History.Insert(0, new VersionHistoryEntry
-            {
-                Version = newVersion,
-                Status = VersionStatus.Staged,
-                BuiltAt = sourceMetadata.Build.BuiltAt,
-                FileCount = sourceMetadata.Input.FileCount,
-                TotalSize = sourceMetadata.Input.TotalSize
-            });
-            await manager.SaveChannelStateAsync(r.ToChannel, state, CancellationToken.None);
-
-            var workspaceState = await manager.LoadStateAsync(CancellationToken.None);
-            workspaceState.PendingPublish.RemoveAll(x => x.Channel == r.ToChannel);
-            workspaceState.PendingPublish.Add(new PendingPublishInfo { Channel = r.ToChannel, Version = newVersion, StagedAt = now });
-            RecordOperation(workspaceState, "promote", r.ToChannel, newVersion, now);
-            await manager.SaveStateAsync(workspaceState, CancellationToken.None);
-
-            var live = state.Current?.Version;
-            var left = live is null ? null : await FilesLeftAsync(manager, r.ToChannel, live,
-                await TryReadManifestAsync(manager.GetManifestPath(r.ToChannel, newVersion)));
-            return ServiceResult<PromoteResult>.Success(new PromoteResult(newVersion, r.ToChannel, r.FromChannel, r.Version, replaced),
-                left is null ? [] : [new ServiceWarning("promote.filesLeft",
-                    $"{left} in the live {r.ToChannel}/{live} but not in {r.ToChannel}/{newVersion}; publishing it leaves them on " +
-                    $"players' PCs. To delete them, build the same files in {r.ToChannel} as a new version and publish that instead.")]);
+            await RecordStagedAsync(manager, toConfig, metadata, "promote", now);
+            return ServiceResult<PromoteResult>.Success(new PromoteResult(newVersion, r.ToChannel, r.FromChannel, r.Version, replaced));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -757,10 +757,41 @@ public sealed class ReleaseService : IReleaseService
             return ServiceResult<PromoteResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
                 $"{r.FromChannel}/{r.Version} cannot be promoted: {ex.Message}");
         }
+        catch (Exception ex) when (ex is WorkspaceException or InvalidOperationException)
+        {
+            return ServiceResult<PromoteResult>.Fail(ExitCodes.Failure, "promote.failed", ex.Message);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return ServiceResult<PromoteResult>.Fail(ExitCodes.Failure, "promote.io", ex.Message);
         }
+    }
+
+    /// <summary>Records a new staged version made from another one: its version.json, the channel history and the pending publish.</summary>
+    private static async Task RecordStagedAsync(WorkspaceManager manager, ChannelConfig channelConfig, VersionMetadata metadata,
+        string operation, DateTime now)
+    {
+        var (channel, version, ct) = (metadata.Channel, metadata.Version, CancellationToken.None);
+        await manager.SaveVersionMetadataAsync(channel, version, metadata, ct);
+
+        var state = await manager.LoadChannelStateAsync(channel, ct)
+                    ?? new ChannelState { ChannelId = channel, DisplayName = channelConfig.DisplayName };
+        state.History.RemoveAll(h => h.Version == version);
+        state.History.Insert(0, new VersionHistoryEntry
+        {
+            Version = version,
+            Status = VersionStatus.Staged,
+            BuiltAt = metadata.Build.BuiltAt,
+            FileCount = metadata.Input.FileCount,
+            TotalSize = metadata.Input.TotalSize
+        });
+        await manager.SaveChannelStateAsync(channel, state, ct);
+
+        var workspaceState = await manager.LoadStateAsync(ct);
+        workspaceState.PendingPublish.RemoveAll(x => x.Channel == channel);
+        workspaceState.PendingPublish.Add(new PendingPublishInfo { Channel = channel, Version = version, StagedAt = now });
+        RecordOperation(workspaceState, operation, channel, version, now);
+        await manager.SaveStateAsync(workspaceState, ct);
     }
 
     /// <summary>
@@ -835,30 +866,6 @@ public sealed class ReleaseService : IReleaseService
 
     private const string BuildLockFileName = ".build.lock";
 
-    /// <summary>
-    /// Rewrites only <c>Version</c> in a copied release's manifest. <c>chunks.bin.zst</c> and the bundles are pinned by
-    /// size/SHA-256 and do not mention the version, so they stay valid. A rewrite deletes the now-stale
-    /// <c>manifest.json.zst.sig</c>; publish signs the rewritten manifest again.
-    /// </summary>
-    internal static async Task UpdateManifestVersionAsync(string manifestPath, string newVersion, CancellationToken ct = default)
-    {
-        if (!File.Exists(manifestPath))
-            return;
-
-        var manifest = ReleaseMetadata.DecodeManifest(await File.ReadAllBytesAsync(manifestPath, ct));
-        if (manifest.Version == newVersion)
-            return;
-
-        var renamed = manifest with { Version = newVersion };
-        ReleaseValidator.Validate(renamed);
-
-        var tempPath = manifestPath + ".tmp";
-        await File.WriteAllBytesAsync(tempPath, ReleaseMetadata.EncodeManifest(renamed), ct);
-
-        File.Move(tempPath, manifestPath, overwrite: true);
-        File.Delete(manifestPath + SignatureEnvelope.SignatureSuffix);
-    }
-
     private static void TryDeleteDirectory(string path)
     {
         try
@@ -870,293 +877,270 @@ public sealed class ReleaseService : IReleaseService
 
     #endregion
 
-    #region rollback
+    #region republish
 
     /// <summary>
-    /// Re-points the channel at an earlier published version by uploading a newly built and signed <c>channel.json</c>
-    /// (<c>.sig</c> first). Nothing else is uploaded and nothing remote is deleted.
+    /// Publishes the content of an earlier version again as a new version, so a channel can go back without ever naming an
+    /// older one. The new version is an ordinary one: an interrupted run is finished with <c>publish</c>.
     /// </summary>
-    /// <remarks>
-    /// Before anything is written, the target's <c>manifest.json.zst</c> must still be on the remote (<c>rollback.notOnRemote</c>)
-    /// and, when the workspace signs, carry a trusted signature (<c>rollback.targetNotTrusted</c>), or clients that require
-    /// signatures would refuse it. Clients accept a channel naming an older version than the installed one
-    /// (docs/signing-and-keys.md, "Rollback by replay"); the new channel.json's <c>updatedAt</c> is the rollback time.
-    /// </remarks>
-    public async Task<ServiceResult<RollbackResult>> RollbackAsync(RollbackRequest r, CancellationToken ct)
+    public async Task<ServiceResult<RepublishResult>> RepublishAsync(RepublishRequest r, IProgress<OwnerEvent>? p, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(r);
         ArgumentNullException.ThrowIfNull(r.Target);
-        var (manager, config, openError) = await WorkspaceService.OpenAsync<RollbackResult>(r.WorkspacePath, ct);
+        var (manager, config, openError) = await WorkspaceService.OpenAsync<RepublishResult>(r.WorkspacePath, ct);
         if (openError is not null) return openError;
 
         var channel = string.IsNullOrWhiteSpace(r.Channel) ? manager!.GetDefaultChannelId() : r.Channel;
         if (channel is null || !config!.Channels.TryGetValue(channel, out var channelConfig))
-            return ChannelNotFound<RollbackResult>(channel, config!);
+            return ChannelNotFound<RepublishResult>(channel, config!);
+        var source = r.Version?.Trim() ?? "";
+        var version = r.As?.Trim() ?? "";
+        if (!ReleaseValidator.IsValidVersion(version))
+            return ServiceResult<RepublishResult>.Fail(ExitCodes.Usage, "republish.versionInvalid", $"Invalid new version '{version}' (it must be a single path segment).");
+        if (!manager!.ValidateVersionPattern(channel, version))
+            return ServiceResult<RepublishResult>.Fail(ExitCodes.Usage, "republish.versionPattern",
+                $"Version '{version}' does not match the {channel} channel's pattern {channelConfig.VersionPattern}.");
 
         S3Client? client = null;
         try
         {
-            var state = await manager!.LoadChannelStateAsync(channel, ct);
-            var from = state?.Current?.Version;
-            if (state is null || from is null)
-                return ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "rollback.noPrevious",
-                    $"Nothing is live on the {channel} channel, so there is nothing to roll back.", "publish a version first: chunkferry publish");
+            var state = await manager.LoadChannelStateAsync(channel, ct);
+            if (state?.Current?.Version is not { } live || !ReleaseValidator.IsValidVersion(source) || !state.WasPublished(source))
+                return ServiceResult<RepublishResult>.Fail(ExitCodes.Failure, "republish.unknownVersion", $"Version {source} was never published to the {channel} channel.",
+                    "list the channel's versions with: chunkferry status --versions");
+            if (source == live)
+                return ServiceResult<RepublishResult>.Fail(ExitCodes.Failure, "republish.alreadyLive", $"{channel}/{source} is already live.");
+            // A folder without version.json is what a killed run left behind.
+            if (state.WasPublished(version) || File.Exists(manager.GetVersionMetadataPath(channel, version)))
+                return VersionExists($"{channel}/{version} already exists.");
 
-            var to = string.IsNullOrWhiteSpace(r.ToVersion) ? PreviousPublished(state.History, from) : r.ToVersion.Trim();
-            if (to is null)
-                return ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "rollback.noPrevious",
-                    $"The {channel} channel has no earlier published version to roll back to ({from} is live).");
-            var entry = state.History.FirstOrDefault(h => h.Version == to);
-            if (entry is null || !WasPublished(entry) || !ReleaseValidator.IsValidVersion(to))
-                return ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "rollback.unknownVersion",
-                    $"Version {to} was never published to the {channel} channel.", "list the channel's versions with: chunkferry status");
-            if (to == from)
-                return ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "rollback.alreadyLive", $"{channel}/{to} is already live.");
-
-            var (profile, sink, destinationError) = ResolveDestination<RollbackResult>("rollback", r.Target, channel, channelConfig, config);
+            var (profile, sink, destinationError) = ResolveDestination<RepublishResult>("republish", r.Target, channel, channelConfig, config);
             if (destinationError is not null) return destinationError;
-
             var warnings = new List<ServiceWarning>();
-            var (keys, keyError) = ResolveSigning<RollbackResult>(config, manager.WorkspacePath, r.SigningKeyPath, warnings);
+            var (keys, keyError) = ResolveSigning<RepublishResult>(config, manager.WorkspacePath, r.SigningKeyPath, warnings);
             if (keyError is not null) return keyError;
             using var signing = keys!;
             if (!signing.IsSigned)
                 warnings.Add(new ServiceWarning(ChannelPublisher.UnsignedCode,
-                    "channel.json is unsigned: no signing key is configured, so clients that require signatures will refuse it."));
-
-            // The target version folder (when it is still here) is ours until the rollback is recorded.
-            var versionPath = manager.GetVersionPath(channel, to);
-            var hasLocalFolder = manager.VersionExists(channel, to);
-            using var versionLock = hasLocalFolder ? BuildLock.TryAcquire(versionPath) : null;
-            if (hasLocalFolder && versionLock is null)
-                return Locked<RollbackResult>(channel, to, versionPath);
-            var metadata = await manager.LoadVersionMetadataAsync(channel, to, ct);
-
-            var (connected, connectError) = ConnectTarget<RollbackResult>(profile, sink, warnings, out client);
+                    "The release is unsigned: no signing key is configured, so clients that require signatures will refuse it."));
+            var (connected, connectError) = ConnectTarget<RepublishResult>(profile, sink, warnings, out client);
             if (connectError is not null) return connectError;
             var target = connected!;
 
-            var channelPrefix = ChannelPublisher.RemotePrefix(channel, channelConfig);
-            var remotePath = ChannelPublisher.VersionPath(channelPrefix, to);
-            var manifestPath = ChannelPublisher.Join(remotePath, ReleaseLayout.ManifestFileName);
-            string manifestSha256;
-            ReleaseManifest manifest;
-            var updates = ReleaseUpdates.None;
+            // A rebuild drops the publish record: the folder then no longer holds what players had.
+            var metadata = await manager.LoadVersionMetadataAsync(channel, source, ct);
+            var local = metadata?.Publish?.PublishedAt is not null && File.Exists(manager.GetManifestPath(channel, source));
+            var prefix = ChannelPublisher.RemotePrefix(channel, channelConfig);
+            byte[]? remoteSource = null;
+            ReleaseManifest? remoteLive = null;
             try
             {
-                // channel.json binds the manifest bytes clients will fetch: hash the same bytes the signature was checked on.
-                var (checkError, remoteManifest) = await CheckRollbackTargetAsync(target, channel, to, manifestPath, signing, ct);
-                if (checkError is not null) return checkError with { Warnings = warnings };
-                manifestSha256 = ChannelPublisher.ManifestSha256(remoteManifest);
-                manifest = ReleaseMetadata.DecodeManifest(remoteManifest);
-                if (hasLocalFolder)
-                    updates = await UpdatePackPublisher.FindPublishedAsync(manager, channel, to, manifestSha256, target, remotePath, ct);
+                if (await target.StatAsync(ChannelPublisher.Join(ChannelPublisher.VersionPath(prefix, version), ReleaseLayout.ManifestFileName), ct) is not null)
+                    return VersionExists($"{channel}/{version} is already on the remote.");
+                if (!local) remoteSource = (await ReadPublishedAsync(target, prefix, source, signing, ct)).Bytes;
+                // Its files must be known, or the new version could not delete the ones it does not have.
+                if (!File.Exists(manager.GetManifestPath(channel, live)))
+                    remoteLive = (await ReadPublishedAsync(target, prefix, live, signing, ct)).Manifest;
             }
-            catch (Exception ex) when (IsStorageFailure(ex, ct))
+            catch (FileNotFoundException ex)
             {
-                return ServiceResult<RollbackResult>.Fail(ExitCodes.Network, "rollback.targetUnreachable",
-                    $"Could not read the target: {ex.Message}") with { Warnings = warnings };
+                return ServiceResult<RepublishResult>.Fail(ExitCodes.Failure, "republish.notAvailable", ex.Message,
+                    "restore its folder in the workspace, or build its files as a new version: chunkferry build");
             }
-            catch (InvalidReleaseException ex)
-            {
-                return ServiceResult<RollbackResult>.Fail(ExitCodes.VerificationFailed, "release.invalid",
-                    $"The release {channel}/{to} on the remote cannot be read: {ex.Message}", "channel.json was not changed") with { Warnings = warnings };
-            }
-
-            if (await FilesLeftAsync(manager, channel, from, manifest) is { } left)
-                warnings.Add(new ServiceWarning(RollbackFilesLeftCode,
-                    $"{left} in {channel}/{from} but not in {channel}/{to}; a rollback leaves them on players' PCs. " +
-                    $"To delete them, publish the files of {to} as a new version instead."));
 
             if (r.DryRun)
-                return ServiceResult<RollbackResult>.Success(new RollbackResult(channel, from, to), [.. warnings]);
+                return ServiceResult<RepublishResult>.Success(new RepublishResult(channel, source, version, live, DryRun: true, null), [.. warnings]);
 
-            var now = UtcNow;
-            var rerunHint = $"re-run: chunkferry rollback --to {to}; until channel.json is replaced clients keep {from}";
-            long channelSequence;
+            // Beside the channel's versions, then moved in: a run that fails here leaves nothing behind.
+            var staging = Path.Combine(manager.GetChannelPath(channel), $".republish-{Guid.NewGuid():N}");
+            var versionPath = manager.GetVersionPath(channel, version);
             try
             {
-                channelSequence = await ChannelPublisher.UpdateChannelJsonAsync(target, channel, channelPrefix, to, manifestSha256,
-                    state.ChannelJsonSequence, metadata?.Input.TotalSize ?? entry.TotalSize,
-                    metadata?.Input.FileCount ?? entry.FileCount, manifest.Requires, signing, now, updates, ct);
+                if (local)
+                {
+                    var sourcePath = manager.GetVersionPath(channel, source);
+                    using var sourceLock = BuildLock.TryAcquire(sourcePath);
+                    if (sourceLock is null) return Locked<RepublishResult>(channel, source, sourcePath);
+                    await CopyReleaseAsync(sourcePath, staging, ct);
+                }
+                else
+                {
+                    await DownloadReleaseAsync(target, ChannelPublisher.VersionPath(prefix, source), remoteSource!, staging, p, ct);
+                }
+
+                var previous = (await new WorkspaceBuildService(manager).LoadPreviousManifestAsync(channel, version, null, ct))?.Manifest;
+                if (remoteLive is not null)
+                    previous = previous is null ? remoteLive : previous with { Files = [.. previous.Files, .. remoteLive.Files] };
+                var now = UtcNow;
+                var manifest = await ReleaseBuilder.RewriteAsync(staging, version, now, previous, ct);
+                var plan = await ReleaseUploadPlan.CreateValidatedAsync(staging, ChannelPublisher.VersionPath(prefix, version), ct);
+                await ReleaseUploadPlan.VerifyBundlesAsync(plan, staging, CheckProgress(p), ct);
+
+                using var versionLock = BuildLock.TryAcquire(versionPath);
+                if (versionLock is null) return Locked<RepublishResult>(channel, version, versionPath);
+                ReplaceVersionContents(staging, versionPath);
+                // A bare publish resumes only a version newer than the live one, also when this PC's clock is behind.
+                var liveBuiltAt = state.History.FirstOrDefault(h => h.Version == live)?.BuiltAt ?? default;
+                await RecordStagedAsync(manager, channelConfig,
+                    RepublishedMetadata(channel, source, manifest, metadata, now > liveBuiltAt ? now : liveBuiltAt.AddSeconds(1)), "republish", now);
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            catch (FormatException ex)
             {
-                return ServiceResult<RollbackResult>.Fail(ExitCodes.Cancelled, "cancelled",
-                    "The rollback was cancelled while channel.json was being uploaded.", rerunHint) with { Warnings = warnings };
+                return ServiceResult<RepublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid", $"{channel}/{source} cannot be published again: {ex.Message}",
+                    local
+                        ? $"nothing was changed; move {manager.GetVersionPath(channel, source)} away and run this again to use the published files"
+                        : "nothing was changed; build its files as a new version: chunkferry build");
             }
-            catch (Exception ex) when (IsStorageFailure(ex, ct))
+            finally
             {
-                return ServiceResult<RollbackResult>.Fail(ExitCodes.Network, "rollback.channelJsonFailed", ex.Message, rerunHint)
-                    with { Warnings = warnings };
+                TryDeleteDirectory(staging);
             }
 
-            // channel.json now points at the target: from here a failure is local bookkeeping only.
-            if (profile is not null)
-                warnings.AddRange(await PurgeChannelJsonAsync(profile, ChannelPublisher.Join(channelPrefix, ChannelPublisher.ChannelJsonFileName)));
-
-            try
-            {
-                await RecordRollbackAsync(manager, channel, from, to, metadata, ManifestUrl(profile, sink, remotePath), now,
-                    channelSequence);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-            {
-                return ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "rollback.stateNotRecorded",
-                    $"channel.json now points at {channel}/{to}, but the local workspace state could not be updated: {ex.Message}",
-                    $"the local state is stale (it may still show {from} as live); re-run: chunkferry rollback --to {to} to reconcile it")
-                    with { Warnings = warnings };
-            }
-            return ServiceResult<RollbackResult>.Success(new RollbackResult(channel, from, to), [.. warnings]);
+            var publish = await PublishCoreAsync(manager, config, channel, channelConfig, version,
+                new PublishRequest(r.WorkspacePath, channel, version, r.Target, SigningKeyPath: r.SigningKeyPath), p, ct, bundlesChecked: true);
+            return new ServiceResult<RepublishResult>(publish.Ok, publish.ExitCode,
+                publish.Ok ? new RepublishResult(channel, source, version, live, DryRun: false, publish.Data) : null,
+                // From here the version exists, so a second republish would be refused.
+                publish.Error is { Hint: null } error ? error with { Hint = RerunHint(channel, version) } : publish.Error, publish.Warnings);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            return Cancelled<RollbackResult>("rollback");
+            return File.Exists(manager.GetVersionMetadataPath(channel, version))
+                ? ServiceResult<RepublishResult>.Fail(ExitCodes.Cancelled, "cancelled", "The republish was cancelled.", RerunHint(channel, version))
+                : Cancelled<RepublishResult>("republish");
         }
         catch (JsonException ex)
         {
-            return ServiceResult<RollbackResult>.Fail(ExitCodes.NotConfigured, "workspace.corrupt",
-                $"A workspace state file in '{manager!.WorkspacePath}' is not valid JSON: {ex.Message}");
+            return ServiceResult<RepublishResult>.Fail(ExitCodes.NotConfigured, "workspace.corrupt",
+                $"A workspace state file in '{manager.WorkspacePath}' is not valid JSON: {ex.Message}");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (ManifestSignatureException ex)
         {
-            return ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "workspace.io", ex.Message);
+            return ServiceResult<RepublishResult>.Fail(ExitCodes.VerificationFailed, "republish.notTrusted",
+                $"A release of {channel} on the remote is not signed with a key this workspace trusts, so it was not used: {ex.Message}",
+                "nothing was changed; build the files as a new version: chunkferry build");
+        }
+        catch (FormatException ex)
+        {
+            return ServiceResult<RepublishResult>.Fail(ExitCodes.VerificationFailed, "release.invalid", $"A release of {channel} on the remote cannot be read: {ex.Message}",
+                "nothing was changed");
+        }
+        catch (Exception ex) when (ex is WorkspaceException or InvalidOperationException)
+        {
+            return ServiceResult<RepublishResult>.Fail(ExitCodes.Failure, "republish.failed", ex.Message);
+        }
+        catch (ClientTooOldException)
+        {
+            return ServiceResult<RepublishResult>.Fail(ExitCodes.Failure, "republish.failed", $"{channel}/{source} was made by a newer version of chunkferry.", "update chunkferry");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            return ServiceResult<RepublishResult>.Fail(ExitCodes.Network, "republish.targetUnreachable", $"Could not read the target: {ex.Message}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return ServiceResult<RepublishResult>.Fail(ExitCodes.Failure, "republish.io", ex.Message);
         }
         finally
         {
             client?.Dispose();
         }
+
+        ServiceResult<RepublishResult> VersionExists(string message) =>
+            ServiceResult<RepublishResult>.Fail(ExitCodes.Failure, "republish.versionExists", message,
+                $"choose a new version name; to finish an interrupted republish, run: chunkferry publish -c {channel} -v {version}");
     }
 
-    /// <summary>A history entry that went live on the channel at some point.</summary>
-    private static bool WasPublished(VersionHistoryEntry entry) => entry.PublishedAt is not null;
-
-    /// <summary>
-    /// The default rollback target: the first published entry below the live one in the history (newest first) that was not
-    /// itself rolled back from. Null when there is none.
-    /// </summary>
-    private static string? PreviousPublished(List<VersionHistoryEntry> history, string live)
+    /// <summary>A published manifest, checked like a client would when the workspace signs.</summary>
+    /// <exception cref="FileNotFoundException">The version is not on the remote.</exception>
+    private static async Task<(byte[] Bytes, ReleaseManifest Manifest)> ReadPublishedAsync(IUploadTarget target, string channelPrefix,
+        string version, SigningKeySet signing, CancellationToken ct)
     {
-        var index = history.FindIndex(h => h.Version == live);
-        return history.Skip(index + 1)
-            .FirstOrDefault(h => h.Version != live && h.Status != VersionStatus.RolledBack && WasPublished(h))?.Version;
+        var path = ChannelPublisher.Join(ChannelPublisher.VersionPath(channelPrefix, version), ReleaseLayout.ManifestFileName);
+        var bytes = await target.ReadAsync(path, ReleaseUploadPlan.MaxManifestSize, ct)
+                    ?? throw new FileNotFoundException($"The files of version {version} are not in this workspace, and {path} is not on the remote.");
+        if (signing.IsSigned)
+        {
+            var signature = await target.ReadAsync(path + SignatureEnvelope.SignatureSuffix, SignatureEnvelope.MaxBytes, ct)
+                            ?? throw new InvalidReleaseException($"{path} has no signature.");
+            SignatureEnvelopeVerifier.Verify(bytes, signature, signing.TrustedKeys);
+        }
+        var manifest = ReleaseMetadata.DecodeManifest(bytes);
+        ReleaseValidator.Validate(manifest);
+        if (manifest.Version != version)
+            throw new InvalidReleaseException($"{path} is for version '{manifest.Version}'.");
+        return (bytes, manifest);
     }
 
-    /// <summary>
-    /// The target's manifest.json.zst must be on the remote; when the workspace signs, its manifest.json.zst.sig must verify
-    /// with the trusted keys, or clients that require signatures would refuse the release channel.json points at.
-    /// </summary>
-    private static async Task<(ServiceResult<RollbackResult>? Error, byte[] Manifest)> CheckRollbackTargetAsync(IUploadTarget target, string channel,
-        string version, string manifestPath, SigningKeySet signing, CancellationToken ct)
+    /// <summary>Downloads a published release; the caller checks the files against the manifest.</summary>
+    private static async Task DownloadReleaseAsync(IUploadTarget target, string remotePath, byte[] manifestBytes, string directory,
+        IProgress<OwnerEvent>? p, CancellationToken ct)
     {
-        var notOnRemote = ServiceResult<RollbackResult>.Fail(ExitCodes.Failure, "rollback.notOnRemote",
-            $"{channel}/{version} is not on the remote any more ({manifestPath} is missing).",
-            "publish it again (chunkferry publish -v <version>), or roll back to another version");
-        var manifest = await target.ReadAsync(manifestPath, ReleaseUploadPlan.MaxManifestSize, ct);
-        if (manifest is null) return (notOnRemote, []);
-        if (!signing.IsSigned) return (null, manifest);
-
-        var signature = await target.ReadAsync(manifestPath + SignatureEnvelope.SignatureSuffix, SignatureEnvelope.MaxBytes, ct);
-        var reason = signature is null ? "has no manifest.json.zst.sig" : null;
-        if (signature is not null)
+        var manifest = ReleaseMetadata.DecodeManifest(manifestBytes);
+        List<(string Path, long Size)> files = [(ReleaseLayout.ChunkTableFileName, manifest.ChunkTable.Size), .. manifest.Bundles.Select(b => (b.Path, b.Size))];
+        var total = files.Sum(f => f.Size);
+        long done = 0;
+        Directory.CreateDirectory(Path.Combine(directory, ReleaseLayout.BundlesDirectory));
+        await File.WriteAllBytesAsync(Path.Combine(directory, ReleaseLayout.ManifestFileName), manifestBytes, ct);
+        foreach (var (path, size) in files)
         {
-            try
-            {
-                SignatureEnvelopeVerifier.Verify(manifest, signature, signing.TrustedKeys);
-            }
-            catch (ManifestSignatureException ex)
-            {
-                reason = $"has a manifest.json.zst.sig that does not verify with the trusted keys ({ex.Message})";
-            }
+            p?.Report(new OwnerProgress("publish", "download", done, total, path));
+            var data = await target.ReadAsync($"{remotePath}/{path}", size, ct)
+                       ?? throw new InvalidReleaseException($"{remotePath}/{path} is not on the remote any more.");
+            await File.WriteAllBytesAsync(ManifestPath.Resolve(directory, path), data, ct);
+            done += size;
         }
-        return reason is null
-            ? (null, manifest)
-            : (ServiceResult<RollbackResult>.Fail(ExitCodes.VerificationFailed, "rollback.targetNotTrusted",
-                $"{channel}/{version} on the remote {reason}: clients that require signatures would refuse it, so channel.json was not changed.",
-                "publish it again to sign it with the current keys (chunkferry publish -v <version>); that also makes it live"), manifest);
     }
 
-    /// <summary>
-    /// Records the rollback locally: the target's history entry and version.json become Live (PublishedAt = now: when it
-    /// went live again), the version rolled back from becomes RolledBack, Current points at the target, and the operation is
-    /// logged. Written even if cancelled now: channel.json is already replaced.
-    /// </summary>
-    /// <remarks>
-    /// The version.json statuses are written before the channel state: until the state says the target is current, a
-    /// re-run of <c>rollback --to</c> takes the full path again and rewrites all of them (<c>rollback.stateNotRecorded</c>).
-    /// </remarks>
-    private static async Task RecordRollbackAsync(WorkspaceManager manager, string channel, string from, string to,
-        VersionMetadata? metadata, string? manifestUrl, DateTime now, long channelSequence)
+    /// <summary>Copies only the release files of a version folder: its update packs and signature belong to that version.</summary>
+    private static async Task CopyReleaseAsync(string from, string to, CancellationToken ct)
     {
-        var ct = CancellationToken.None;
-        if (metadata is not null)
-        {
-            metadata.Status = VersionStatus.Live;
-            if (metadata.Publish is not null) metadata.Publish.PublishedAt = now;
-            await manager.SaveVersionMetadataAsync(channel, to, metadata, ct);
-        }
-        if (await manager.LoadVersionMetadataAsync(channel, from, ct) is { } fromMetadata)
-        {
-            fromMetadata.Status = VersionStatus.RolledBack;
-            await manager.SaveVersionMetadataAsync(channel, from, fromMetadata, ct);
-        }
+        await CopyTreeAsync(Path.Combine(from, ReleaseLayout.BundlesDirectory), Path.Combine(to, ReleaseLayout.BundlesDirectory), ct);
+        foreach (var name in new[] { ReleaseLayout.ChunkTableFileName, ReleaseLayout.ManifestFileName })
+            File.Copy(Path.Combine(from, name), Path.Combine(to, name));
+    }
 
-        var state = (await manager.LoadChannelStateAsync(channel, ct))!;
-        foreach (var h in state.History)
+    /// <summary>version.json of a republished version. <paramref name="original"/> is null when only the remote still had the release.</summary>
+    private static VersionMetadata RepublishedMetadata(string channel, string source, ReleaseManifest manifest, VersionMetadata? original, DateTime builtAt)
+    {
+        var totalSize = manifest.Files.Sum(f => f.Size);
+        return new VersionMetadata
         {
-            if (h.Version == to)
+            Version = manifest.Version,
+            Channel = channel,
+            Status = VersionStatus.Staged,
+            RepublishedFrom = source,
+            Build = new BuildInfo
             {
-                h.Status = VersionStatus.Live;
-                h.PublishedAt = now;
-            }
-            else if (h.Version == from) h.Status = VersionStatus.RolledBack;
-            else if (h.Status == VersionStatus.Live) h.Status = VersionStatus.Superseded;
-        }
-        state.Current = new CurrentVersionInfo { Version = to, PublishedAt = now, ManifestUrl = metadata?.Publish?.ManifestUrl ?? manifestUrl };
-        state.ChannelJsonSequence = channelSequence;
-        await manager.SaveChannelStateAsync(channel, state, ct);
-
-        var workspaceState = await manager.LoadStateAsync(ct);
-        RecordOperation(workspaceState, "rollback", channel, to, now);
-        await manager.SaveStateAsync(workspaceState, ct);
+                BuiltAt = builtAt,
+                BuiltBy = Environment.MachineName,
+                ChunkFerryVersion = original?.Build.ChunkFerryVersion
+            },
+            Input = new InputInfo { Path = original?.Input.Path ?? "", FileCount = manifest.Files.Count, TotalSize = totalSize },
+            Output = new OutputInfo
+            {
+                BundleCount = manifest.Bundles.Count,
+                BundleTotalSize = manifest.Bundles.Sum(b => b.Size),
+                RawBytes = totalSize,
+                UniqueRawBytes = original?.Output.UniqueRawBytes ?? 0
+            },
+            Chunking = new ChunkingInfo
+            {
+                Algorithm = manifest.Chunking.Algorithm,
+                MinChunkSize = manifest.Chunking.MinSize,
+                AvgChunkSize = manifest.Chunking.AverageSize,
+                MaxChunkSize = manifest.Chunking.MaxSize,
+                TotalChunks = manifest.ChunkTable.ChunkCount
+            },
+            Notes = original?.Notes,
+            Tags = original?.Tags,
+            FileOverrides = original?.FileOverrides
+        };
     }
 
     #endregion
 
     #region shared
-
-    /// <summary>Warning code: a rollback leaves files of the version it replaces on players' PCs.</summary>
-    internal const string RollbackFilesLeftCode = "rollback.filesLeft";
-
-    /// <summary>
-    /// The start of a warning ("3 files are", with examples) about files of the live version that <paramref name="next"/>
-    /// neither has nor deletes, so clients leave them. Null when there are none or a manifest is not available.
-    /// </summary>
-    private static async Task<string?> FilesLeftAsync(WorkspaceManager manager, string channel, string live, ReleaseManifest? next)
-    {
-        if (next is null || !ReleaseValidator.IsValidVersion(live)
-            || await TryReadManifestAsync(manager.GetManifestPath(channel, live)) is not { } current) return null;
-        var listed = next.Files.Select(f => f.Path).ToHashSet(ManifestPath.PortableComparer);
-        var left = current.Files.Where(f => f.Strategy != UpdateStrategy.Delete && !listed.Contains(f.Path)).Select(f => f.Path).ToList();
-        if (left.Count == 0) return null;
-        const int examples = 3;
-        var more = left.Count > examples ? $" and {left.Count - examples} more" : "";
-        return $"{left.Count} {(left.Count == 1 ? "file" : "files")} ({string.Join(", ", left.Take(examples))}{more}) " +
-               $"{(left.Count == 1 ? "is" : "are")}";
-    }
-
-    /// <summary>A local manifest, or null: it is only read to warn.</summary>
-    private static async Task<ReleaseManifest?> TryReadManifestAsync(string path)
-    {
-        try
-        {
-            return ReleaseMetadata.DecodeManifest(await File.ReadAllBytesAsync(path));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
-        {
-            return null;
-        }
-    }
 
     /// <summary>
     /// Where an upload goes: a folder (<see cref="PublishTarget.Directory"/>) or a publish profile (S3; the request's, else

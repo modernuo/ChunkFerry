@@ -44,7 +44,7 @@ public sealed record OwnerEnvelope<T>(
 [JsonSerializable(typeof(OwnerEnvelope<AnalyzeResult>))]
 [JsonSerializable(typeof(OwnerEnvelope<PublishResult>))]
 [JsonSerializable(typeof(OwnerEnvelope<PromoteResult>))]
-[JsonSerializable(typeof(OwnerEnvelope<RollbackResult>))]
+[JsonSerializable(typeof(OwnerEnvelope<RepublishResult>))]
 [JsonSerializable(typeof(OwnerEnvelope<KeygenResult>))]
 [JsonSerializable(typeof(OwnerEnvelope<KeyBackupResult>))]
 [JsonSerializable(typeof(OwnerEnvelope<SignResult>))]
