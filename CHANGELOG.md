@@ -109,10 +109,12 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
 
 - Downloads are verified and staged in `.chunkferry/staging/` inside the install folder. Staging progress is saved
   every 16 MiB or 2 seconds and when the update is cancelled, so running the patch again downloads only what is
-  missing. A killed process or a power cut loses at most the last 16 MiB or 2 seconds of downloads.
+  missing. A killed process or a power cut loses only about the last 16 MiB or 2 seconds of downloads.
+- All staged data is flushed to disk before the commit starts, also when nothing had to be downloaded.
 - Files are replaced by renames listed first in a commit journal (`.chunkferry/journal.json`). If the process dies
   during the commit, the next run finishes it first, so no file is left half old and half new.
-- Before downloading, the client checks that the disk has room for the staged data plus 64 MiB.
+- Before downloading, the client checks that the disk has room for the staged data plus 64 MiB. On Windows and Linux an
+  interrupted update counts only the space its files really take.
 - Failed requests are retried with exponential backoff and jitter (at most 30 seconds between tries). The download gives
   up after 5 rounds in a row that deliver nothing, so a slow or dropping link can still finish a large patch.
 - A stalled response counts as failed after 30 seconds without data (`HttpStorageProvider.IdleTimeout`). Redirects are
@@ -124,6 +126,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   directory fsync.
 - An install lock keeps two patchers out of the same folder. On Windows, files held open by the running game are
   reported before anything is changed.
+- An update is refused when a symbolic link or junction sits inside `.chunkferry/`, so the client cannot be led to write
+  outside the install folder.
 
 #### Managed set and repair
 
