@@ -263,6 +263,7 @@ internal static class JournalReplayer
         var state = inconsistent.Count + kept.Count == 0 ? journal.State : journal.State with
         {
             Version = inconsistent.Count == 0 ? journal.State.Version : null,
+            ManagedFiles = [.. journal.State.ManagedFiles, .. OldNamesStillNeeded(installRoot, journal, inconsistent)],
             OriginalHashes = WithPreviousHashes(journal.State.OriginalHashes, [.. inconsistent, .. kept], previous),
         };
         await state.SaveAsync(installRoot, CancellationToken.None).ConfigureAwait(false);
@@ -289,6 +290,13 @@ internal static class JournalReplayer
         {
             return true; // unreadable: it cannot be shown to be ours
         }
+    }
+
+    /// <summary>Old names whose new file was not installed: they stay managed, so that the next update deletes them.</summary>
+    private static IEnumerable<string> OldNamesStillNeeded(string installRoot, CommitJournal journal, IReadOnlyCollection<string> inconsistent)
+    {
+        var missing = new HashSet<string>(inconsistent, ManifestPath.PortableComparer);
+        return (journal.OldNames ?? []).Where(old => missing.Contains(old) && InstallPathGuard.ExistsWithExactName(installRoot, old));
     }
 
     private static Dictionary<string, string> WithPreviousHashes(IReadOnlyDictionary<string, string> hashes,
