@@ -28,6 +28,7 @@ public static class ProfileCredentials
         PublicUrl = profile.PublicUrl,
         PathStyle = profile.PathStyle,
         AccessKey = credentials.AccessKey,
-        SecretKey = credentials.SecretKey
+        SecretKey = credentials.SecretKey,
+        SessionToken = credentials.SessionToken
     };
 }

@@ -77,6 +77,9 @@ credentials, then run the same command again:
   version until the upload completes.
 - `patch` resumes: chunks it already downloaded and verified are kept.
 
+If the message says that the session token has expired, the temporary AWS credentials are too old. Get new ones, set
+`CHUNKFERRY_S3_ACCESS_KEY`, `CHUNKFERRY_S3_SECRET_KEY` and `CHUNKFERRY_S3_SESSION_TOKEN` again, and run the same command.
+
 `network.cdnError` is different: the host answered, but not with the bytes asked for. See
 [server ignores ranges](#server-ignores-ranges).
 

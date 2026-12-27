@@ -58,6 +58,7 @@ public static class CredentialEntry
             Region = entered.Region,
             AccessKey = entered.AccessKey,
             SecretKey = entered.SecretKey,
+            SessionToken = entered.SessionToken, // never the stored one: it belongs to the old keys
             Prefix = entered.Prefix,
             PublicUrl = entered.PublicUrl,
             CloudflareToken = token,

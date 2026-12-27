@@ -107,6 +107,18 @@ public class SigV4Tests
         Assert.Equal("c9d5ea9f3f72853aea855b47ea873832890dbdd183b4468f858259531a5138ea", s.Value);
     }
 
+    [Fact]
+    public void PostStsHeaderBefore_SignsTheSessionToken()
+    {
+        var s = Suite("POST", "/", EmptyHash, ("X-Amz-Security-Token",
+            "AQoDYXdzEPT//////////wEXAMPLEtc764bNrC9SAPBSM22wDOk4x4HIZ8j4FZTwdQWLWsKWHGBuFqwAeMicRXmxfpSPfIeoIYRqTflfKD8YUu" +
+            "wthAx7mSEI/qkPpKPi/kMcGdQrmGdeehM4IC1NtBmUpp2wUE8phUZampKsburEDy0KPkyQDYwT7WZ0wq5VSXDvp75YU9HFvlRd8Tx6q6fE8YQc" +
+            "HNVXAkiY9q6d+xo0rKwT38xVqr7ZD0u0iPPkUL64lIZbqBAz+scqKmlzm8FDrypNC9Yjc8fPOLn9FX9KSYvKTr4rvx3iSIlTJabIQwj2ICCR/o" +
+            "LxBA=="));
+        Assert.Equal("host;x-amz-date;x-amz-security-token", s.SignedHeaders);
+        Assert.Equal("85d96828115b5dc0cfc3bd16ad9e210dd772bbebba041836c64533a82be05ead", s.Value);
+    }
+
     // S3 documentation examples (examplebucket, 2013-05-24).
     private static readonly DateTime S3Time = new(2013, 5, 24, 0, 0, 0, DateTimeKind.Utc);
 
@@ -183,11 +195,12 @@ public class SigV4Tests
         }
     }
 
-    private static S3Client Client(CapturingHandler handler) => new(new S3Config
+    private static S3Client Client(CapturingHandler handler, string? sessionToken = null) => new(new S3Config
     {
         Endpoint = "https://s3.example.test",
         AccessKey = "AKIAIOSFODNN7EXAMPLE",
         SecretKey = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        SessionToken = sessionToken,
         Bucket = "bucket",
         Region = "auto",
     }, handler)
@@ -206,17 +219,21 @@ public class SigV4Tests
         return Convert.ToHexStringLower(Hmac(key, stringToSign));
     }
 
-    private static string Canonical(string method, string uri, string query) =>
-        $"{method}\n{uri}\n{query}\nhost:s3.example.test\nx-amz-content-sha256:UNSIGNED-PAYLOAD\nx-amz-date:20130524T000000Z\n\n" +
-        "host;x-amz-content-sha256;x-amz-date\nUNSIGNED-PAYLOAD";
+    private static string SignedHeaders(string? token) =>
+        "host;x-amz-content-sha256;x-amz-date" + (token is null ? "" : ";x-amz-security-token");
 
-    private static void AssertSigned(HttpRequestMessage request, string canonical)
+    private static string Canonical(string method, string uri, string query, string? token = null) =>
+        $"{method}\n{uri}\n{query}\nhost:s3.example.test\nx-amz-content-sha256:UNSIGNED-PAYLOAD\nx-amz-date:20130524T000000Z\n" +
+        (token is null ? "" : $"x-amz-security-token:{token}\n") + $"\n{SignedHeaders(token)}\nUNSIGNED-PAYLOAD";
+
+    private static void AssertSigned(HttpRequestMessage request, string canonical, string? token = null)
     {
         Assert.Equal("UNSIGNED-PAYLOAD", request.Headers.GetValues("x-amz-content-sha256").Single());
         Assert.Equal("20130524T000000Z", request.Headers.GetValues("x-amz-date").Single());
+        Assert.Equal(token, request.Headers.TryGetValues("x-amz-security-token", out var sent) ? sent.Single() : null);
         Assert.Equal(
             "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/auto/s3/aws4_request, " +
-            $"SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature={ExpectedSignature(canonical)}",
+            $"SignedHeaders={SignedHeaders(token)}, Signature={ExpectedSignature(canonical)}",
             request.Headers.GetValues("Authorization").Single());
     }
 
@@ -233,8 +250,10 @@ public class SigV4Tests
         AssertSigned(request, Canonical("PUT", "/bucket/versions/1.0%20beta%2B1/a%24b%20%281%29.bin", ""));
     }
 
-    [Fact]
-    public async Task S3Client_InitiateMultipart_SignsBareUploadsAsEmptyValue()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("session/token+value==")]
+    public async Task S3Client_Multipart_SignsEveryRequest(string? token)
     {
         var dir = Path.Combine(Path.GetTempPath(), "cf-sigv4-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -243,12 +262,13 @@ public class SigV4Tests
             var file = Path.Combine(dir, "big.cfb");
             await using (var fs = File.Create(file)) fs.SetLength(S3Client.MultipartThreshold + 1);
             var handler = new CapturingHandler();
-            using var client = Client(handler);
+            using var client = Client(handler, token);
 
             await client.UploadFileAsync(file, "bundles/0000.cfb", cancellationToken: TestContext.Current.CancellationToken);
 
-            AssertSigned(handler.Requests[0], Canonical("POST", "/bucket/bundles/0000.cfb", "uploads="));
-            AssertSigned(handler.Requests[1], Canonical("PUT", "/bucket/bundles/0000.cfb", "partNumber=1&uploadId=u1"));
+            AssertSigned(handler.Requests[0], Canonical("POST", "/bucket/bundles/0000.cfb", "uploads=", token), token);
+            AssertSigned(handler.Requests[1], Canonical("PUT", "/bucket/bundles/0000.cfb", "partNumber=1&uploadId=u1", token), token);
+            AssertSigned(handler.Requests[2], Canonical("POST", "/bucket/bundles/0000.cfb", "uploadId=u1", token), token);
         }
         finally
         {
