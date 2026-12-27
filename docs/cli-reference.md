@@ -536,9 +536,12 @@ service as `init --quickstart`). It has no `--json` output (exit 2).
 
 Publishing to S3-compatible storage needs an access key and secret. They are looked up in this order:
 
-1. The environment: `CHUNKFERRY_S3_ACCESS_KEY`, `CHUNKFERRY_S3_SECRET_KEY` (and optionally `CHUNKFERRY_S3_ENDPOINT`,
-   `CHUNKFERRY_S3_BUCKET`, `CHUNKFERRY_S3_REGION`, `CHUNKFERRY_S3_PREFIX`, `CHUNKFERRY_S3_PUBLIC_URL`). When any is set,
-   the environment is used alone. This is the CI path, and the recommended one on Linux and macOS.
+1. The environment: `CHUNKFERRY_S3_ACCESS_KEY`, `CHUNKFERRY_S3_SECRET_KEY` (and optionally
+   `CHUNKFERRY_S3_SESSION_TOKEN`, `CHUNKFERRY_S3_ENDPOINT`, `CHUNKFERRY_S3_BUCKET`, `CHUNKFERRY_S3_REGION`,
+   `CHUNKFERRY_S3_PREFIX`, `CHUNKFERRY_S3_PUBLIC_URL`). When any is set, the environment is used alone. This is the CI
+   path, and the recommended one on Linux and macOS. The session token is for
+   [temporary AWS credentials](hosting-aws-s3-cloudfront.md#temporary-credentials); the standard `AWS_*` variables are
+   not read.
 2. The credential store file, written only when you answer yes to the prompt in `publish`:
    - Windows: `%USERPROFILE%\.chunkferry\credentials.protected`, encrypted with DPAPI for the current user.
    - Elsewhere: `$XDG_CONFIG_HOME/chunkferry/credentials.json` (default `~/.config/chunkferry/credentials.json`),

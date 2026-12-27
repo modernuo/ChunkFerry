@@ -29,6 +29,7 @@ public class CredentialStoreTests : IDisposable
         Region = "auto",
         AccessKey = "AKIA_FILE",
         SecretKey = "secret-file",
+        SessionToken = "token-file",
         Prefix = "game",
         PublicUrl = "https://cdn.example.com",
         CloudflareToken = "cf-token"
@@ -62,6 +63,25 @@ public class CredentialStoreTests : IDisposable
 
         Assert.Null(load.Error);
         Assert.Equal("us-east-1", load.Credentials!.Region);
+    }
+
+    [Fact]
+    public void Env_SessionToken_Loads()
+    {
+        var load = new EnvCredentialStore(Env(("CHUNKFERRY_S3_ACCESS_KEY", "AK"), ("CHUNKFERRY_S3_SECRET_KEY", "SK"),
+            ("CHUNKFERRY_S3_SESSION_TOKEN", "TOKEN"))).Load();
+
+        Assert.Equal("TOKEN", load.Credentials!.SessionToken);
+    }
+
+    [Fact]
+    public void Env_SessionTokenWithoutKeys_ReturnsErrorWithoutTheToken()
+    {
+        var store = new EnvCredentialStore(Env(("CHUNKFERRY_S3_SESSION_TOKEN", "TOKENVALUE789")));
+
+        Assert.True(store.IsConfigured);
+        Assert.Contains("CHUNKFERRY_S3_ACCESS_KEY and CHUNKFERRY_S3_SECRET_KEY are not", store.Load().Error);
+        Assert.DoesNotContain("TOKENVALUE789", store.Load().Error);
     }
 
     [Fact]
@@ -111,6 +131,7 @@ public class CredentialStoreTests : IDisposable
         Assert.Null(load.Credentials.Endpoint);
         Assert.Null(load.Credentials.Bucket);
         Assert.Null(load.Credentials.CloudflareToken);
+        Assert.Null(load.Credentials.SessionToken);
     }
 
     [Fact]
@@ -355,9 +376,12 @@ public class CredentialStoreTests : IDisposable
         Assert.Null(load.Error);
         Assert.Equal("AKIA_FILE", load.Credentials!.AccessKey);
         Assert.Equal("secret-file", load.Credentials.SecretKey);
+        Assert.Equal("token-file", load.Credentials.SessionToken);
         Assert.Equal("cf-token", load.Credentials.CloudflareToken);
-        // Encrypted at rest: the secret never appears in the file.
-        Assert.DoesNotContain("secret-file", Encoding.UTF8.GetString(File.ReadAllBytes(P("credentials.protected"))));
+        // Encrypted at rest: the secrets never appear in the file.
+        var stored = Encoding.UTF8.GetString(File.ReadAllBytes(P("credentials.protected")));
+        Assert.DoesNotContain("secret-file", stored);
+        Assert.DoesNotContain("token-file", stored);
     }
 
     [Fact]

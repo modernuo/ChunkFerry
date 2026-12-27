@@ -78,6 +78,9 @@ credentials, then run the same command again:
 - `patch` resumes: chunks it already downloaded and verified are kept. If it was killed, about the last 16 MiB or
   2 seconds may be downloaded again.
 
+If the message says that the session token has expired, the temporary AWS credentials are too old. Get new ones, set
+`CHUNKFERRY_S3_ACCESS_KEY`, `CHUNKFERRY_S3_SECRET_KEY` and `CHUNKFERRY_S3_SESSION_TOKEN` again, and run the same command.
+
 `network.cdnError` is different: the host answered, but not with the bytes asked for. See
 [server ignores ranges](#server-ignores-ranges).
 

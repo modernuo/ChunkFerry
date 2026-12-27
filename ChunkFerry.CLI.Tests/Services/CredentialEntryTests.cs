@@ -67,4 +67,21 @@ public sealed class CredentialEntryTests
 
         Assert.Equal("typed", Assert.Single(services.SavedCredentials).CloudflareToken);
     }
+
+    /// <summary>A session token belongs to its own keys: an old one is dropped, one entered with the new keys is kept.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("new-token")]
+    public void Apply_Save_NeverMixesSessionTokens(string? entered)
+    {
+        var services = new RecordingServices
+        {
+            Stored = CredentialLoad.Found(new S3Credentials
+                { AccessKey = "OLD", SecretKey = "old", SessionToken = "old-token", CloudflareToken = "cf-token" }),
+        };
+
+        CredentialEntry.Apply(services, new S3Credentials { AccessKey = "A", SecretKey = "S", SessionToken = entered }, save: true);
+
+        Assert.Equal(entered, Assert.Single(services.SavedCredentials).SessionToken);
+    }
 }

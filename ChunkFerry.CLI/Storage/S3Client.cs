@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
+using ChunkFerry.CLI.Services.Credentials;
 
 namespace ChunkFerry.CLI.Storage;
 
@@ -33,7 +34,8 @@ public sealed class S3Client : IDisposable
         if (string.IsNullOrEmpty(_config.Bucket))
             throw new ArgumentException("S3 bucket is required", nameof(config));
 
-        _httpClient = new HttpClient(handler ?? new HttpClientHandler())
+        // Following a redirect would drop Authorization but send the session token to the other host.
+        _httpClient = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false })
         {
             Timeout = TimeSpan.FromMinutes(30)
         };
@@ -232,7 +234,7 @@ public sealed class S3Client : IDisposable
         // S3 can answer 200 and then report a failure in the body.
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (body.Contains("<Error>", StringComparison.Ordinal))
-            throw new HttpRequestException($"S3 could not complete the upload of {path}: {body}");
+            throw new HttpRequestException($"S3 could not complete the upload of {path}: {Describe(response.StatusCode, body)}");
     }
 
     private async Task AbortMultipartUploadAsync(
@@ -290,26 +292,58 @@ public sealed class S3Client : IDisposable
         request.Headers.Add("x-amz-content-sha256", SigV4.UnsignedPayload);
         request.Headers.Host = uri.Host;
 
+        List<KeyValuePair<string, string>> signed =
+        [
+            new("host", uri.Host),
+            new("x-amz-content-sha256", SigV4.UnsignedPayload),
+            new("x-amz-date", amzDate),
+        ];
+        if (!string.IsNullOrEmpty(_config.SessionToken))
+        {
+            request.Headers.Add("x-amz-security-token", _config.SessionToken);
+            signed.Add(new("x-amz-security-token", _config.SessionToken));
+        }
+
         var signature = SigV4.Sign(
-            method.Method, uri,
-            [
-                new("host", uri.Host),
-                new("x-amz-content-sha256", SigV4.UnsignedPayload),
-                new("x-amz-date", amzDate),
-            ],
+            method.Method, uri, signed,
             SigV4.UnsignedPayload, now, _config.Region ?? "us-east-1", _service, _config.AccessKey!, _config.SecretKey!);
         request.Headers.TryAddWithoutValidation("Authorization", signature.Authorization);
         return request;
     }
 
-    private static async Task EnsureSuccessAsync(HttpResponseMessage response)
+    private async Task EnsureSuccessAsync(HttpResponseMessage response)
     {
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync();
             throw new HttpRequestException(
-                $"S3 request failed: {response.StatusCode} - {body}");
+                $"S3 request failed: {response.StatusCode} - {Describe(response.StatusCode, body)}");
         }
+    }
+
+    /// <summary>
+    /// The error body for a message. S3 repeats the session token in some of them (as text and as hex bytes), so with a
+    /// token only the code and message are shown.
+    /// </summary>
+    private string Describe(HttpStatusCode status, string body)
+    {
+        if (string.IsNullOrEmpty(_config.SessionToken)) return body;
+
+        const string renew = $"Get new temporary credentials, set {EnvCredentialStore.AccessKey}, {EnvCredentialStore.SecretKey} and " +
+                             $"{EnvCredentialStore.SessionToken} again, and run the same command.";
+        XElement? error = null;
+        try { error = XDocument.Parse(body).Root; }
+        catch (System.Xml.XmlException) { }
+        var ns = error?.Name.Namespace ?? XNamespace.None;
+        var code = error?.Element(ns + "Code")?.Value;
+        if (code is null)
+        {
+            return status is HttpStatusCode.BadRequest or HttpStatusCode.Forbidden
+                ? $"access was refused, and the session token may have expired. If it has: {renew}"
+                : "no error code";
+        }
+        var text = $"{code}: {error!.Element(ns + "Message")?.Value}".Replace(_config.SessionToken, "***", StringComparison.Ordinal);
+        return code == "ExpiredToken" ? $"{text} The session token has expired. {renew}" : text;
     }
 
     private string NormalizePath(string path)
@@ -370,7 +404,7 @@ public sealed class S3Client : IDisposable
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new HttpRequestException($"S3 GET request failed: {response.StatusCode} - {body}");
+            throw new HttpRequestException($"S3 GET request failed: {response.StatusCode} - {Describe(response.StatusCode, body)}");
         }
         if (response.Content.Headers.ContentLength is { } len && len > maxBytes)
             throw new InvalidDataException($"Remote object '{path}' is larger than {maxBytes} bytes.");
@@ -403,7 +437,7 @@ public sealed class S3Client : IDisposable
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new HttpRequestException($"S3 HEAD request failed: {response.StatusCode} - {body}");
+            throw new HttpRequestException($"S3 HEAD request failed: {response.StatusCode} - {Describe(response.StatusCode, body)}");
         }
 
         var etag = response.Headers.ETag?.Tag.Trim('"') ?? "";
