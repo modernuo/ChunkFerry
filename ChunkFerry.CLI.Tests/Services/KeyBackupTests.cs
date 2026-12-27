@@ -77,6 +77,39 @@ public sealed class KeyBackupTests : IDisposable
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(backup));
     }
 
+    // The same accent as one character and as a letter plus a combining accent: keyboards differ between systems.
+    [Theory]
+    [InlineData("correct horse caf\u00E9", "correct horse cafe\u0301")]
+    [InlineData("correct horse cafe\u0301", "correct horse caf\u00E9")]
+    public async Task AccentedPassword_OpensTheBackup_InEitherEncoding(string exported, string typed)
+    {
+        var backup = P("usb", "release.keybackup");
+        var key = NewKey(P("old-pc", "release.key"));
+        Assert.True((await Export(key.PrivatePath, backup, exported)).Ok);
+
+        // Not string.Normalize: it does nothing in the CLI, which has InvariantGlobalization.
+        using (var ecdsa = System.Security.Cryptography.ECDsa.Create())
+            ecdsa.ImportFromEncryptedPem(File.ReadAllText(backup), "correct horse cafe\u0301");
+        var restored = await Import(backup, P("new-pc", "release.key"), typed);
+
+        Assert.True(restored.Ok, restored.Error?.Message);
+        Assert.Equal(key.KeyId, restored.Data!.KeyId);
+    }
+
+    [Fact]
+    public void BackupEncryptedWithThePasswordAsTyped_StillOpens()
+    {
+        const string password = "correct horse caf\u00E9";
+        using var ecdsa = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var parameters = new System.Security.Cryptography.PbeParameters(System.Security.Cryptography.PbeEncryptionAlgorithm.Aes256Cbc,
+            System.Security.Cryptography.HashAlgorithmName.SHA256, 1000);
+        File.WriteAllText(P("old.keybackup"), ecdsa.ExportEncryptedPkcs8PrivateKeyPem(password, parameters));
+
+        using var key = KeyBackup.Decrypt(P("old.keybackup"), password);
+
+        Assert.Equal(ecdsa.ExportSubjectPublicKeyInfo(), key.PublicKey.Spki.ToArray());
+    }
+
     [Fact]
     public async Task Import_WrongPassword_Refused_WritesNothing()
     {

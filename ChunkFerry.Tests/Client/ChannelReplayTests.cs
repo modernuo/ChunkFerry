@@ -1,4 +1,5 @@
 using ChunkFerry.SDK.Client;
+using ChunkFerry.SDK.Engine;
 using ChunkFerry.SDK.Install;
 using ChunkFerry.SDK.Release;
 using ChunkFerry.Tests.Engine;
@@ -74,7 +75,7 @@ public sealed class ChannelReplayTests
     }
 
     [Fact]
-    public async Task Rollback_HigherSequenceNamingAnOlderVersion_Allowed()
+    public async Task HigherSequence_NamingAnOlderVersion_Allowed()
     {
         using var s = await EngineScenario.CreateAsync();
         var client = Client(s);
@@ -87,20 +88,102 @@ public sealed class ChannelReplayTests
         Assert.Equal((EngineScenario.V1, "prod", (long?)6), (installed!.Version, installed.ChannelId, installed.ChannelSequence));
     }
 
+    [Theory]
+    [InlineData(EngineScenario.V1, EngineScenario.V2)]
+    [InlineData(EngineScenario.V2, EngineScenario.V1)]
+    public async Task ExplicitVersion_OnAChannelInstall_RefusedBeforeAnyFileIsTouched(string other, string installed)
+    {
+        using var s = await EngineScenario.CreateAsync();
+        var client = Client(s);
+        await client.PatchAsync(s.Install, await ViaChannelAsync(s, client, installed, 5), null, Ct);
+        var release = await client.GetReleaseAsync(other, ct: Ct);
+        var before = Snapshot(s.Install);
+
+        var patch = await Assert.ThrowsAsync<InstallFollowsChannelException>(() => client.PatchAsync(s.Install, release, null, Ct));
+        await Assert.ThrowsAsync<InstallFollowsChannelException>(() => client.RepairAsync(s.Install, release, ct: Ct));
+        await Assert.ThrowsAsync<InstallFollowsChannelException>(() => client.ScanAsync(s.Install, release, ct: Ct));
+
+        Assert.Equal(("prod", other), (patch.ChannelId, patch.Version));
+        var after = Snapshot(s.Install);
+        Assert.Equal(before.Keys.Order(), after.Keys.Order());
+        foreach (var (path, bytes) in before) Assert.Equal(bytes, after[path]);
+        // Verify changes nothing and offers nothing to install, so it accepts any release, as it does a replayed one.
+        Assert.False((await client.VerifyAsync(s.Install, release, ct: Ct)).Success);
+    }
+
     [Fact]
-    public async Task ExplicitVersion_Allowed_AndKeepsTheRecordedSequence()
+    public async Task ExplicitVersion_ThatIsInstalled_RepairsAndKeepsTheRecordedSequence()
     {
         using var s = await EngineScenario.CreateAsync();
         var client = Client(s);
         await client.PatchAsync(s.Install, await ViaChannelAsync(s, client, EngineScenario.V2, 5), null, Ct);
+        var release = await client.GetReleaseAsync(EngineScenario.V2, ct: Ct);
 
+        File.Delete(s.Full("new.bin"));
+        await client.RepairAsync(s.Install, release, ct: Ct);
+        AssertFiles(s, s.V2Files);
+        File.Delete(s.Full("new.bin"));
+        await client.PatchAsync(s.Install, release, null, Ct);
+
+        AssertFiles(s, s.V2Files);
+        var installed = await client.GetInstalledAsync(s.Install, Ct);
+        Assert.Equal((EngineScenario.V2, "prod", (long?)5), (installed!.Version, installed.ChannelId, installed.ChannelSequence));
+    }
+
+    [Fact]
+    public async Task ExplicitVersion_InstallThatNeverUsedAChannel_AnyVersionAllowed()
+    {
+        using var s = await EngineScenario.CreateAsync();
+        var client = Client(s);
+
+        await client.PatchAsync(s.Install, await client.GetReleaseAsync(EngineScenario.V2, ct: Ct), null, Ct);
         await client.PatchAsync(s.Install, await client.GetReleaseAsync(EngineScenario.V1, ct: Ct), null, Ct);
 
         AssertFiles(s, s.V1Files);
-        var installed = await client.GetInstalledAsync(s.Install, Ct);
-        Assert.Equal((EngineScenario.V1, "prod", (long?)5), (installed!.Version, installed.ChannelId, installed.ChannelSequence));
-        await Assert.ThrowsAsync<StaleChannelException>(async () =>
-            await client.PatchAsync(s.Install, await ViaChannelAsync(s, client, EngineScenario.V2, 4), null, Ct));
+    }
+
+    [Fact]
+    public async Task ExplicitVersion_OfAPendingUpdate_FinishesIt()
+    {
+        using var s = await EngineScenario.CreateAsync();
+        var client = Client(s);
+        await CrashUpdateToV2Async(s, client);
+
+        await client.PatchAsync(s.Install, await client.GetReleaseAsync(EngineScenario.V2, ct: Ct), null, Ct);
+
+        AssertFiles(s, s.V2Files);
+        Assert.Equal(6, (await client.GetInstalledAsync(s.Install, Ct))!.ChannelSequence);
+    }
+
+    [Theory]
+    [InlineData("patch")]
+    [InlineData("repair")]
+    [InlineData("scan")]
+    public async Task ExplicitVersion_InstalledBeforeAPendingUpdate_FinishesTheUpdateAndIsRefused(string operation)
+    {
+        using var s = await EngineScenario.CreateAsync();
+        var client = Client(s);
+        await CrashUpdateToV2Async(s, client);
+        var old = await client.GetReleaseAsync(EngineScenario.V1, ct: Ct);
+
+        await Assert.ThrowsAsync<InstallFollowsChannelException>(() => operation switch
+        {
+            "patch" => client.PatchAsync(s.Install, old, null, Ct),
+            "repair" => client.RepairAsync(s.Install, old, ct: Ct),
+            _ => (Task)client.ScanAsync(s.Install, old, ct: Ct),
+        });
+
+        AssertFiles(s, s.V2Files);
+        Assert.False((await client.GetInstalledAsync(s.Install, Ct))!.HasPendingCommit);
+    }
+
+    private static async Task CrashUpdateToV2Async(EngineScenario s, ChunkFerryClient client)
+    {
+        await client.PatchAsync(s.Install, await ViaChannelAsync(s, client, EngineScenario.V1, 5), null, Ct);
+        var update = await ViaChannelAsync(s, client, EngineScenario.V2, 6);
+        await Assert.ThrowsAsync<SimulatedCrash>(() =>
+            s.Engine(HookAt.Crash(FaultPoints.JournalWritten, 1)).PatchAsync(s.Install, update, null, Ct));
+        Assert.True((await client.GetInstalledAsync(s.Install, Ct))!.HasPendingCommit);
     }
 
     [Fact]

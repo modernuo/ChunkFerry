@@ -479,7 +479,7 @@ chunkferry patch|repair|scan|verify --url <channel-root> --install <folder> (--t
 |---|---|
 | `--url`, `-u` | Channel root (holds `channel.json` and `versions/`): http(s) URL, `file://` URI or folder. Required. |
 | `--install` | Installation folder. Required. Only `patch` creates it. |
-| `--version` | Release to use. Default: `channel.json`'s current version. |
+| `--version` | Release to use. Default: `channel.json`'s current version. `patch`, `repair` and `scan` refuse it on an install that was updated from a channel, unless it is the installed release (`channel.versionRefused`, exit 4): use an empty folder for a specific version. |
 | `--trusted-key` | Public key file (PEM or DER) trusted to sign releases and `channel.json`; repeatable. Required unless `--allow-unsigned`: without either the command fails with `trust.keyRequired` (exit 3) before any request. |
 | `--allow-unsigned` | Use releases without checking signatures, even with `--trusted-key` (unsigned development channels only; warning `trust.unverified`). |
 | `--channel-id` | Refuse a `channel.json` that names another channel (`channel.mismatch`, exit 4). Recommended, for example `--channel-id prod`. |
@@ -660,6 +660,7 @@ the field to fix. Both are exit 3.
 | `channel.idInvalid` | 2 | `--channel-id` is not a valid channel id (1 to 128 printable ASCII characters, no space or `/`). |
 | `channel.mismatch` | 4 | `channel.json` names a channel other than `--channel-id`; nothing was changed. |
 | `channel.replayed` | 4 | `channel.json` has a lower `sequence` than the one this install was last updated from (an old file replayed, or a stale CDN cache); nothing was changed. |
+| `channel.versionRefused` | 4 | `--version` names another release than the installed one, and the install follows a channel, so it only goes forward. Nothing was changed. Run again without `--version`, or use an empty folder. |
 | `client.tooOld` | 1 | The release needs a newer `chunkferry` (or launcher): it uses features this version does not know. Nothing was changed. |
 | `credentials.deleteFailed` | 1 | `init --clear-credentials` could not delete a saved credentials file. |
 | `credentials.missing` | 3 | No S3 credentials (environment, saved file, or prompt). In a terminal, `publish`, `republish` and `init --quickstart` ask for them instead. |

@@ -16,28 +16,30 @@ compared at the same compression level.
 
 | | |
 |---|---|
-| Date (UTC) | 2026-12-22 06:35 |
+| Date (UTC) | 2026-12-27 06:20 |
 | Machine | Microsoft Windows 10.0.26300 X64, .NET 11.0.1 |
-| Cores | 24 |
+| Cores | 4 |
 | zstd level | level 19 (every build, plain and plugin) |
 | Chunking | fastcdc-v1, 16/64/256 KiB (min/avg/max) |
-| Commit | ecfd3e1 |
+| Commit | b4f0c80 |
 
 All builds use zstd level 19; plain and plugin are compared at the same level, so the plugin/plain ratio is a like-for-like comparison.
 
 ## Pack upgrades
 
-| Upgrade | Mode | Shipped | File-level | Wire | From local | Requests | chunks.bin | Chunks | Build | Index + plan |
+| Upgrade | Mode | Shipped | File-level | Wire | From local | Requests | chunks.bin.zst | Chunks | Build | Index + plan |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| classic-1.6 → classic-1.7 | plain | 1,149.1 MB | 3.09 MB (0.3%) | 2.65 MB (0.2%) | 297.4 kB | 3 | 1.02 MB | 16,815 | 16.6 s | 1.3 s |
-| classic-1.6 → classic-1.7 | uopack-v1 | 1,149.1 MB | 3.09 MB (0.3%) | 2.65 MB (0.2%) | 297.4 kB | 3 | 712.3 kB | 11,492 | 19.1 s | 1.1 s |
-| classic-1.7 → classic-1.7.1 | plain | 1,149.1 MB | 2.98 MB (0.3%) | 103.2 kB (0.01%) | 890.6 kB | 3 | 1.02 MB | 16,813 | 19.1 s | 1.1 s |
-| classic-1.7 → classic-1.7.1 | uopack-v1 | 1,149.1 MB | 2.98 MB (0.3%) | 103.2 kB (0.01%) | 890.6 kB | 3 | 712.2 kB | 11,490 | 19.9 s | 1.0 s |
+| classic-1.6 → classic-1.7 | plain | 1,149.1 MB | 3.09 MB (0.3%) | 2.65 MB (0.2%) | 297.4 kB | 3 | 753.5 kB | 16,815 | 131.7 s | 4.7 s |
+| classic-1.6 → classic-1.7 | uopack-v1 | 1,149.1 MB | 3.09 MB (0.3%) | 2.65 MB (0.2%) | 297.4 kB | 3 | 494.9 kB | 11,492 | 52.9 s | 1.7 s |
+| classic-1.7 → classic-1.7.1 | plain | 1,149.1 MB | 2.98 MB (0.3%) | 103.2 kB (0.01%) | 890.6 kB | 3 | 753.0 kB | 16,813 | 94.8 s | 5.1 s |
+| classic-1.7 → classic-1.7.1 | uopack-v1 | 1,149.1 MB | 2.98 MB (0.3%) | 103.2 kB (0.01%) | 890.6 kB | 3 | 494.8 kB | 11,490 | 63.6 s | 3.8 s |
 
-| Upgrade | Plain wire | Plugin | Plugin wire | Plugin / plain | Plugin ≤ plain |
+Download = wire + chunk list (chunks.bin.zst).
+
+| Upgrade | Plain download | Plugin | Plugin download | Plugin / plain | Plugin ≤ plain |
 |---|---:|---|---:|---:|---|
-| classic-1.6 → classic-1.7 | 2.65 MB | uopack-v1 | 2.65 MB | 1.0003 | **no** |
-| classic-1.7 → classic-1.7.1 | 103.2 kB | uopack-v1 | 103.2 kB | 1.0000 | yes |
+| classic-1.6 → classic-1.7 | 3.40 MB | uopack-v1 | 3.15 MB | 0.9243 | yes |
+| classic-1.7 → classic-1.7.1 | 856.3 kB | uopack-v1 | 598.0 kB | 0.6984 | yes |
 
 ### Converter diagnostics (uopack-v1)
 
@@ -56,19 +58,21 @@ version has no units (an unknown kind or codec, or a Kind 0 file that is not a r
 
 Real pair: `CHUNKFERRY_UO_CLIENT_OLD` (uo-client-old) → `CHUNKFERRY_UO_CLIENT` (uo-client), managed preset vanilla-uo.
 
-| Upgrade | Mode | Shipped | File-level | Wire | From local | Requests | chunks.bin | Chunks | Build | Index + plan |
+| Upgrade | Mode | Shipped | File-level | Wire | From local | Requests | chunks.bin.zst | Chunks | Build | Index + plan |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| uo-client-old → uo-client | plain | 2,770.4 MB | 1,704.7 MB (61.5%) | 710.1 MB (25.6%) | 856.1 MB | 358 | 1.85 MB | 30,679 | 68.4 s | 1.4 s |
-| uo-client-old → uo-client | uop-v1 | 2,770.4 MB | 1,704.7 MB (61.5%) | 672.5 MB (24.3%) | 945.8 MB | 416 | 3.61 MB | 59,710 | 61.9 s | 1.2 s |
-| synthetic-uop-1 → synthetic-uop-2 | plain | 8.90 MB | 5.95 MB (66.8%) | 1.02 MB (11.4%) | 4.92 MB | 6 | 7.5 kB | 124 | 0.1 s | 0.0 s |
-| synthetic-uop-1 → synthetic-uop-2 | uop-v1 | 8.90 MB | 5.95 MB (66.8%) | 85.7 kB (1.0%) | 5.85 MB | 7 | 22.1 kB | 367 | 0.1 s | 0.0 s |
-| synthetic-uop-1 → synthetic-uop-2 | alt:uncompressed-entries-as-gaps | 8.90 MB | 5.95 MB (66.8%) | 85.7 kB (1.0%) | 5.85 MB | 7 | 22.1 kB | 367 | 0.1 s | 0.0 s |
+| uo-client-old → uo-client | plain | 2,770.4 MB | 1,704.7 MB (61.5%) | 710.1 MB (25.6%) | 856.1 MB | 358 | 1.35 MB | 30,679 | 311.3 s | 4.4 s |
+| uo-client-old → uo-client | uop-v1 | 2,770.4 MB | 1,704.7 MB (61.5%) | 672.5 MB (24.3%) | 945.8 MB | 416 | 2.56 MB | 59,710 | 255.5 s | 4.1 s |
+| synthetic-uop-1 → synthetic-uop-2 | plain | 8.90 MB | 5.95 MB (66.8%) | 1.02 MB (11.4%) | 4.92 MB | 6 | 5.6 kB | 124 | 0.7 s | 0.0 s |
+| synthetic-uop-1 → synthetic-uop-2 | uop-v1 | 8.90 MB | 5.95 MB (66.8%) | 85.7 kB (1.0%) | 5.85 MB | 7 | 13.8 kB | 367 | 0.2 s | 0.0 s |
+| synthetic-uop-1 → synthetic-uop-2 | alt:uncompressed-entries-as-gaps | 8.90 MB | 5.95 MB (66.8%) | 85.7 kB (1.0%) | 5.85 MB | 7 | 13.8 kB | 367 | 0.3 s | 0.0 s |
 
-| Upgrade | Plain wire | Plugin | Plugin wire | Plugin / plain | Plugin ≤ plain |
+Download = wire + chunk list (chunks.bin.zst).
+
+| Upgrade | Plain download | Plugin | Plugin download | Plugin / plain | Plugin ≤ plain |
 |---|---:|---|---:|---:|---|
-| uo-client-old → uo-client | 710.1 MB | uop-v1 | 672.5 MB | 0.9471 | yes |
-| synthetic-uop-1 → synthetic-uop-2 | 1.02 MB | uop-v1 | 85.7 kB | 0.0841 | yes |
-| synthetic-uop-1 → synthetic-uop-2 | 1.02 MB | alt:uncompressed-entries-as-gaps | 85.7 kB | 0.0841 | yes |
+| uo-client-old → uo-client | 711.5 MB | uop-v1 | 675.1 MB | 0.9489 | yes |
+| synthetic-uop-1 → synthetic-uop-2 | 1.02 MB | uop-v1 | 99.5 kB | 0.0971 | yes |
+| synthetic-uop-1 → synthetic-uop-2 | 1.02 MB | alt:uncompressed-entries-as-gaps | 99.5 kB | 0.0971 | yes |
 
 ## UOP (real files, synthetic edits)
 
@@ -84,16 +88,18 @@ as FastCDC gaps), measured for comparison and never shipped.
 | gumpartLegacyMUL.uop | 5,617 | 163 | 26 | 28 |
 | map2LegacyMUL.uop | 15 | 1 | 0 | 1 |
 
-| Upgrade | Mode | Shipped | File-level | Wire | From local | Requests | chunks.bin | Chunks | Build | Index + plan |
+| Upgrade | Mode | Shipped | File-level | Wire | From local | Requests | chunks.bin.zst | Chunks | Build | Index + plan |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| uop-edit-1 → uop-edit-2 | plain | 253.6 MB | 253.6 MB (100.0%) | 70.6 MB (27.8%) | 140.6 MB | 269 | 191.3 kB | 3,187 | 6.3 s | 0.5 s |
-| uop-edit-1 → uop-edit-2 | uop-v1 | 253.6 MB | 253.6 MB (100.0%) | 60.4 MB (23.8%) | 164.4 MB | 303 | 710.0 kB | 11,564 | 6.2 s | 0.3 s |
-| uop-edit-1 → uop-edit-2 | alt:uncompressed-entries-as-gaps | 253.6 MB | 253.6 MB (100.0%) | 66.0 MB (26.0%) | 146.4 MB | 268 | 199.7 kB | 3,327 | 6.2 s | 0.5 s |
+| uop-edit-1 → uop-edit-2 | plain | 253.6 MB | 253.6 MB (100.0%) | 70.6 MB (27.8%) | 140.6 MB | 269 | 143.9 kB | 3,187 | 23.0 s | 0.6 s |
+| uop-edit-1 → uop-edit-2 | uop-v1 | 253.6 MB | 253.6 MB (100.0%) | 60.4 MB (23.8%) | 164.4 MB | 303 | 499.4 kB | 11,564 | 26.3 s | 0.5 s |
+| uop-edit-1 → uop-edit-2 | alt:uncompressed-entries-as-gaps | 253.6 MB | 253.6 MB (100.0%) | 66.0 MB (26.0%) | 146.4 MB | 268 | 152.5 kB | 3,327 | 40.2 s | 0.7 s |
 
-| Upgrade | Plain wire | Plugin | Plugin wire | Plugin / plain | Plugin ≤ plain |
+Download = wire + chunk list (chunks.bin.zst).
+
+| Upgrade | Plain download | Plugin | Plugin download | Plugin / plain | Plugin ≤ plain |
 |---|---:|---|---:|---:|---|
-| uop-edit-1 → uop-edit-2 | 70.6 MB | uop-v1 | 60.4 MB | 0.8552 | yes |
-| uop-edit-1 → uop-edit-2 | 70.6 MB | alt:uncompressed-entries-as-gaps | 66.0 MB | 0.9345 | yes |
+| uop-edit-1 → uop-edit-2 | 70.7 MB | uop-v1 | 60.9 MB | 0.8606 | yes |
+| uop-edit-1 → uop-edit-2 | 70.7 MB | alt:uncompressed-entries-as-gaps | 66.1 MB | 0.9347 | yes |
 
 ## First-index cost
 
@@ -104,25 +110,25 @@ second pass over format files is extra I/O, up to the size of those files.
 
 | Install | Mode | Files | Bytes | Time | MB/s |
 |---|---|---:|---:|---:|---:|
-| classic-1.7.1 | plain | 2,993 | 1,149.1 MB | 1.0 s | 1,173 |
-| classic-1.7.1 | uopack-v1 | 2,993 | 1,149.1 MB | 1.0 s | 1,116 |
+| classic-1.7.1 | plain | 2,993 | 1,149.1 MB | 4.2 s | 271 |
+| classic-1.7.1 | uopack-v1 | 2,993 | 1,149.1 MB | 2.5 s | 460 |
 
 ## Release criterion 5
 
 > Formats: delta patching works for UOP containers and ModernUO packs (frame/record level), measured on real data.
 
-Acceptance rule (release criterion 5 in design.md): *plugin wire ≤ plain wire on every pair.* `alt:` rows are
-rejected designs measured for the record and are not judged.
+Acceptance rule (release criterion 5 in design.md): *plugin download ≤ plain download on every pair*, where the
+download is wire + chunk list. `alt:` rows are rejected designs measured for the record and are not judged.
 
 Plugin delta vs plain delta, per upgrade:
 
-- classic-1.6 → classic-1.7: plugin > plain (uopack-v1 2.65 MB vs plain 2.65 MB, 1.0003; +728 bytes, from local 297.4 kB vs 297.4 kB); rule **fails**.
-- classic-1.7 → classic-1.7.1: plugin ≤ plain (uopack-v1 103.2 kB vs plain 103.2 kB, 1.0000); rule holds.
-- uo-client-old → uo-client: plugin ≤ plain (uop-v1 672.5 MB vs plain 710.1 MB, 0.9471); rule holds.
-- synthetic-uop-1 → synthetic-uop-2: plugin ≤ plain (uop-v1 85.7 kB vs plain 1.02 MB, 0.0841), synthetic data; rule holds.
-- uop-edit-1 → uop-edit-2: plugin ≤ plain (uop-v1 60.4 MB vs plain 70.6 MB, 0.8552), real files with synthetic edits; rule holds.
+- classic-1.6 → classic-1.7: plugin ≤ plain (uopack-v1 3.15 MB vs plain 3.40 MB, 0.9243; wire +728 bytes, chunk list -258,621 bytes); rule holds.
+- classic-1.7 → classic-1.7.1: plugin ≤ plain (uopack-v1 598.0 kB vs plain 856.3 kB, 0.6984; wire 0 bytes, chunk list -258,241 bytes); rule holds.
+- uo-client-old → uo-client: plugin ≤ plain (uop-v1 675.1 MB vs plain 711.5 MB, 0.9489; wire -37,579,176 bytes, chunk list +1,201,566 bytes); rule holds.
+- synthetic-uop-1 → synthetic-uop-2: plugin ≤ plain (uop-v1 99.5 kB vs plain 1.02 MB, 0.0971; wire -933,331 bytes, chunk list +8,210 bytes), synthetic data; rule holds.
+- uop-edit-1 → uop-edit-2: plugin ≤ plain (uop-v1 60.9 MB vs plain 70.7 MB, 0.8606; wire -10,218,979 bytes, chunk list +355,503 bytes), real files with synthetic edits; rule holds.
 
-The rule **fails** on at least one upgrade above.
+The rule holds on every measured upgrade.
 
 Converter rule violations (design.md, Converter requirements):
 

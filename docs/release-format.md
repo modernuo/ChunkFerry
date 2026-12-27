@@ -173,8 +173,9 @@ names, so a damaged or edited one just means a full manifest download.
 `state.json` (`InstallState`, `Format` 2) holds the last committed `Version`, its `ManifestSha256`, `UpdatedUtc`,
 `ManagedFiles`, `OriginalHashes` (the hash each file had when installed), and `ChannelId` + `ChannelSequence`: the
 channel and highest `channel.json` sequence the install was updated from. Both are null until a release loaded from
-`channel.json` is installed, set together, and kept when a release loaded by version is installed. Patch and repair
-refuse a release of the same channel with a lower sequence. Any other `Format` is ignored (treated as absent). Every file there is
+`channel.json` is installed, set together, and kept when the installed release is repaired by version. Once they are set,
+patch, repair and scan refuse a release of the same channel with a lower sequence, and one loaded by version whose manifest
+is not `ManifestSha256`. Any other `Format` is ignored (treated as absent). Every file there is
 untrusted input too: an oversized, corrupt or unknown-version state or journal is treated as absent, with a warning.
 
 ## Required features

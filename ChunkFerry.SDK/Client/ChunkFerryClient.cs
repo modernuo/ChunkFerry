@@ -58,6 +58,14 @@ public sealed class ChunkFerryClient : IDisposable
                 "MaxConcurrentRequests must be at least 1.");
         if (_options.ExpectedChannelId is { } expected && !ChannelParser.IsValidChannelId(expected))
             throw new ArgumentException($"ExpectedChannelId '{expected}' is not a valid channel id.", nameof(options));
+        if (_options.MinimumChannelSequence is { } minimum)
+        {
+            if (minimum < 1)
+                throw new ArgumentOutOfRangeException(nameof(options), minimum, "MinimumChannelSequence must be at least 1.");
+            if (_options.ExpectedChannelId is null)
+                throw new ArgumentException("MinimumChannelSequence needs ExpectedChannelId: sequences are counted per channel.",
+                    nameof(options));
+        }
         _verifier = _options.ResolveVerifier();
         // channel.json is always checked with TrustedKeys, even when a custom ManifestVerifier handles the manifest.
         _signatureVerifier = _options.CreateSignatureVerifier();
@@ -72,6 +80,10 @@ public sealed class ChunkFerryClient : IDisposable
     }
 
     /// <summary>Loads and verifies release <paramref name="version"/>; only transient failures are retried.</summary>
+    /// <remarks>
+    /// Not for updating an install that follows a channel: <see cref="PatchAsync"/> and <see cref="RepairAsync"/> refuse the
+    /// release there, unless it is the installed one. Use <see cref="GetUpdateAsync"/>.
+    /// </remarks>
     /// <param name="version">The version to load; the manifest must name exactly this version.</param>
     /// <param name="versionPrefix">Provider-relative directory of the release; default <c>versions/{version}/</c>.</param>
     /// <exception cref="InvalidReleaseException">The release is malformed, inconsistent or not <paramref name="version"/>.</exception>
@@ -120,6 +132,8 @@ public sealed class ChunkFerryClient : IDisposable
     /// <exception cref="ChannelMismatchException">
     /// <see cref="PatchClientOptions.ExpectedChannelId"/> is set and channel.json names another channel.
     /// </exception>
+    /// <exception cref="ChannelBelowMinimumException">channel.json is older than
+    /// <see cref="PatchClientOptions.MinimumChannelSequence"/>.</exception>
     /// <exception cref="InvalidReleaseException">channel.json is too large, not valid JSON, or lacks a valid required field.</exception>
     public async Task<ChannelInfo> GetChannelAsync(CancellationToken ct = default)
     {
@@ -140,6 +154,8 @@ public sealed class ChunkFerryClient : IDisposable
                 + "(fetch it with this client's GetChannelAsync).") { SignedPath = ChannelFileName };
         if (_options.ExpectedChannelId is { } expected && !string.Equals(channel.ChannelId, expected, StringComparison.Ordinal))
             throw new ChannelMismatchException(expected, channel.ChannelId);
+        if (_options.MinimumChannelSequence is { } minimum && channel.Sequence < minimum)
+            throw new ChannelBelowMinimumException(channel.ChannelId, channel.Sequence, minimum);
     }
 
     /// <summary>
@@ -153,6 +169,8 @@ public sealed class ChunkFerryClient : IDisposable
     /// <exception cref="ManifestSignatureException">channel.json or the manifest failed its signature check.</exception>
     /// <exception cref="ChannelMismatchException">channel.json names a channel other than
     /// <see cref="PatchClientOptions.ExpectedChannelId"/>.</exception>
+    /// <exception cref="ChannelBelowMinimumException">channel.json is older than
+    /// <see cref="PatchClientOptions.MinimumChannelSequence"/>.</exception>
     /// <exception cref="ManifestVerificationException">The manifest verifier rejected the release, or the manifest is not
     /// the one channel.json names (SHA-256 mismatch).</exception>
     /// <exception cref="InvalidReleaseException">channel.json or the release is malformed.</exception>
@@ -172,6 +190,8 @@ public sealed class ChunkFerryClient : IDisposable
     /// <paramref name="channel"/> was not verified with this client's trusted keys.</exception>
     /// <exception cref="ChannelMismatchException"><paramref name="channel"/> is not
     /// <see cref="PatchClientOptions.ExpectedChannelId"/>.</exception>
+    /// <exception cref="ChannelBelowMinimumException"><paramref name="channel"/> is older than
+    /// <see cref="PatchClientOptions.MinimumChannelSequence"/>.</exception>
     /// <exception cref="ManifestVerificationException">The manifest verifier rejected the release, or the manifest is not
     /// the one channel.json names (SHA-256 mismatch).</exception>
     /// <exception cref="InvalidReleaseException">The release is malformed.</exception>
@@ -262,6 +282,8 @@ public sealed class ChunkFerryClient : IDisposable
     /// <exception cref="ManifestSignatureException">Signatures are required and <paramref name="release"/> is not
     /// authenticated; nothing was touched.</exception>
     /// <exception cref="StaleChannelException">The release comes from an older channel.json than the install's; nothing was touched.</exception>
+    /// <exception cref="InstallFollowsChannelException">The install follows a channel, and the release was loaded by version
+    /// and is not the installed one.</exception>
     /// <exception cref="InstallLockedException">Another operation holds the install lock; nothing was touched.</exception>
     /// <exception cref="InsufficientDiskSpaceException">Not enough space to stage; thrown before any download.</exception>
     /// <exception cref="InstallPathConflictException">A target path is blocked by an existing file or directory.</exception>
@@ -283,6 +305,9 @@ public sealed class ChunkFerryClient : IDisposable
     /// staging survives. <see cref="PlanSummary.WireBytes"/> and <see cref="PlanSummary.RequestCount"/> are exact for a
     /// fault-free run on a CDN that honours <see cref="IStorageProvider.SupportsMultiRange"/>.
     /// </remarks>
+    /// <exception cref="StaleChannelException">The release comes from an older channel.json than the install's; nothing was touched.</exception>
+    /// <exception cref="InstallFollowsChannelException">The install follows a channel, and the release was loaded by version
+    /// and is not the installed one.</exception>
     /// <exception cref="InstallLockedException">Another operation holds the install lock; nothing was touched.</exception>
     /// <exception cref="InstallPathConflictException">A pending commit is blocked by a path in the install.</exception>
     /// <exception cref="PendingCommitException">A pending commit could not be finished (a file is in use).</exception>
@@ -299,6 +324,8 @@ public sealed class ChunkFerryClient : IDisposable
     /// <summary>Re-hashes every managed file in full and replaces those that differ from <paramref name="release"/>.</summary>
     /// <remarks>Unmanaged files are untouched; player-owned files are kept unless <see cref="RepairOptions.RestoreModified"/>.</remarks>
     /// <exception cref="StaleChannelException">The release comes from an older channel.json than the install's; nothing was touched.</exception>
+    /// <exception cref="InstallFollowsChannelException">The install follows a channel, and the release was loaded by version
+    /// and is not the installed one.</exception>
     public Task<RepairResult> RepairAsync(string installRoot, LoadedRelease release, RepairOptions? options = null,
         IProgress<PatchProgress>? progress = null, CancellationToken ct = default)
     {
@@ -477,6 +504,15 @@ public sealed class PatchClientOptions
     /// validly signed file from a channel sharing the key cannot be served here.
     /// </remarks>
     public string? ExpectedChannelId { get; init; }
+
+    /// <summary>The lowest <see cref="ChannelInfo.Sequence"/> accepted from <c>channel.json</c>; null accepts any.</summary>
+    /// <remarks>
+    /// Protects new installs, which have no recorded sequence yet, from an old signed <c>channel.json</c>: it is refused
+    /// with <see cref="ChannelBelowMinimumException"/>. Use a sequence the channel has already published. Sequences are
+    /// counted per channel, so <see cref="ExpectedChannelId"/> is required with it. Releases loaded by version
+    /// (<see cref="ChunkFerryClient.GetReleaseAsync"/>) are not checked.
+    /// </remarks>
+    public long? MinimumChannelSequence { get; init; }
 
     /// <summary>Format plugins used to cut local files so unchanged units are reused.</summary>
     /// <remarks>

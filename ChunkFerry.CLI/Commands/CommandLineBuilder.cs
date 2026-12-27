@@ -646,7 +646,7 @@ public static class CliBuilder
     {
         private readonly Option<string?> _url = new("--url", "-u") { Description = "Channel root (holds channel.json and versions/): http(s) URL, file:// URI or folder (required)" };
         private readonly Option<string?> _install = new("--install") { Description = "Installation folder (required)" };
-        private readonly Option<string?> _version = new("--version") { Description = "Release to use (default: channel.json's current version)" };
+        private readonly Option<string?> _version = new("--version") { Description = "Release to use (default: channel.json's current version). An install updated from a channel accepts only the version it has" };
         private readonly Option<bool> _multiRange = new("--multi-range") { Description = "The CDN answers multi-range requests (fewer requests)" };
         private readonly Option<string[]> _trustedKey = new("--trusted-key")
         {

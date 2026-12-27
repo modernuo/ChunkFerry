@@ -67,7 +67,8 @@ Something did not verify, and nothing in the install was changed. Signature prob
 | `release.unsafePath` | The manifest names a path outside the install; nothing was written. | Check who can write to your bucket, then rebuild and re-publish the release. |
 | `client.tooOld` | The release uses features this version of `chunkferry` or of the launcher does not know. The release is not damaged. | Update `chunkferry` or the launcher and run again. |
 | `channel.mismatch` | `channel.json` at `--url` names another channel than `--channel-id`. | Check `--url`: it points at another channel's folder, or someone copied that channel's `channel.json` here. |
-| `channel.replayed` | `channel.json` has a lower `sequence` than the one the install was last updated from. | A CDN cache or mirror serves an old copy: purge `channel.json` (it must be served `no-cache`). If nobody published, check who can write to your bucket. `--version` picks a release explicitly. |
+| `channel.replayed` | `channel.json` has a lower `sequence` than the one the install was last updated from. | A CDN cache or mirror serves an old copy: purge `channel.json` (it must be served `no-cache`). If nobody published, check who can write to your bucket. |
+| `channel.versionRefused` | `--version` was used on an install that is updated from a channel. Such an install only goes forward. | Leave out `--version` to update from the channel, or install the version into an empty folder. |
 
 ### exit 5: `Network`
 
@@ -225,8 +226,11 @@ These are known behaviours of 1.0, not bugs to report:
 - **The expected channel id is opt-in.** A launcher that does not set `ExpectedChannelId` accepts a `channel.json` signed
   with the same key for another channel (`prod` served at the `beta` URL).
 - **A new install can be served an old release.** Replay protection is per install, so an install with no recorded
-  `sequence` (new, or its `state.json` was lost) accepts an older, validly signed `channel.json`. See the
+  `sequence` (new, or its `state.json` was lost) accepts an older, validly signed `channel.json`, unless the launcher sets
+  [`MinimumChannelSequence`](sdk-integration.md#installs-only-go-forward). See the
   [threat model](signing-and-keys.md#threat-model).
+- **Players can still run an old version.** They control their own PC and can restore old files. Game servers must check
+  the client version themselves.
 - **No warning when a recognised file is chunked as a plain file.** A `.uop` or pack file that a plugin recognises but
   cannot use (for example a damaged `.uop`) is still updated correctly, but downloads more, and `build` does not say so.
   Errors that make the plugin fail outright do warn (`build.formatFallback`).

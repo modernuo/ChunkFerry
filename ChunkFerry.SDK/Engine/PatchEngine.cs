@@ -110,17 +110,36 @@ internal sealed class PatchEngine
     }
 
     /// <summary>
-    /// Refuses a release from an older <c>channel.json</c> of the channel the install was last updated from. A release
-    /// loaded by version (no sequence) or from another channel is allowed.
+    /// An install that follows a channel only goes forward: refuses an older <c>channel.json</c> of that channel, and a
+    /// release loaded by version (no sequence) unless it is the installed one. Another channel is allowed.
     /// </summary>
     /// <exception cref="StaleChannelException">Same channel, lower sequence.</exception>
-    internal static void EnsureNotReplayed(InstallState state, LoadedRelease release)
+    /// <exception cref="InstallFollowsChannelException">Loaded by version, and not the installed release.</exception>
+    internal static void EnsureGoesForward(InstallState state, LoadedRelease release)
     {
-        if (release.ChannelSequence is { } sequence
-            && state.ChannelSequence is { } installed
-            && string.Equals(release.ChannelId, state.ChannelId, StringComparison.Ordinal)
-            && sequence < installed)
+        if (state.ChannelSequence is not { } installed) return;
+        if (release.ChannelSequence is not { } sequence)
+        {
+            if (!string.Equals(release.ManifestSha256, state.ManifestSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InstallFollowsChannelException(state.ChannelId!, release.Manifest.Version);
+        }
+        else if (string.Equals(release.ChannelId, state.ChannelId, StringComparison.Ordinal) && sequence < installed)
+        {
             throw new StaleChannelException(release.ChannelId!, sequence, installed);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="EnsureGoesForward"/> before the journal replay or anything else writes to the install. The release of a
+    /// pending commit passes: the replay is about to install it. Check again after the replay.
+    /// </summary>
+    private static async Task EnsureGoesForwardBeforeReplayAsync(string root, LoadedRelease release, CancellationToken ct)
+    {
+        var (state, _) = await InstallState.LoadAsync(root, ct).ConfigureAwait(false);
+        if (release.ChannelSequence is null
+            && string.Equals(CommitJournalStore.TryRead(root, out _)?.ManifestSha256, release.ManifestSha256, StringComparison.OrdinalIgnoreCase))
+            return;
+        EnsureGoesForward(state, release);
     }
 
     private enum RunMode { Patch, Repair }
@@ -144,8 +163,7 @@ internal sealed class PatchEngine
         if (!repair) Directory.CreateDirectory(root);
         using var installLock = InstallLock.Acquire(root);
         ct.ThrowIfCancellationRequested();
-        // Refused before the journal replay or anything else writes to the install.
-        EnsureNotReplayed((await InstallState.LoadAsync(root, ct).ConfigureAwait(false)).State, release);
+        await EnsureGoesForwardBeforeReplayAsync(root, release, ct).ConfigureAwait(false);
         progress?.Report(new PatchEngineProgress(PatchEnginePhase.Recovering));
 
         // Repair starts from an empty cache, inside this locked run, so every managed file is re-hashed and
@@ -166,8 +184,8 @@ internal sealed class PatchEngine
 
         var (state, stateWarning) = await InstallState.LoadAsync(root, ct).ConfigureAwait(false);
         if (stateWarning is not null) warnings.Add(new PatchWarning(StateWarningPath, stateWarning));
-        // A replayed journal may have recorded a newer sequence than state.json had.
-        EnsureNotReplayed(state, release);
+        // A replayed journal may have recorded a newer sequence or another release than state.json had.
+        EnsureGoesForward(state, release);
 
         var scope = ManagedScope.Create(release.Manifest);
         var index = await BuildIndexAsync(root, release, scope, state, cache, warnings, progress, ct).ConfigureAwait(false);
@@ -377,12 +395,13 @@ internal sealed class PatchEngine
 
         using var installLock = InstallLock.Acquire(root);
         ct.ThrowIfCancellationRequested();
-        // Refused before the journal replay or anything else writes to the install.
-        EnsureNotReplayed((await InstallState.LoadAsync(root, ct).ConfigureAwait(false)).State, release);
+        await EnsureGoesForwardBeforeReplayAsync(root, release, ct).ConfigureAwait(false);
         progress?.Report(new PatchEngineProgress(PatchEnginePhase.Recovering));
         // No cache: the replay would save it. Entries of replaced files are stale only by (size, mtime), so they miss.
         var replay = await JournalReplayer.ReplayIfPresentAsync(root, cache: null, warnings, _options.FaultHook, _options.Time)
             .ConfigureAwait(false);
+        if (replay is not null)
+            EnsureGoesForward((await InstallState.LoadAsync(root, ct).ConfigureAwait(false)).State, release);
 
         var plan = await PlanReadOnlyAsync(root, release, warnings, progress, ct).ConfigureAwait(false);
         var free = DiskSpace.FreeBytes(root, _options.FreeSpaceProbe);

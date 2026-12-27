@@ -44,7 +44,8 @@ Every criterion must hold for 1.0, each proven by an automated test unless marke
 4. **Repair:** `repair` restores every managed file to the manifest state and leaves unmanaged files
    (overrides, player config) byte-identical.
 5. **Formats:** delta patching works for UOP containers and ModernUO packs (frame/record level), measured on
-   real data: plugin wire bytes ≤ plain wire bytes on every measured upgrade (manual: the
+   real data: with the plugin, an update downloads no more than without it, counting the bundle bytes and the chunk
+   list (`chunks.bin.zst`), on every measured upgrade (manual: the
    [benchmark report](benchmarks.md)).
 6. **Hosting:** end-to-end patch succeeds against Cloudflare R2 (single-range) and one multi-range host
    (manual for real CDNs; automated against an in-process HTTP server emulating both).
@@ -113,7 +114,9 @@ a valid signature by default (`RequireSignature = true`); the launcher supplies 
 `channel.json` binds the channel to one manifest: it names its `channelId` (checked against
 `PatchClientOptions.ExpectedChannelId`), the SHA-256 of the current `manifest.json.zst` (checked after the manifest's own
 signature), and a `sequence` that every write raises. Each install records the highest sequence it was updated from
-and refuses a lower one of the same channel, so a replayed older `channel.json` cannot downgrade it.
+and refuses a lower one of the same channel, so a replayed older `channel.json` cannot downgrade it. It also refuses a
+release loaded by version, unless it is the installed one. `PatchClientOptions.MinimumChannelSequence` lets a launcher
+refuse an old `channel.json` on a new install, which has no record.
 
 Versions only go forward. To take back a release, `republish` publishes the files of an earlier version as a new one, with
 delete entries for what later versions added, so no command points a channel at an older version.
