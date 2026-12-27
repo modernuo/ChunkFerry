@@ -152,6 +152,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   folders those deletes empty are removed. Only files the client installed itself and that are unchanged since are
   deleted; a file the player edited or added is kept, also when they edit it while the update is downloading,
   or after a crash and before the next run finishes the update.
+- Cancelling `publish` during a large upload removes the parts already uploaded. Before, they stayed in the bucket.
+- On Linux and macOS, new nested folders are also made durable before an update counts as done.
 - A file renamed only in letter case (`Art.bin` to `art.bin`) or Unicode form no longer leaves its old name behind on Linux.
 - `repair` (and `RepairAsync`) re-hashes every managed file, restores the ones that are missing or damaged, and
   leaves unmanaged files byte-for-byte unchanged. Player-edited files are kept unless the player asks to restore them
