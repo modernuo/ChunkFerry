@@ -1,6 +1,9 @@
 using ChunkFerry.CLI.Signing;
 using ChunkFerry.CLI.Workspace;
+using ChunkFerry.Common.Release;
 using ChunkFerry.Common.Signing;
+using ChunkFerry.Formats.Uop;
+using ChunkFerry.Formats.UoPack;
 
 namespace ChunkFerry.CLI.Services;
 
@@ -140,6 +143,19 @@ public sealed class QuickstartService(IWorkspaceService workspace, IKeyService k
             warnings.AddRange(build.Warnings);
         }
 
+        // Read back from the built version, so a reused build counts too.
+        IReadOnlyList<string?> formats;
+        var manifestPath = WorkspaceManager.ForPath(workspacePath).GetManifestPath(channel, version);
+        try
+        {
+            formats = [.. ReleaseMetadata.DecodeManifest(await File.ReadAllBytesAsync(manifestPath, ct)).Files.Select(f => f.Format).Distinct()];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidReleaseException)
+        {
+            return StepFailed("build", ServiceResult<BuildResult>.Fail(ExitCodes.Failure, "workspace.io",
+                $"Cannot read the built manifest {manifestPath}: {ex.Message}"), warnings);
+        }
+
         // 4. publish: uploads what is missing (a resumed publish skips what is there), then channel.json last.
         Step(p, "publish");
         var publish = await release.PublishAsync(new PublishRequest(workspacePath, channel, version, r.Target), p, ct);
@@ -153,7 +169,7 @@ public sealed class QuickstartService(IWorkspaceService workspace, IKeyService k
             keyPath,
             publicKeyBase64,
             channelUrl,
-            LauncherSnippet(publicKeyBase64, channelUrl),
+            LauncherSnippet(publicKeyBase64, channelUrl, channel, formats),
             channel,
             version,
             keyExisted,
@@ -207,37 +223,51 @@ public sealed class QuickstartService(IWorkspaceService workspace, IKeyService k
         return slash < 0 ? "" : channelJsonUrl[..(slash + 1)];
     }
 
-    /// <summary>The launcher setup a shard owner pastes; docs/sdk-integration.md shows the patch flow that follows.</summary>
-    internal static string LauncherSnippet(string publicKeyBase64, string channelUrl)
+    /// <summary>
+    /// The launcher setup an owner pastes; docs/sdk-integration.md shows the patch flow that follows.
+    /// <paramref name="formats"/> are the format ids of the release's files: only their plugins are included.
+    /// </summary>
+    internal static string LauncherSnippet(string publicKeyBase64, string channelUrl, string channelId, IEnumerable<string?> formats)
     {
+        var used = formats.ToHashSet();
+        var plugins = new[] { (UopFormat.Id, Type: typeof(UopFormat)), (UoPackFormat.Id, Type: typeof(UoPackFormat)) }
+            .Where(f => used.Contains(f.Id)).Select(f => f.Type).ToList();
         var local = Uri.TryCreate(channelUrl, UriKind.Absolute, out var uri) && uri.IsFile;
-        var storage = local
-            ? $$"""
-                // A local folder (testing). For players, upload it to your CDN and use its https URL with HttpStorageProvider.
-                var storage = new LocalStorageProvider({{Literal(uri!.LocalPath)}});
-                """
-            : $$"""
-                using var storage = new HttpStorageProvider(new Uri({{Literal(channelUrl)}}));
-                """;
-        return $$"""
-            // ChunkFerry launcher setup: trust this key, read this channel.
-            // The format plugins come from the NuGet packages ChunkFerry.Formats.Uop and ChunkFerry.Formats.UoPack; they
-            // let a patch reuse unchanged .uop entries and pack frames/records instead of downloading whole files.
-            using ChunkFerry.Formats.Uop;
-            using ChunkFerry.Formats.UoPack;
-            using ChunkFerry.SDK.Client;
-            using ChunkFerry.SDK.Formats;
-            using ChunkFerry.SDK.Storage;
 
-            var options = new PatchClientOptions
-            {
-                TrustedKeys = PatchClientOptions.ParseTrustedKeys([{{Literal(publicKeyBase64)}}]),
-                RequireSignature = true, // the default: refuse unsigned or tampered releases
-                Formats = FormatRegistry.Empty.Add(new UopFormat()).Add(new UoPackFormat()),
-            };
-            {{storage}}
-            using var client = new ChunkFerryClient(storage, options);
-            """;
+        List<string> lines =
+        [
+            "// ChunkFerry launcher setup: trust this key, read this channel.",
+            $"// NuGet packages: {string.Join(", ", plugins.Select(t => t.Namespace).Prepend("ChunkFerry.SDK"))}",
+        ];
+        if (plugins.Count > 0)
+            lines.Add("// The format plugins let a patch reuse unchanged parts of this release's UO files, so players download less.");
+        lines.AddRange(plugins.Select(t => $"using {t.Namespace};"));
+        lines.Add("using ChunkFerry.SDK.Client;");
+        if (plugins.Count > 0) lines.Add("using ChunkFerry.SDK.Formats;");
+        lines.AddRange(
+        [
+            "using ChunkFerry.SDK.Storage;",
+            "",
+            "var options = new PatchClientOptions",
+            "{",
+            $"    TrustedKeys = PatchClientOptions.ParseTrustedKeys([{Literal(publicKeyBase64)}]),",
+            "    RequireSignature = true, // the default: refuse unsigned or tampered releases",
+            $"    ExpectedChannelId = {Literal(channelId)}, // refuse another channel signed with the same key",
+        ]);
+        if (plugins.Count > 0)
+            lines.Add($"    Formats = FormatRegistry.Empty{string.Concat(plugins.Select(t => $".Add(new {t.Name}())"))},");
+        lines.Add("};");
+        if (local)
+        {
+            lines.Add("// A local folder (testing). For players, upload it to your CDN and use its https URL with HttpStorageProvider.");
+            lines.Add($"var storage = new LocalStorageProvider({Literal(uri!.LocalPath)});");
+        }
+        else
+        {
+            lines.Add($"using var storage = new HttpStorageProvider(new Uri({Literal(channelUrl)}));");
+        }
+        lines.Add("using var client = new ChunkFerryClient(storage, options);");
+        return string.Join(Environment.NewLine, lines);
     }
 
     private static string Literal(string value) => "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";

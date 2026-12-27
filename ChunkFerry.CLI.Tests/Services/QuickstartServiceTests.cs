@@ -6,6 +6,8 @@ using ChunkFerry.CLI.Signing;
 using ChunkFerry.CLI.Workspace;
 using ChunkFerry.Common.Release;
 using ChunkFerry.SDK.Net;
+using ChunkFerry.Tests.Formats.Uop;
+using ChunkFerry.Tests.Formats.UoPack;
 
 namespace ChunkFerry.CLI.Tests.Services;
 
@@ -145,6 +147,40 @@ public sealed class QuickstartServiceTests : IDisposable
         Assert.Equal("1.0.0", patched.Version);
         Assert.Equal([qs.KeyId], patched.TrustedKeyIds);
         AssertTreeEqualsGameFiles(install);
+    }
+
+    [Fact]
+    public async Task Quickstart_Snippet_SetsTheChannel_AndNoPluginsForPlainFiles()
+    {
+        var qs = await RunOkAsync(Request() with { Channel = "beta", Version = "1.0.0-beta.1" });
+
+        Assert.Contains("ExpectedChannelId = \"beta\",", qs.LauncherSnippet);
+        Assert.DoesNotContain("Formats", qs.LauncherSnippet);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Quickstart_Snippet_HasOnlyThePluginsTheReleaseUses(bool uop, bool pack)
+    {
+        var source = Source();
+        if (uop)
+            File.WriteAllBytes(Path.Combine(source, "art.uop"),
+                SyntheticUop.Build(SyntheticUop.RandomEntries(count: 40, length: 20_000, seed: 1), blockCapacity: 16, seed: 1));
+        if (pack) SyntheticPack.Write(source, SyntheticPack.Default(1));
+
+        var first = await RunOkAsync(Request(source: source));
+        var reused = await RunOkAsync(Request(source: source));
+
+        Assert.True(reused.BuildReused);
+        foreach (var snippet in new[] { first.LauncherSnippet, reused.LauncherSnippet })
+        {
+            Assert.Equal(uop, snippet.Contains("using ChunkFerry.Formats.Uop;"));
+            Assert.Equal(uop, snippet.Contains(".Add(new UopFormat())"));
+            Assert.Equal(pack, snippet.Contains("using ChunkFerry.Formats.UoPack;"));
+            Assert.Equal(pack, snippet.Contains(".Add(new UoPackFormat())"));
+        }
     }
 
     [Fact]
@@ -368,24 +404,11 @@ public sealed class QuickstartServiceTests : IDisposable
     public void LauncherSnippet_HttpChannel_UsesHttpStorageProvider()
     {
         var url = QuickstartService.ChannelUrl("https://cdn.example.org/shard/prod/channel.json", PublishTarget.Parse("r2"));
-        var snippet = QuickstartService.LauncherSnippet("QUJD", url);
+        var snippet = QuickstartService.LauncherSnippet("QUJD", url, "prod", []);
 
         Assert.Equal("https://cdn.example.org/shard/prod/", url);
         Assert.Contains("new HttpStorageProvider(new Uri(\"https://cdn.example.org/shard/prod/\"))", snippet);
         Assert.Contains("ParseTrustedKeys([\"QUJD\"])", snippet);
-    }
-
-    [Fact]
-    public void LauncherSnippet_RegistersUopAndUoPackFormats()
-    {
-        var snippet = QuickstartService.LauncherSnippet("QUJD", "https://cdn.example.org/shard/prod/");
-
-        // Without the plugins a client still patches byte-identically, but loses the per-entry/per-frame delta.
-        Assert.Contains("Formats = FormatRegistry.Empty.Add(new UopFormat()).Add(new UoPackFormat()),", snippet);
-        Assert.Contains("using ChunkFerry.SDK.Formats;", snippet);
-        Assert.Contains("using ChunkFerry.Formats.Uop;", snippet);
-        Assert.Contains("using ChunkFerry.Formats.UoPack;", snippet);
-        Assert.Contains("ChunkFerry.Formats.Uop and ChunkFerry.Formats.UoPack", snippet);
     }
 
     [Fact]
