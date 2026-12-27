@@ -359,7 +359,10 @@ public sealed class PlayerToolsService(RetryPolicy? retry = null) : IPlayerTools
                     "Check --url and --channel-id: the URL serves another channel's channel.json.")),
             StaleChannelException s =>
                 (ExitCodes.VerificationFailed, new ServiceError("channel.replayed", $"{s.Message} {nothingChanged}",
-                    "The CDN is serving an older channel.json than this install already used. Purge channel.json from the CDN cache, or pass --version to choose a release explicitly.")),
+                    "The CDN is serving an older channel.json than this install already used. Purge channel.json from the CDN cache.")),
+            InstallFollowsChannelException f =>
+                (ExitCodes.VerificationFailed, new ServiceError("channel.versionRefused", $"{f.Message} {nothingChanged}",
+                    "Run again without --version to update from the channel, or use an empty folder to install this version.")),
             ClientTooOldException t =>
                 (ExitCodes.Failure, new ServiceError("client.tooOld", $"{t.Message} {nothingChanged}",
                     "Update chunkferry (or the launcher built on it) and run again.")),

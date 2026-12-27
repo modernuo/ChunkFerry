@@ -114,7 +114,9 @@ a valid signature by default (`RequireSignature = true`); the launcher supplies 
 `channel.json` binds the channel to one manifest: it names its `channelId` (checked against
 `PatchClientOptions.ExpectedChannelId`), the SHA-256 of the current `manifest.json.zst` (checked after the manifest's own
 signature), and a `sequence` that every write raises. Each install records the highest sequence it was updated from
-and refuses a lower one of the same channel, so a replayed older `channel.json` cannot downgrade it; an owner
+and refuses a lower one of the same channel, so a replayed older `channel.json` cannot downgrade it. It also refuses a
+release loaded by version, unless it is the installed one. `PatchClientOptions.MinimumChannelSequence` lets a launcher
+refuse an old `channel.json` on a new install, which has no record. An owner
 rollback writes a higher sequence and is followed.
 
 ### Managed set

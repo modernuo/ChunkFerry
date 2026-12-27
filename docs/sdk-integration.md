@@ -102,7 +102,8 @@ What it does:
 2. **Options.** `TrustedKeys` with `RequireSignature = true` (the default) make a valid signature mandatory
    ([below](#trusted-keys-and-signatures)); `ExpectedChannelId` (recommended) names the channel this launcher is for,
    so a validly signed `channel.json` of another channel served at this URL is refused with
-   `ChannelMismatchException`; `Formats` registers the plugins. Other options: `Retry` (a `RetryPolicy`, default 5
+   `ChannelMismatchException`; `MinimumChannelSequence` (optional, [below](#installs-only-go-forward)) refuses an old
+   `channel.json` on a new install; `Formats` registers the plugins. Other options: `Retry` (a `RetryPolicy`, default 5
    attempts with exponential backoff and jitter, 30 s cap, used for the release load and for chunk downloads),
    `MaxConcurrency` (parallelism of indexing and local copies, default the processor count) and
    `MaxConcurrentRequests` (HTTP range requests in flight while downloading, default 6, at least 1; the constructor
@@ -113,19 +114,54 @@ What it does:
    (even validly signed) manifest at that version is refused. It is `GetChannelAsync` (returns a `ChannelInfo` with
    `ChannelId`, `Sequence`, `CurrentVersion` and `CurrentManifestSha256`) followed by
    `GetChannelUpdateAsync(channel, installDir)`. Call those two yourself to show the version before updating, or
-   `GetReleaseAsync(version)` to install a specific version. The returned `LoadedRelease` has the parsed manifest in
+   `GetReleaseAsync(version)` to install a specific version into an empty folder. The returned `LoadedRelease` has the parsed manifest in
    `release.Manifest`, and `ChannelId` and `ChannelSequence` when it came from `channel.json` (null from
    `GetReleaseAsync`).
 4. **`PatchAsync`** brings the folder to the release, creating it if it does not exist. Before touching any file it
    refuses, with `StaleChannelException`, a release from an older `channel.json` (lower `sequence`) of the channel
    the install was last updated from: an attacker or a stale cache replaying an old signed file cannot downgrade the
-   install. The same sequence (re-patch, repair), another channel, and a release loaded by version are allowed; an
-   owner's rollback writes a higher sequence, so it is followed. It returns a `PatchResult`:
+   install. The same sequence (re-patch, repair) and another channel are allowed. A release loaded by version is refused
+   too, with `InstallFollowsChannelException`, unless it is the installed one: [installs only go
+   forward](#installs-only-go-forward). It returns a `PatchResult`:
    `FilesCommitted`, `FilesDeleted`, `BytesDownloaded` (bytes received from the CDN), `BytesFromLocal` (bytes copied
    from files already on disk), `BytesResumed` (bytes an interrupted earlier run had already downloaded and
    verified), `Summary` (the executed plan), `Decisions` (per file), `Warnings` and `ElapsedTime`. Failures throw
    ([errors](#errors)).
 5. **`Dispose`** the client when you are done; it disposes the storage provider too.
+
+## Installs only go forward
+
+An install records the channel it was last updated from and that `channel.json`'s `sequence`, which every change of the
+channel raises. From then on, `PatchAsync`, `RepairAsync` and `ScanAsync` refuse:
+
+- an older `channel.json` of that channel (`StaleChannelException`);
+- a release loaded with `GetReleaseAsync(version)` (`InstallFollowsChannelException`), older or newer, because a version
+  number does not say which release came first. The release that is installed is still accepted, so you can repair by
+  version.
+
+A launcher that updates with `GetUpdateAsync` never sees the second one. To get a specific version, use an empty folder.
+An install that never used a channel accepts any version. `VerifyAsync` changes nothing, so it accepts any release.
+
+A new install has no recorded sequence, so whoever controls the CDN could serve it an old `channel.json` that you
+really signed. To stop that, compile a minimum into the launcher:
+
+```csharp
+ExpectedChannelId = "prod",
+MinimumChannelSequence = 42, // the prod channel's sequence when this launcher was built
+```
+
+- A `channel.json` with a lower `sequence` is refused with `ChannelBelowMinimumException` before anything it names is used.
+- Sequences are counted per channel, so `ExpectedChannelId` is required: without it, or with a value below 1, the
+  constructor throws `ArgumentException`.
+- To find the current value, open the live `channel.json` (for example `https://cdn.example.com/prod/channel.json`) and
+  read `sequence`, or read `ChannelInfo.Sequence` from `GetChannelAsync`.
+- Raise it when you build a new launcher, above all after a release with a security problem: use the `sequence` of the
+  `channel.json` that replaced it. Never use a number the channel has not reached yet, or every update is refused.
+- It is a check on `channel.json`, so `GetReleaseAsync(version)` does not use it.
+
+**Game servers must check the client version themselves.** These rules protect against mistakes, launcher bugs and a
+compromised CDN, not against the player. Players control their own PC: they can delete `.chunkferry/state.json`, switch
+to another channel or copy old files back.
 
 ## Trusted keys and signatures
 
@@ -452,7 +488,9 @@ else as a generic failure.
 | `ManifestSignatureException` (`Reason`: `Missing`, `Malformed`, `NoTrustedSignature`, `Invalid`; `SignedPath`) | Update rejected: not signed by the shard's key. Do not offer to continue. | 4 |
 | `ChannelMismatchException` (`ExpectedChannelId`, `ChannelId`) | Update rejected: the URL serves another channel's `channel.json`. A launcher misconfiguration or a tampered CDN; do not offer to continue. | 4 (`channel.mismatch`) |
 | `StaleChannelException` (`ChannelId`, `Sequence`, `InstalledSequence`) | Update rejected: `channel.json` is older than the one this install already used (a replay or a stale CDN cache). Nothing was changed; retry later. | 4 (`channel.replayed`) |
-| `ManifestVerificationException` (base of the three above) | Update rejected: the release failed verification, or its manifest is not the one `channel.json` names. | 4 |
+| `InstallFollowsChannelException` (`ChannelId`, `Version`) | A launcher bug: it loaded a release by version for an install that follows a channel. Nothing was changed. Update with `GetUpdateAsync`, or use an empty folder for a specific version. | 4 (`channel.versionRefused`) |
+| `ChannelBelowMinimumException` (`ChannelId`, `Sequence`, `MinimumSequence`) | Update rejected: `channel.json` is older than the launcher's `MinimumChannelSequence` (a replay, a stale CDN cache, or a minimum set too high). Nothing was changed; retry later. | none: the CLI has no such option (the sample exits with 4) |
+| `ManifestVerificationException` (base of the five above) | Update rejected: the release failed verification, or its manifest is not the one `channel.json` names. | 4 |
 | `ClientTooOldException` (`Version`, `MissingFeatures`) | This update needs a newer launcher: update the launcher first. The release is not damaged, nothing was changed, and the installed game still works. | 1 (`client.tooOld`) |
 | `InvalidReleaseException`, `UnsafeManifestPathException` | Update rejected: the release or `channel.json` is malformed. Nothing was changed. | 4 |
 | `PatchVerificationException` (`Path`), `ChunkIntegrityException` | Update rejected: downloaded data does not match the signed release (the release on the CDN may be damaged). Nothing was committed. | 4 |
@@ -475,12 +513,12 @@ difference: the CLI reports a 403 on `channel.json` as "no channel.json" (exit 1
 
 | Method | Purpose |
 |---|---|
-| `GetChannelAsync` | Read and verify `channel.json`; returns `ChannelInfo` (`ChannelId`, `Sequence`, `CurrentVersion`, `CurrentManifestSha256`). Checks `ExpectedChannelId`. |
+| `GetChannelAsync` | Read and verify `channel.json`; returns `ChannelInfo` (`ChannelId`, `Sequence`, `CurrentVersion`, `CurrentManifestSha256`). Checks `ExpectedChannelId` and `MinimumChannelSequence`. |
 | `GetUpdateAsync` | `GetChannelAsync`, then `GetChannelUpdateAsync`. Use this one to update an install. |
 | `GetChannelUpdateAsync` | As `GetChannelReleaseAsync`, but from the installed release and an update pack when possible. Reads the install, changes nothing. |
 | `GetCurrentReleaseAsync` | `GetChannelAsync`, then `GetChannelReleaseAsync`. |
-| `GetChannelReleaseAsync` | Load and verify the release a `ChannelInfo` names; its manifest must have the SHA-256 `channel.json` names. Pass a `ChannelInfo` from this client's `GetChannelAsync`: one that was not verified with this client's trusted keys is refused with `ManifestSignatureException`, and `ExpectedChannelId` is checked again. |
-| `GetReleaseAsync` | Load and verify a given version from `versions/{version}/` (no channel, so no replay check). |
+| `GetChannelReleaseAsync` | Load and verify the release a `ChannelInfo` names; its manifest must have the SHA-256 `channel.json` names. Pass a `ChannelInfo` from this client's `GetChannelAsync`: one that was not verified with this client's trusted keys is refused with `ManifestSignatureException`, and `ExpectedChannelId` and `MinimumChannelSequence` are checked again. |
+| `GetReleaseAsync` | Load and verify a given version from `versions/{version}/` (no channel). For an empty folder, an install that never used a channel, or the version that is installed ([why](#installs-only-go-forward)). |
 | `GetInstalledAsync` | What an install was last patched or repaired to (`InstalledRelease`: `Version`, `ChannelId`, `ChannelSequence`, `InstalledAtUtc`, `HasPendingCommit`), or null when nothing is installed or the state is unreadable. Read-only, no lock. |
 | `GetVerifiedChannelBytesAsync` | Raw bytes of a small signed file, signature checked. |
 | `PatchAsync` | Bring an install to a release. |

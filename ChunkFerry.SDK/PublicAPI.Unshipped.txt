@@ -491,16 +491,27 @@ ChunkFerry.SDK.Client.ChannelMismatchException
 ChunkFerry.SDK.Client.ChannelMismatchException.ChannelId.get -> string!
 ChunkFerry.SDK.Client.ChannelMismatchException.ChannelMismatchException(string! expectedChannelId, string! channelId) -> void
 ChunkFerry.SDK.Client.ChannelMismatchException.ExpectedChannelId.get -> string!
+ChunkFerry.SDK.Client.ChannelBelowMinimumException
+ChunkFerry.SDK.Client.ChannelBelowMinimumException.ChannelBelowMinimumException(string! channelId, long sequence, long minimumSequence) -> void
+ChunkFerry.SDK.Client.ChannelBelowMinimumException.ChannelId.get -> string!
+ChunkFerry.SDK.Client.ChannelBelowMinimumException.MinimumSequence.get -> long
+ChunkFerry.SDK.Client.ChannelBelowMinimumException.Sequence.get -> long
 ChunkFerry.SDK.Client.InstalledRelease
 ChunkFerry.SDK.Client.InstalledRelease.ChannelId.get -> string?
 ChunkFerry.SDK.Client.InstalledRelease.ChannelSequence.get -> long?
 ChunkFerry.SDK.Client.InstalledRelease.HasPendingCommit.get -> bool
 ChunkFerry.SDK.Client.InstalledRelease.InstalledAtUtc.get -> System.DateTime
 ChunkFerry.SDK.Client.InstalledRelease.Version.get -> string!
+ChunkFerry.SDK.Client.InstallFollowsChannelException
+ChunkFerry.SDK.Client.InstallFollowsChannelException.ChannelId.get -> string!
+ChunkFerry.SDK.Client.InstallFollowsChannelException.InstallFollowsChannelException(string! channelId, string! version) -> void
+ChunkFerry.SDK.Client.InstallFollowsChannelException.Version.get -> string!
 ChunkFerry.SDK.Client.PatchClientOptions.ExpectedChannelId.get -> string?
 ChunkFerry.SDK.Client.PatchClientOptions.ExpectedChannelId.init -> void
 ChunkFerry.SDK.Client.PatchClientOptions.MaxConcurrentRequests.get -> int
 ChunkFerry.SDK.Client.PatchClientOptions.MaxConcurrentRequests.init -> void
+ChunkFerry.SDK.Client.PatchClientOptions.MinimumChannelSequence.get -> long?
+ChunkFerry.SDK.Client.PatchClientOptions.MinimumChannelSequence.init -> void
 ChunkFerry.SDK.Client.PatchPhase.Committing = 6 -> ChunkFerry.SDK.Client.PatchPhase
 ChunkFerry.SDK.Client.PatchPhase.Complete = 7 -> ChunkFerry.SDK.Client.PatchPhase
 ChunkFerry.SDK.Client.PatchPhase.Downloading = 4 -> ChunkFerry.SDK.Client.PatchPhase
