@@ -945,8 +945,7 @@ public sealed class ReleaseService : IReleaseService
                 return ServiceResult<RollbackResult>.Success(new RollbackResult(channel, from, to), [.. warnings]);
 
             var now = UtcNow;
-            var rerunHint = $"re-run: chunkferry rollback --to {to}; until channel.json is replaced clients keep {from} " +
-                            "(or refuse a channel.json whose .sig no longer matches)";
+            var rerunHint = $"re-run: chunkferry rollback --to {to}; until channel.json is replaced clients keep {from}";
             long channelSequence;
             try
             {

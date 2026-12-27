@@ -277,9 +277,8 @@ public static class ReleaseUploadPlan
     /// <summary>
     /// Uploads <paramref name="json"/> as channel.json, the exact bytes that were signed. With a
     /// <paramref name="signature"/> envelope, channel.json.sig goes first, so channel.json stays the last object
-    /// written. Between the two uploads a client can see the old channel.json with the new signature (the client
-    /// re-fetches both once on a mismatch). A failed signature upload changes nothing; a failed channel.json upload after
-    /// it leaves a mismatched pair until publish is re-run.
+    /// written. Between the two uploads, or when the second one fails, clients see the old channel.json with the new
+    /// envelope: <see cref="ChannelPublisher"/> keeps the old file's signatures in it, so they still accept it.
     /// </summary>
     public static async Task PublishChannelJsonAsync(
         IUploadTarget target, string remotePath, byte[] json, byte[]? signature, CancellationToken ct = default)

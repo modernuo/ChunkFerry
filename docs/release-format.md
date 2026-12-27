@@ -156,7 +156,8 @@ custom `ManifestVerifier` it always loads the manifest. The `.cfb` needs no pin,
 
 `SignatureEnvelope` (`ChunkFerry.Common/Signing/`): a JSON array of `{ "alg": "ecdsa-p256-sha256", "keyId": "...",
 "sig": "<base64>" }`, where `keyId` is the first 16 hex characters of the SHA-256 of the public key's SPKI DER. A file is accepted when any
-signature verifies against a trusted key. Two entries let an old key endorse a new one during rotation. See
+signature verifies against a trusted key, so entries that do not match are not an error. Two entries let an old key endorse a
+new one during rotation, and `channel.json.sig` also keeps the signatures of the `channel.json` it replaced. See
 [signing and keys](signing-and-keys.md).
 
 ## Client state
