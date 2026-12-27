@@ -51,6 +51,12 @@ public static class UpdatePackFormat
     private const int MaxSnapshotWindowLog2 = 27;
     private static readonly byte[] Magic = "CFUP"u8.ToArray();
 
+    /// <summary>
+    /// Whether snapshots of these sizes can be stored as a difference; when false, <see cref="TryEncode"/> returns null.
+    /// </summary>
+    public static bool CanEncode(long oldSnapshotLength, long newSnapshotLength) =>
+        SnapshotWindow(oldSnapshotLength, newSnapshotLength) is not null;
+
     /// <summary>The index file, or null when the snapshots are too large to be stored as a difference.</summary>
     /// <param name="patches">Ordered by chunk index, with frames back to back from offset 0.</param>
     /// <exception cref="ArgumentException">The patches are not in that order, or a base cannot be written: a part is outside
