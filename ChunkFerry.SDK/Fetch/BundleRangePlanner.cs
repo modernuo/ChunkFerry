@@ -8,7 +8,10 @@ internal sealed class FetchPlannerOptions
     /// <summary>Neighbouring frames are merged into one span when the bytes between them are at most this many.</summary>
     public int MaxGap { get; init; } = 64 * 1024;
 
-    /// <summary>A merged span never grows past this length (a single larger frame still forms its own span).</summary>
+    /// <summary>
+    /// A merged span never grows past this length (a single larger frame still forms its own span). Smaller downloads use
+    /// smaller spans: see <see cref="BundleRangePlanner.TargetRequests"/>.
+    /// </summary>
     public long MaxSpanBytes { get; init; } = 32L << 20;
 
     /// <summary>Most spans packed into one multi-range request.</summary>
@@ -44,6 +47,15 @@ internal sealed record FetchPlan(IReadOnlyList<FetchRequest> Requests, int Chunk
 /// </summary>
 internal static class BundleRangePlanner
 {
+    /// <summary>
+    /// Requests are sized so that a download is split into about this many, several per parallel connection. With a few big
+    /// requests, most connections would sit idle while the last one finishes.
+    /// </summary>
+    internal const int TargetRequests = 24;
+
+    /// <summary>Requests are not made smaller than this to reach <see cref="TargetRequests"/>: each one costs a round trip.</summary>
+    internal const long MinRequestBytes = 4L << 20;
+
     public static FetchPlan Plan(LoadedRelease release, IEnumerable<int> chunkIndices, FetchPlannerOptions options)
     {
         ArgumentNullException.ThrowIfNull(release);
@@ -71,6 +83,11 @@ internal static class BundleRangePlanner
         });
 
         long compressedBytes = 0;
+        foreach (var index in sorted)
+            compressedBytes += chunks[index].CompressedLength;
+        long requestBytes = Math.Max(MinRequestBytes, compressedBytes / TargetRequests);
+        long maxSpanBytes = Math.Min(options.MaxSpanBytes, requestBytes);
+
         var spans = new List<(int Bundle, BundleSpan Span)>();
         var current = new List<int>();
         int spanBundle = -1;
@@ -87,11 +104,10 @@ internal static class BundleRangePlanner
         {
             var c = chunks[index];
             long end = c.Offset + c.CompressedLength;
-            compressedBytes += c.CompressedLength;
             bool merge = current.Count > 0
                 && c.Bundle == spanBundle
                 && c.Offset - spanEnd <= options.MaxGap
-                && Math.Max(end, spanEnd) - spanStart <= options.MaxSpanBytes;
+                && Math.Max(end, spanEnd) - spanStart <= maxSpanBytes;
             if (!merge)
             {
                 Flush();
@@ -111,20 +127,22 @@ internal static class BundleRangePlanner
         {
             var (bundle, first) = spans[i];
             var group = new List<BundleSpan> { first };
-            wireBytes += first.Length;
+            long groupBytes = first.Length;
             i++;
             if (options.MultiRange)
             {
                 while (i < spans.Count
                        && spans[i].Bundle == bundle
                        && group.Count < options.MaxRangesPerRequest
-                       && spans[i].Span.Offset + spans[i].Span.Length - first.Offset <= options.MaxRequestSpanBytes)
+                       && spans[i].Span.Offset + spans[i].Span.Length - first.Offset <= options.MaxRequestSpanBytes
+                       && groupBytes + spans[i].Span.Length <= maxSpanBytes)
                 {
                     group.Add(spans[i].Span);
-                    wireBytes += spans[i].Span.Length;
+                    groupBytes += spans[i].Span.Length;
                     i++;
                 }
             }
+            wireBytes += groupBytes;
             requests.Add(new FetchRequest(bundle, release.BundlePath(bundle), group));
         }
 

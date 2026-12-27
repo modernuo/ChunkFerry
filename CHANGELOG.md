@@ -51,6 +51,7 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   (`multipart/byteranges`) can be enabled per host; if such a host answers wrongly, the client falls back to one
   range per request with warning `multirange-unsupported`. Every range answer must be `206 Partial Content` with a
   matching `Content-Range`; anything else is refused.
+- Request sizes follow the size of the download (4 to 32 MiB), so all parallel connections stay busy until the end.
 - Hosting guides for [Cloudflare R2](docs/hosting-cloudflare-r2.md),
   [AWS S3 + CloudFront](docs/hosting-aws-s3-cloudfront.md) and [Bunny](docs/hosting-bunny.md).
 

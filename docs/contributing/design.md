@@ -78,7 +78,8 @@ format id the list was cut with. On real packs this cut a reshuffling upgrade fr
 
 A release is static files: `channel.json`, a signed `manifest.json.zst`, a binary chunk table (both zstd-compressed) and bundles of
 independent zstd frames, deduplicated across files and ordered by first use. Clients fetch HTTP ranges, coalescing
-neighbours (gap ≤ 64 KiB), with multipart multi-range requests only on hosts configured as capable. A range request
+neighbours (gap ≤ 64 KiB), with multipart multi-range requests only on hosts configured as capable. A download is split
+into about 24 requests of 4 to 32 MiB, so the six parallel connections finish at about the same time. A range request
 must return 206 with a matching `Content-Range`; a 200 is an error. See [release format](../release-format.md).
 
 Each version folder is self-contained, so any old version can be deleted. The format also lets a release read bundles of
