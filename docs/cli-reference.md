@@ -664,7 +664,7 @@ the field to fix. Both are exit 3.
 | `install.pathConflict` | 1 | A file is in the way of a path the release needs (for example a folder where a file goes). |
 | `install.pendingCommit` | 1 | An update was half-applied and could not be finished; the next run retries it. |
 | `install.unsafeJournal` | 1 | The install's pending commit journal names paths outside the managed set (it was not written for this install); nothing was changed and the journal is kept. |
-| `install.unsafePath` | 1 | A managed path runs through a symbolic link or junction inside the install; refused before anything was staged. |
+| `install.unsafePath` | 1 | A managed path runs through a symbolic link or junction inside the install, or something in `.chunkferry` is one; refused before anything was staged. Delete the link named in the message and run again. |
 | `internal.unexpected` | 1 | An unexpected internal error; `CHUNKFERRY_DEBUG=1` prints the stack trace on stderr. |
 | `key.backupUnreadable` | 4 | `key import`: the password is wrong, or the file is missing, damaged or not a key backup. |
 | `key.exists` | 1 | `key export`, `key import`: the file already exists; pass `--force` to replace it. |
