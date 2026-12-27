@@ -119,10 +119,41 @@ public sealed class UpdatePackFormatTests : IDisposable
         void Rejected(ChunkPatch patch) => Assert.Throws<InvalidReleaseException>(() => UpdatePackFormat.ReadPatches(
             UpdatePackFormat.TryEncode(old.Snapshot, current.Snapshot, [patch])!, old.Table, current.Table));
         Rejected(new(current.Table.Chunks.Count, 0, 5, [Whole(old.Table, 0)]));
-        Rejected(new(0, 0, 5, [new(old.Table.Chunks.Count, 0, 1024)]));
-        Rejected(new(0, 0, 5, [new(0, 8192, 1024)]));
-        Rejected(new(0, 0, 5, [new(0, 0, 9216)]));
         Rejected(new(0, 0, 1 << 22, [Whole(old.Table, 0)]));
+
+        // Base parts: written for the old table, read with tables they do not fit.
+        var last = old.Table.Chunks.Count - 1;
+        ChunkRecord[] Shorter(int chunk, int length) => [.. old.Table.Chunks.Select((c, i) => i == chunk ? c with { Length = length } : c)];
+        void DoesNotFit(PatchBase part, ChunkRecord[] chunks) => Assert.Throws<InvalidReleaseException>(() => UpdatePackFormat.ReadPatches(
+            UpdatePackFormat.TryEncode(old.Snapshot, current.Snapshot, [new(0, 0, 5, [part])])!, new ChunkTable(chunks, [], [0]), current.Table));
+        DoesNotFit(Whole(old.Table, last), [.. old.Table.Chunks.Take(last)]);
+        DoesNotFit(new(0, 1024, 1024), Shorter(0, 1024)); // starts at the end
+        DoesNotFit(new(0, 1024, old.Table.Chunks[0].Length - 1024), Shorter(0, 1000)); // starts past the end
+        DoesNotFit(new(0, 0, 2048), Shorter(0, 2047));
+    }
+
+    [Fact]
+    public async Task BasePartsTheFormatCannotHold_AreNotWritten()
+    {
+        var (old, current) = await TwoAsync();
+        var chunk = Enumerable.Range(0, old.Table.Chunks.Count).First(i => old.Table.Chunks[i].Length % 1024 != 0);
+        var size = old.Table.Chunks[chunk].Length;
+        byte[]? Write(params PatchBase[] parts) => UpdatePackFormat.TryEncode(old.Snapshot, current.Snapshot, [new(0, 0, 5, parts)]);
+        void Refused(params PatchBase[] parts) => Assert.Throws<ArgumentException>(() => Write(parts));
+
+        Refused(new PatchBase(chunk, 0, 1500)); // would be read as the whole chunk
+        Refused(new PatchBase(chunk, 0, size + 1));
+        Refused(new PatchBase(chunk, 0, (size / 1024 + 1) * 1024));
+        Refused(new PatchBase(chunk, size / 1024 * 1024 + 1024, 1024));
+        Refused(new PatchBase(chunk, -1024, 1024));
+        Refused(new PatchBase(chunk, 100, 1024));
+        Refused(new PatchBase(chunk, 0, 0));
+        Refused(new PatchBase(old.Table.Chunks.Count, 0, 1024));
+        Refused(new PatchBase(-1, 0, 1024));
+        Refused([.. Enumerable.Repeat(new PatchBase(chunk, 0, size), UpdatePackFormat.MaxBaseBytes / size + 1)]);
+
+        PatchBase[] good = [new(chunk, 1024, size - 1024), new(chunk, 0, 1024)];
+        Assert.Equal(good, UpdatePackFormat.ReadPatches(Write(good), old.Table, current.Table).Patches[0].Base);
     }
 
     [Fact]
