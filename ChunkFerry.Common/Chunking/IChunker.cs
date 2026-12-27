@@ -77,8 +77,9 @@ public sealed class ChunkingOptions
     {
         if (MinSize < 64)
             throw new ArgumentOutOfRangeException(nameof(MinSize), "MinSize must be at least 64 bytes");
-        if (MaxSize > 1 << 30)
-            throw new ArgumentOutOfRangeException(nameof(MaxSize), "MaxSize must be at most 1 GiB");
+        // Chunkers work in one buffer of 2 x MaxSize.
+        if (MaxSize > Array.MaxLength / 2)
+            throw new ArgumentOutOfRangeException(nameof(MaxSize), $"MaxSize must be at most {Array.MaxLength / 2} bytes");
         if (MinSize >= MaxSize)
             throw new ArgumentException("MinSize must be less than MaxSize");
         if (AverageSize < MinSize || AverageSize > MaxSize)

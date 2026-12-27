@@ -100,6 +100,7 @@ public static class UpdatePackBuilder
         using var old = ReleaseFolder.Load(oldDirectory);
         using var current = ReleaseFolder.Load(newDirectory);
         if (old.Snapshot is null || current.Snapshot is null || old.ManifestSha256 == current.ManifestSha256) return null;
+        if (!UpdatePackFormat.CanEncode(old.Snapshot.Length, current.Snapshot.Length)) return null;
         if (TryReuse(old, current) is { } existing && PatchesDecode(old, current, options, ct)) return existing;
 
         var dataPath = Path.Combine(newDirectory, ReleaseLayout.UpdateDataPath(old.ManifestSha256));

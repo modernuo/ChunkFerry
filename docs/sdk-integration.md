@@ -280,6 +280,24 @@ must not decompress responses automatically.
   be answered with `206` and the requested `Content-Range`. With your own `HttpClient`, its handler's redirect
   settings apply, but a response that arrived over `http` for an `https` channel is still refused.
 
+## HTTP version
+
+ChunkFerry downloads over HTTP/1.1, with one connection per parallel request. HTTP/2 puts all requests on one connection;
+in our measurements it was never clearly faster, and often slower. To use it anyway, set the version on your own `HttpClient`:
+
+```csharp
+var http = new HttpClient
+{
+    BaseAddress = new Uri("https://patch.example.com/prod/"),
+    Timeout = TimeSpan.FromMinutes(30),
+    DefaultRequestVersion = HttpVersion.Version20,
+    DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+};
+using var client = new ChunkFerryClient(new HttpStorageProvider(http), options);
+```
+
+With `RequestVersionOrLower`, a host without HTTP/2 is used over HTTP/1.1.
+
 ## Private buckets, auth headers and proxies
 
 The default constructor sends anonymous requests. For a private bucket, an authenticating CDN or a proxy, build your
@@ -461,7 +479,7 @@ difference: the CLI reports a 403 on `channel.json` as "no channel.json" (exit 1
 | `GetUpdateAsync` | `GetChannelAsync`, then `GetChannelUpdateAsync`. Use this one to update an install. |
 | `GetChannelUpdateAsync` | As `GetChannelReleaseAsync`, but from the installed release and an update pack when possible. Reads the install, changes nothing. |
 | `GetCurrentReleaseAsync` | `GetChannelAsync`, then `GetChannelReleaseAsync`. |
-| `GetChannelReleaseAsync` | Load and verify the release a `ChannelInfo` names; its manifest must have the SHA-256 `channel.json` names. |
+| `GetChannelReleaseAsync` | Load and verify the release a `ChannelInfo` names; its manifest must have the SHA-256 `channel.json` names. Pass a `ChannelInfo` from this client's `GetChannelAsync`: one that was not verified with this client's trusted keys is refused with `ManifestSignatureException`, and `ExpectedChannelId` is checked again. |
 | `GetReleaseAsync` | Load and verify a given version from `versions/{version}/` (no channel, so no replay check). |
 | `GetInstalledAsync` | What an install was last patched or repaired to (`InstalledRelease`: `Version`, `ChannelId`, `ChannelSequence`, `InstalledAtUtc`, `HasPendingCommit`), or null when nothing is installed or the state is unreadable. Read-only, no lock. |
 | `GetVerifiedChannelBytesAsync` | Raw bytes of a small signed file, signature checked. |

@@ -76,7 +76,8 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   - `GetChannelAsync` reads the signed `channel.json` and returns a `ChannelInfo` (channel id, sequence, current
     version and its manifest SHA-256).
   - `GetCurrentReleaseAsync` loads and verifies the channel's current release in one call (`GetChannelReleaseAsync`
-    does the second half for a `ChannelInfo` already read). `GetReleaseAsync` loads a given version, and
+    does the second half for a `ChannelInfo` already read; one that was not verified with this client's trusted keys, or
+    that is for another channel than `ExpectedChannelId`, is refused). `GetReleaseAsync` loads a given version, and
     `GetVerifiedChannelBytesAsync` returns the verified bytes of `channel.json`.
   - `GetUpdateAsync(installDir)` loads the current release for an install and uses an update pack when one fits
     (`GetChannelUpdateAsync(channel, installDir)` does it for a `ChannelInfo` already read). An install that is already
@@ -116,6 +117,9 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   up after 5 rounds in a row that deliver nothing, so a slow or dropping link can still finish a large patch.
 - A stalled response counts as failed after 30 seconds without data (`HttpStorageProvider.IdleTimeout`). Redirects are
   followed up to five times, never from `https` to `http`.
+- Downloads use HTTP/1.1. A launcher that passes its own `HttpClient` can choose HTTP/2 with
+  `DefaultRequestVersion`. Error messages leave out the query string and user info of a URL, which may hold credentials.
+- `MaxConcurrentRequests` above 10 takes effect: the built-in HTTP client no longer stops at 10 connections.
 - On Linux and macOS an updated file keeps the permissions of the file it replaces, and commits are made durable with a
   directory fsync.
 - An install lock keeps two patchers out of the same folder. On Windows, files held open by the running game are

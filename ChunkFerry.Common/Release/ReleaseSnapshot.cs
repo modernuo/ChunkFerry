@@ -105,6 +105,13 @@ public static class ReleaseSnapshot
     /// <exception cref="InvalidReleaseException">The data is malformed.</exception>
     public static (ReleaseManifest Manifest, ChunkTable Table) Decode(ReadOnlySpan<byte> snapshot)
     {
+        var table = DecodeTable(snapshot);
+        return (ReleaseMetadata.ParseManifest(ManifestJson(snapshot)), table);
+    }
+
+    /// <summary>Only the chunk table of <see cref="Decode"/>.</summary>
+    internal static ChunkTable DecodeTable(ReadOnlySpan<byte> snapshot)
+    {
         var json = ManifestJson(snapshot);
         var data = snapshot[(HeaderSize + json.Length)..];
         if (data.Length < CountsSize) throw Malformed("counts");
@@ -159,7 +166,7 @@ public static class ReleaseSnapshot
         }
         starts[fileCount] = at;
         if (at != refs.Length || !tail.IsEmpty) throw Malformed("end");
-        return (ReleaseMetadata.ParseManifest(json), new ChunkTable(chunks, refs, starts));
+        return new ChunkTable(chunks, refs, starts);
     }
 
     /// <summary>The manifest JSON inside <paramref name="snapshot"/>.</summary>

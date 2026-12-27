@@ -282,6 +282,8 @@ client API.
   returned unverified.
 - When a signature is required, `PatchAsync`, `ScanAsync`, `VerifyAsync` and `RepairAsync` refuse a
   `LoadedRelease` that was built by hand or loaded with a verifier that does not authenticate.
+  `GetChannelReleaseAsync` and `GetChannelUpdateAsync` refuse a `ChannelInfo` read by a client that did not check
+  signatures, or that trusts a key this client does not.
 - A custom launcher can supply its own `IManifestVerifier` through `PatchClientOptions.ManifestVerifier`. When
   signatures are required it must implement `IAuthenticatingManifestVerifier`, or its releases are refused. An
   `IAuthenticatingManifestVerifier` must throw unless it cryptographically verified the manifest bytes: returning
