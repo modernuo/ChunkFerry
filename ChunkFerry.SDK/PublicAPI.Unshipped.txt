@@ -344,8 +344,6 @@ ChunkFerry.SDK.Release.ReleaseBuildOptions.BuildDate.get -> System.DateTime?
 ChunkFerry.SDK.Release.ReleaseBuildOptions.BuildDate.init -> void
 ChunkFerry.SDK.Release.ReleaseBuildOptions.Chunking.get -> ChunkFerry.Common.Chunking.ChunkingOptions!
 ChunkFerry.SDK.Release.ReleaseBuildOptions.Chunking.init -> void
-ChunkFerry.SDK.Release.ReleaseBuildOptions.CompressedMediaExtensions.get -> System.Collections.Generic.IReadOnlySet<string!>!
-ChunkFerry.SDK.Release.ReleaseBuildOptions.CompressedMediaExtensions.init -> void
 ChunkFerry.SDK.Release.ReleaseBuildOptions.CompressionLevel.get -> int
 ChunkFerry.SDK.Release.ReleaseBuildOptions.CompressionLevel.init -> void
 ChunkFerry.SDK.Release.ReleaseBuildOptions.ExcludePaths.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -358,8 +356,6 @@ ChunkFerry.SDK.Release.ReleaseBuildOptions.MaxConcurrency.get -> int
 ChunkFerry.SDK.Release.ReleaseBuildOptions.MaxConcurrency.init -> void
 ChunkFerry.SDK.Release.ReleaseBuildOptions.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
 ChunkFerry.SDK.Release.ReleaseBuildOptions.Metadata.init -> void
-ChunkFerry.SDK.Release.ReleaseBuildOptions.MinDeltaSize.get -> long
-ChunkFerry.SDK.Release.ReleaseBuildOptions.MinDeltaSize.init -> void
 ChunkFerry.SDK.Release.ReleaseBuildOptions.PreviousManifest.get -> ChunkFerry.Common.Release.ReleaseManifest?
 ChunkFerry.SDK.Release.ReleaseBuildOptions.PreviousManifest.init -> void
 ChunkFerry.SDK.Release.ReleaseBuildOptions.ReleaseBuildOptions() -> void

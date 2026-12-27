@@ -149,7 +149,6 @@ public class WorkspaceConfigTests
         Assert.Equal(ChunkingOptions.LargeFiles.MinSize, defaults.MinChunkSize);
         Assert.Equal(ChunkingOptions.LargeFiles.AverageSize, defaults.AvgChunkSize);
         Assert.Equal(ChunkingOptions.LargeFiles.MaxSize, defaults.MaxChunkSize);
-        Assert.Equal(65536, defaults.MinDeltaSize);
     }
 
     [Fact]
@@ -175,6 +174,20 @@ public class WorkspaceConfigTests
         Assert.Equal([.. UopPresets.VanillaUo.Rules,
             new ManagedRule(ManagedRuleKind.Include, "Data/*.uop", UpdateStrategy.Delta),
             new ManagedRule(ManagedRuleKind.Exclude, "Mods/**")], set.Rules);
+    }
+
+    /// <summary>Workspaces made by a release candidate have this removed setting.</summary>
+    [Fact]
+    public void RemovedMinDeltaSize_InAnOldConfig_IsIgnored()
+    {
+        var json = JsonSerializer.Serialize(CreateSampleConfig(), WorkspaceJsonContext.Default.WorkspaceConfig);
+        json = json.Replace("\"avgChunkSize\":", "\"minDeltaSize\": 65536,\n \"avgChunkSize\":", StringComparison.Ordinal);
+        Assert.Contains("minDeltaSize", json);
+
+        var back = JsonSerializer.Deserialize(json, WorkspaceJsonContext.Default.WorkspaceConfig)!;
+
+        Assert.Equal(CreateSampleConfig().Defaults!.Chunking!.AvgChunkSize, back.Defaults!.Chunking!.AvgChunkSize);
+        Assert.DoesNotContain("minDeltaSize", JsonSerializer.Serialize(back, WorkspaceJsonContext.Default.WorkspaceConfig));
     }
 
     [Fact]

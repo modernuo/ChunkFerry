@@ -128,8 +128,10 @@ files) and ModernUO client packs. Start with the [quickstart](docs/quickstart.md
   apart from the client's own `.chunkferry/` folder, so player settings and override files survive every update.
 - Manifest paths are validated before use: no `..`, absolute or drive paths, alternate data streams or reserved
   device names, nothing longer than 1,024 characters, and nothing that resolves outside the install folder. One bad path rejects the whole manifest.
-- Per-file update strategies: `Delta`, `AlwaysCompressed` and `HashCheck`, plus `CreateOnly` and
-  `UpdateIfNotModified` for files the player may edit.
+- Per-file update strategies: `Delta` for every file by default, plus `CreateOnly` and `UpdateIfNotModified` for files
+  the player may edit. `AlwaysCompressed` and `HashCheck` are still accepted and mean the same as `Delta`.
+  `ReleaseBuildOptions.MinDeltaSize`, `ReleaseBuildOptions.CompressedMediaExtensions` and the workspace setting
+  `minDeltaSize` never changed what players download and are gone; an old workspace file that has it still loads.
 - Files removed from a release are deleted from players' installs, also when a player skips versions, and the
   folders those deletes empty are removed. Only files the client installed itself and that are unchanged since are
   deleted; a file the player edited or added is kept, also when they edit it while the update is downloading.

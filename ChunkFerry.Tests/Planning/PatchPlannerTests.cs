@@ -343,12 +343,37 @@ public sealed class PatchPlannerTests : IDisposable
 
         var plan = await Plan(release);
 
-        Assert.Equal(UpdateStrategy.HashCheck, release.Manifest.Files.Single().Strategy); // a real file, not a tombstone
+        Assert.Equal(UpdateStrategy.Delta, release.Manifest.Files.Single().Strategy); // a real file, not a tombstone
         Assert.Equal(FileDecision.Stage, plan.Decisions["empty.bin"]);
         var file = plan.Staged.Single();
         Assert.Empty(file.Slots);
         Assert.Equal(0, plan.Summary.ChunksToFetch);
         Assert.Equal(0, plan.Summary.RequestCount);
+    }
+
+    /// <summary>The three plain strategies are one policy: old manifests and owner choices with any of them update the same way.</summary>
+    [Fact]
+    public async Task Plan_PlainStrategies_GiveTheSamePlan()
+    {
+        var v1 = TestTrees.Random(60_000, 21);
+        _fx.Tree.Add("a.bin", v1.Concat(TestTrees.Random(2_000, 22)).ToArray());
+        var release = await Release();
+        Put("a.bin", v1);
+        var state = new InstallState { ManagedFiles = ["a.bin"] };
+
+        var plans = new List<PatchPlan>();
+        foreach (var strategy in new[] { UpdateStrategy.Delta, UpdateStrategy.HashCheck, UpdateStrategy.AlwaysCompressed })
+        {
+            var labelled = release with
+            {
+                Manifest = release.Manifest with { Files = [.. release.Manifest.Files.Select(f => f with { Strategy = strategy })] },
+            };
+            plans.Add(await Plan(labelled, state));
+        }
+
+        Assert.True(plans[0].Summary.BytesFromLocal > 0);
+        Assert.All(plans, p => Assert.Equal(plans[0].Summary, p.Summary));
+        Assert.All(plans, p => Assert.Equal(plans[0].Staged.Single().Slots, p.Staged.Single().Slots));
     }
 
     [Fact]

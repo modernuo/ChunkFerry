@@ -174,8 +174,10 @@ chunkferry files remove <pattern>
 
 Subcommands `chunkferry files set-strategy`, `chunkferry files add` and `chunkferry files remove`. Listing a version's
 files is `status --files <version>`. Patterns are [`GlobPattern`s](#managed-rules); an invalid
-one is exit 2 `files.invalidPattern`. Strategies: `Delta`, `AlwaysCompressed`, `HashCheck` (`Delete` entries come
-only from `build`).
+one is exit 2 `files.invalidPattern`. Strategies: `Delta` (the default: updated whenever it differs), `CreateOnly`
+(installed once, then never changed) and `UpdateIfNotModified` (updated only while the player has not edited it).
+`AlwaysCompressed` and `HashCheck` are still accepted and do the same as `Delta`. `Delete` entries come only from
+`build`.
 
 - `set-strategy` changes the strategy of every matching file in one **built** version (default: the default channel's
   most recently built version). It rewrites that version's `manifest.json.zst` and drops its stale signature: `publish`

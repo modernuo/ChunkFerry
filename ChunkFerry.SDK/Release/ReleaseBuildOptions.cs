@@ -36,23 +36,12 @@ public sealed class ReleaseBuildOptions
     public long TargetBundleSize { get; init; } = 64L << 20;
     public int MaxConcurrency { get; init; } = Environment.ProcessorCount;
 
-    /// <summary>Files smaller than this get <see cref="UpdateStrategy.HashCheck"/> instead of Delta.</summary>
-    public long MinDeltaSize { get; init; } = 64 * 1024;
-
     /// <summary>
     /// Asks for the <see cref="ContentBoundaries"/> of a file (release path, size in bytes): the ascending offsets where its
     /// pieces start, or null to cut it as usual. Supplied boundaries win over format plugins. Called in parallel. Offsets
     /// that do not fit the file fail the build.
     /// </summary>
     public Func<string, long, IReadOnlyList<long>?>? Boundaries { get; init; }
-
-    /// <summary>Compressed media where delta is useless (strategy AlwaysCompressed).</summary>
-    public IReadOnlySet<string> CompressedMediaExtensions { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ".mp3", ".ogg", ".mp4", ".webm", ".m4a", ".aac",
-        ".jpg", ".jpeg", ".png", ".webp", ".gif",
-        ".zip", ".gz", ".bz2", ".xz", ".zst"
-    };
 
     /// <summary>
     /// <see cref="GlobPattern"/>s (relative '/' paths, case-insensitive; a pattern without '/' matches at any depth)
@@ -71,7 +60,7 @@ public sealed class ReleaseBuildOptions
 
     /// <summary>
     /// <see cref="GlobPattern"/>s; the first matching one wins and marks the file as a strategy override. Precedence:
-    /// override &gt; the deciding managed rule's strategy &gt; the default (size and extension based).
+    /// override &gt; the deciding managed rule's strategy &gt; <see cref="UpdateStrategy.Delta"/>.
     /// </summary>
     public IReadOnlyList<(string Pattern, UpdateStrategy Strategy)> StrategyOverrides { get; init; } = [];
 
