@@ -256,8 +256,9 @@ var options = new PatchClientOptions
 };
 using var client = new ChunkFerryClient(storage, options); // storage rooted at the channel URL
 
-// Reads channel.json (checked against channel.json.sig), then loads the current release (checked against
-// manifest.json.zst.sig and the manifest SHA-256 channel.json names). PatchAsync refuses a replayed older channel.json.
+// Reads channel.json (checked against channel.json.sig), then loads the current release: with an update
+// pack, rebuilt from the installed one and checked against the SHA-256 in channel.json; else manifest.json.zst, checked against
+// its .sig and the SHA-256 in channel.json. PatchAsync refuses a replayed older channel.json.
 var release = await client.GetUpdateAsync(installDir, ct);
 await client.PatchAsync(installRoot, release, progress, ct);
 ```
@@ -300,8 +301,8 @@ Clients trust a fixed list of keys, so rotation goes through a period where both
 1. Generate key B: `chunkferry keygen --out release-b.key`.
 2. Ship launcher builds that trust both A and B.
 3. Publish with both keys, so every `.sig` carries an entry from A and one from B. Old launchers that trust only A
-   still verify through A's entry, and new launchers verify through either. A's signature over the same bytes is
-   what endorses B.
+   still verify through A's entry, and new launchers verify through either. The two signatures are independent: A does not vouch
+   for B, a launcher trusts B only because you built B's public key into it.
    - **With `publish`:** keep A as `keyPath`, add B to `additionalKeyPaths`, and add B's public key to
      `trustedKeyPaths` if you list trusted keys. Every publish from then on signs `manifest.json.zst` and `channel.json`
      with both keys. Do not use `sign --add` for published releases: `publish` re-signs with the workspace keys and

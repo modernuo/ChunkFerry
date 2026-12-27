@@ -20,9 +20,10 @@ untrusted input harm the machine running ChunkFerry. In particular:
   or channel file that was not signed by one of those keys, or installing bytes the signed manifest does not describe.
 - **Path traversal and containment:** a manifest, journal or container making the SDK or CLI read, write or delete
   outside the install folder or outside the release's managed set, including through symbolic links or junctions.
-- **Replay:** a client accepting a signed release, channel file or journal in a way the docs say it refuses. Rollback
-  to an older signed `channel.json` and channel substitution under one key are known and documented in the
-  [threat model](docs/signing-and-keys.md#threat-model) and are planned after 1.0.
+- **Replay:** a client accepting a signed release, channel file or journal in a way the docs say it refuses: an older
+  `channel.json` of the channel it was updated from, one below the launcher's `MinimumChannelSequence`, or another
+  channel's when `ExpectedChannelId` is set. What these checks do not cover, such as a new install without a minimum, is
+  in the [threat model](docs/signing-and-keys.md#threat-model).
 - **Parser denial of service:** a manifest, signature, chunk table, bundle or game container (UOP, client pack) that
   makes ChunkFerry allocate unbounded memory, hang, or crash instead of failing with an error.
 

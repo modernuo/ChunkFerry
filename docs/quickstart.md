@@ -327,8 +327,8 @@ Files that earlier `beta` versions have and the promoted version does not are de
 
 ## Go back to an earlier version
 
-Versions only go forward: an install never moves to an older release. To take back a bad `1.0.1`, publish the files of
-`1.0.0` again as a new version:
+Versions only go forward: an install that updates from your channel refuses an older `channel.json` and any other version
+picked by number. To take back a bad `1.0.1`, publish the files of `1.0.0` again as a new version:
 
 ```
 C:\work\shard> chunkferry republish 1.0.0 --as 1.0.2 --target dir:../cdn
