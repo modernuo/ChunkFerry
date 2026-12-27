@@ -134,6 +134,23 @@ public class ReleaseValidatorTests
         Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(m));
     }
 
+    [Theory]
+    [InlineData("caf\u00E9.dat", "cafe\u0301.dat")]
+    [InlineData("CAF\u00C9.dat", "cafe\u0301.dat")]
+    [InlineData("\uD55C.dat", "\u1112\u1161\u11AB.dat")] // Hangul
+    [InlineData("q\u0323\u0307", "q\u0307\u0323")] // the same marks in another order
+    [InlineData("caf\u00E9", "cafe\u0301/x")] // a file and a directory
+    public void Rejects_PathsThatDifferOnlyInUnicodeNormalization(string first, string second)
+    {
+        var m = Manifest([File(first, 0), File(second, 0)]);
+        Assert.Throws<UnsafeManifestPathException>(() => ManifestPath.ValidateAll(m));
+        Assert.Throws<InvalidReleaseException>(() => ReleaseValidator.Validate(m));
+    }
+
+    [Fact]
+    public void Accepts_DecomposedNames() => ManifestPath.ValidateAll(Manifest(
+        [File("cafe\u0301.dat", 0), File("cafe.dat", 0), File("e\u0301/a", 0), File("e\u0301/b", 0), File("\u1112\u1161", 0)]));
+
     [Fact]
     public void Accepts_SiblingsSharingAPrefix() =>
         ManifestPath.ValidateAll(Manifest([File("a", 0), File("ab/c", 0), File("a.bin", 0), File("a.d/x", 0)]));

@@ -123,7 +123,7 @@ outside it, except its own `.chunkferry/` directory. It deletes only tombstoned 
 (tombstones carry forward, so version jumps still remove dropped files) and files that block a new managed path
 that this install previously managed, and either only while its content is exactly what the client installed: a file
 the player edited or added is never deleted. Every path goes through `ManifestPath` validation; one bad path rejects the
-whole manifest.
+whole manifest, and so do two paths that differ only in letter case or Unicode normalization (`ManifestPath.PortableComparer`).
 
 ### Format plugins
 

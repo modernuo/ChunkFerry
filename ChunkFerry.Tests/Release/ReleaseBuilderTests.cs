@@ -454,6 +454,7 @@ public sealed class ReleaseBuilderTests : IDisposable
         var ex = Assert.Throws<InvalidOperationException>(() => ReleaseBuilder.CheckCaseCollisions(["Data/Art.uop", "data/art.uop"]));
         Assert.Contains("Data/Art.uop", ex.Message);
         Assert.Contains("data/art.uop", ex.Message);
+        Assert.Throws<InvalidOperationException>(() => ReleaseBuilder.CheckCaseCollisions(["caf\u00E9.dat", "cafe\u0301.dat"]));
         ReleaseBuilder.CheckCaseCollisions(["a.bin", "b.bin"]);
     }
 

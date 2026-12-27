@@ -354,6 +354,7 @@ static ChunkFerry.Common.Hashing.Hash256.FromHexString(string! hex) -> ChunkFerr
 static ChunkFerry.Common.Hashing.Hash256.operator !=(ChunkFerry.Common.Hashing.Hash256 left, ChunkFerry.Common.Hashing.Hash256 right) -> bool
 static ChunkFerry.Common.Hashing.Hash256.operator ==(ChunkFerry.Common.Hashing.Hash256 left, ChunkFerry.Common.Hashing.Hash256 right) -> bool
 static ChunkFerry.Common.Manifest.ManifestPath.IsValid(string? relativePath, out string? reason) -> bool
+static ChunkFerry.Common.Manifest.ManifestPath.PortableComparer.get -> System.Collections.Generic.IEqualityComparer<string!>!
 static ChunkFerry.Common.Manifest.ManifestPath.Resolve(string! installRoot, string! relativePath) -> string!
 static ChunkFerry.Common.Manifest.ManifestPath.ValidateAll(ChunkFerry.Common.Release.ReleaseManifest! manifest) -> void
 static ChunkFerry.Common.Release.BundleRef.operator !=(ChunkFerry.Common.Release.BundleRef? left, ChunkFerry.Common.Release.BundleRef? right) -> bool

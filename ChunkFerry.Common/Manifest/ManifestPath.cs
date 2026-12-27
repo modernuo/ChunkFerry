@@ -24,6 +24,26 @@ public static class ManifestPath
     /// <summary>The longest path accepted, in characters.</summary>
     public const int MaxLength = 1024;
 
+    /// <summary>
+    /// Compares paths as the least strict file system would: equal when they differ only in letter case or in Unicode
+    /// normalization (macOS sees a composed and a decomposed accent as the same name).
+    /// </summary>
+    public static IEqualityComparer<string> PortableComparer { get; } = new PortablePathComparer();
+
+    private sealed class PortablePathComparer : IEqualityComparer<string>
+    {
+        public bool Equals(string? x, string? y) =>
+            x is null || y is null ? x is null && y is null
+                : string.Equals(Key(x), Key(y), StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode(string path) =>
+            string.GetHashCode(Key(path), StringComparison.OrdinalIgnoreCase);
+
+        // Upper case first: a few letters (U+1E9B) are case variants only while they are composed.
+        private static string Key(string path) =>
+            System.Text.Ascii.IsValid(path) ? path : UnicodeDecomposition.Decompose(path.ToUpperInvariant());
+    }
+
     private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
@@ -108,23 +128,23 @@ public static class ManifestPath
     }
 
     /// <summary>
-    /// Validates every file path in a release manifest and rejects case-insensitive duplicates.
+    /// Validates every file path in a release manifest and rejects duplicates (<see cref="PortableComparer"/>).
     /// </summary>
     /// <exception cref="UnsafeManifestPathException">The first offending path.</exception>
     public static void ValidateAll(Release.ReleaseManifest manifest)
     {
-        var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new Dictionary<string, string>(PortableComparer);
         foreach (var file in manifest.Files)
         {
             if (!IsValid(file.Path, out var reason))
                 throw new UnsafeManifestPathException(file.Path, reason!);
             if (!seen.TryAdd(file.Path, file.Path))
                 throw new UnsafeManifestPathException(file.Path,
-                    $"duplicate path (case-insensitive match with '{seen[file.Path]}')");
+                    $"duplicate path (it differs from '{seen[file.Path]}' only in letter case or Unicode normalization, if at all)");
         }
 
         // A path cannot be both a file and a directory (e.g. 'a' alongside 'a/b'), in any case combination.
-        var directories = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var directories = new Dictionary<string, string>(PortableComparer);
         foreach (var file in manifest.Files)
         {
             for (var slash = file.Path.IndexOf('/'); slash >= 0; slash = file.Path.IndexOf('/', slash + 1))
