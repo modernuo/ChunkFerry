@@ -27,7 +27,8 @@ public static class PatchWarningCodes
     /// </summary>
     public const string DroppedFileKept = "dropped-file-kept";
 
-    /// <summary>A <c>CreateOnly</c> or <c>UpdateIfNotModified</c> file was created or edited while the update ran, so it was kept.</summary>
+    /// <summary>A <c>CreateOnly</c> or <c>UpdateIfNotModified</c> file was created or edited while the update ran, or
+    /// between an interrupted commit and the run that finished it, so it was kept.</summary>
     public const string ChangedDuringUpdate = "changed-during-update";
 
     /// <summary>

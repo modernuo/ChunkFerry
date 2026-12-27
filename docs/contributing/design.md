@@ -146,7 +146,8 @@ Plugins only pay off if the pack converter (in ClassicUO, not this repository) k
 
 Downloads stage under `.chunkferry/staging/` on the install volume. Before the first rename, a commit journal lists
 every pending `(staged → final)` move; on start a present journal is replayed to completion before anything else
-reads the install. A disk-space preflight runs before downloading. Network requests retry with exponential backoff
+reads the install. For a file the player may edit (`CreateOnly`, `UpdateIfNotModified`) the journal also records what was
+on disk, so the replay keeps a file that was edited or created after the crash. A disk-space preflight runs before downloading. Network requests retry with exponential backoff
 and jitter, and verified staged chunks survive a crash or cancellation, so a re-run resumes.
 
 ### Platform and dependencies

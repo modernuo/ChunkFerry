@@ -261,13 +261,14 @@ internal sealed class PatchEngine
         progress?.Report(counters.Snapshot(PatchEnginePhase.Committing));
         // A file held open by the game would stop the commit half-way: refuse now, while nothing has changed.
         FilesInUseProbe.EnsureNotInUse(root, plan.Staged.Select(f => f.File.Path).Concat(plan.Deletes));
-        plan = KeepChangedPlayerFiles(root, plan, state, restoreModified, cache, warnings);
+        plan = KeepChangedPlayerFiles(root, plan, state, restoreModified, cache, warnings, out var replaced);
         DiskSpace.EnsureTargetPathsUsable(root, plan);
         var journal = new CommitJournal(
             CommitJournal.CurrentSchema,
             release.Manifest.Version,
             release.ManifestSha256,
-            plan.Staged.Select(f => new JournalMove(staging.GetStagedRelativePath(f.FileIndex), f.File.Path, f.File.Sha256)).ToList(),
+            plan.Staged.Select(f => new JournalMove(staging.GetStagedRelativePath(f.FileIndex), f.File.Path, f.File.Sha256,
+                replaced.GetValueOrDefault(f.File.Path))).ToList(),
             plan.Deletes,
             InstallStateTransition.Next(state, release, plan.Decisions, _options.Time.GetUtcNow().UtcDateTime),
             release.Manifest.Managed);
@@ -584,10 +585,12 @@ internal sealed class PatchEngine
     /// may come from the cache. A <c>CreateOnly</c> file that now exists, an <c>UpdateIfNotModified</c> file that no longer
     /// matches its base hash and a file to delete that no longer matches what was installed are taken out of the plan.
     /// </summary>
+    /// <param name="replaced"><see cref="JournalMove.Replaces"/> of the player files still in the plan, by path.</param>
     private static PatchPlan KeepChangedPlayerFiles(string root, PatchPlan plan, InstallState state, bool restoreModified,
-        ChunkCache cache, List<PatchWarning> warnings)
+        ChunkCache cache, List<PatchWarning> warnings, out Dictionary<string, string> replaced)
     {
         var kept = new Dictionary<string, FileDecision>(StringComparer.Ordinal);
+        replaced = new Dictionary<string, string>(StringComparer.Ordinal);
 
         bool Exists(string path, out string full)
         {
@@ -595,10 +598,10 @@ internal sealed class PatchEngine
             return !InstallPathGuard.IsLinkOrUnderLink(root, path) && File.Exists(full);
         }
 
-        bool Matches(string full, string hash)
+        string? Hash(string full)
         {
-            try { return FileHash.Matches(full, hash); }
-            catch (UnauthorizedAccessException) { return false; } // unreadable: it cannot be shown to be ours
+            try { return FileHash.Compute(full); }
+            catch (UnauthorizedAccessException) { return null; } // unreadable: it cannot be shown to be ours
         }
 
         void Keep(string path, FileDecision decision, string message, string code)
@@ -610,24 +613,33 @@ internal sealed class PatchEngine
 
         foreach (var file in plan.Staged.Select(f => f.File))
         {
-            if (file.Strategy == UpdateStrategy.CreateOnly)
+            if (file.Strategy is not (UpdateStrategy.CreateOnly or UpdateStrategy.UpdateIfNotModified)) continue;
+            if (!Exists(file.Path, out var full))
             {
-                if (Exists(file.Path, out _))
-                    Keep(file.Path, FileDecision.SkipCreateOnly, $"Kept '{file.Path}': it was created during the update.",
+                // A link is replaced as before; recovery could not tell it from one the player made.
+                if (!InstallPathGuard.IsLinkOrUnderLink(root, file.Path)) replaced[file.Path] = JournalMove.Absent;
+            }
+            else if (file.Strategy == UpdateStrategy.CreateOnly)
+            {
+                Keep(file.Path, FileDecision.SkipCreateOnly, $"Kept '{file.Path}': it was created during the update.",
                         PatchWarningCodes.ChangedDuringUpdate);
             }
-            else if (file.Strategy == UpdateStrategy.UpdateIfNotModified && !restoreModified && Exists(file.Path, out var full))
+            else
             {
-                if (PatchPlanner.TryGetBaseHash(state, file, out var baseHash) && Matches(full, baseHash.ToString())) continue;
-                if (Matches(full, file.Sha256)) continue;
-                Keep(file.Path, FileDecision.SkipLocallyModified, $"Kept '{file.Path}': it was modified during the update.",
-                    PatchWarningCodes.ChangedDuringUpdate);
+                var hash = Hash(full);
+                var ours = restoreModified || hash is not null && (FileHash.Same(hash, file.Sha256)
+                    || PatchPlanner.TryGetBaseHash(state, file, out var baseHash) && FileHash.Same(hash, baseHash.ToString()));
+                if (!ours)
+                    Keep(file.Path, FileDecision.SkipLocallyModified, $"Kept '{file.Path}': it was modified during the update.",
+                        PatchWarningCodes.ChangedDuringUpdate);
+                else if (hash is not null)
+                    replaced[file.Path] = hash;
             }
         }
         foreach (var path in plan.Deletes)
         {
             if (!Exists(path, out var full)) continue;
-            if (state.OriginalHashes.TryGetValue(path, out var installed) && Matches(full, installed)) continue;
+            if (state.OriginalHashes.TryGetValue(path, out var installed) && Hash(full) is { } hash && FileHash.Same(hash, installed)) continue;
             Keep(path, FileDecision.SkipLocallyModified, $"Kept '{path}': the release no longer has it, but it was modified locally.",
                 PatchWarningCodes.DroppedFileKept);
         }
