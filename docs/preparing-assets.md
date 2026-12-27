@@ -56,6 +56,7 @@ compressed too.
 
 - Start low, then raise the setting until you see damage, and go one step back.
 - Use a lower setting for normal maps; errors show in the lighting.
+- Changing the setting later changes every texture, so choose it before your first release.
 - Look at textures in the game, on smooth gradients, skin, sky and text, not only at a dB number.
 
 ## 2D art, pixel art and UI
@@ -120,7 +121,9 @@ Names are from the engines' documentation in December 2026. Look for them in you
 - **Sound:** [Vorbis for music and longer sounds, ADPCM for short noisy ones](https://docs.unity.com/en-us/engine/6000.0/manual/audio/reference/class-audio-clip),
   and *Force To Mono* where stereo adds nothing.
 - **Models:** [*Mesh Compression*](https://docs.unity.com/en-us/engine/6000.6/manual/analysis/graphics-performance-profiling/compressing-mesh-data-optimization/configure-mesh-compression)
-  makes files smaller, not memory use. It can add visible errors and loading time. For animation use *Optimal* or *Keyframe Reduction*.
+  makes files smaller; look at your models afterwards. For animation,
+  [*Anim. Compression*](https://docs.unity.com/en-us/engine/6000.0/manual/assets-and-media/asset-types/models/importing/class-animation-clip)
+  *Optimal* lets Unity choose the method.
 - **Player build:** on Windows, macOS and Linux the [*Compression Method*](https://docs.unity.com/en-us/engine/6000.6/manual/building-and-publishing/build-settings/build-profiles-reference)
   *Default* means no compression. Use **LZ4HC** for a smaller game on disk. It compresses blocks of 128 KB, not single assets,
   so data that moves changes the blocks after it. Put content that changes often in its own asset bundles.
