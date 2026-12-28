@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1210 548" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">Download size of one update. OpenRA: whole game zipped 73.2 MB, changed files zipped 35.6 MB, ChunkFerry 4.6 MB; Endless Sky: whole game zipped 354 MB, changed files zipped 6.4 MB, ChunkFerry 0.5 MB; YARG: whole game zipped 119 MB, changed files zipped 108 MB, ChunkFerry 32.0 MB.</title>
+<rect width="1210" height="548" rx="16" fill="#f3faf9"/>
+<text x="56" y="66" font-size="28" font-weight="800" fill="#08333b">OpenRA</text><text x="56" y="94" font-size="19" fill="#08333b">two playtests, October 2026</text>
+<path fill="#8fc0c1" d="M520 42h616.0q4 0 4 4v16q0 4 -4 4h-616.0z"/><text x="506" y="61" font-size="19" text-anchor="end" fill="#08333b">Whole game, zipped</text><text x="1128" y="61" font-size="19" font-weight="700" text-anchor="end" fill="#08333b">73.2 MB</text>
+<path fill="#8fc0c1" d="M520 86h297.7q4 0 4 4v16q0 4 -4 4h-297.7z"/><text x="506" y="105" font-size="19" text-anchor="end" fill="#08333b">Changed files, zipped</text><text x="834" y="105" font-size="19" font-weight="700" fill="#08333b">35.6 MB</text>
+<path fill="#ff6b35" d="M520 130h35.2q4 0 4 4v16q0 4 -4 4h-35.2z"/><text x="506" y="149" font-size="19" text-anchor="end" fill="#08333b" font-weight="800">ChunkFerry</text><text x="571" y="149" font-size="19" font-weight="700" fill="#08333b">4.6 MB</text>
+<path stroke="#cfe5e4" stroke-width="2" d="M56 192h1098"/>
+<text x="56" y="242" font-size="28" font-weight="800" fill="#08333b">Endless Sky</text><text x="56" y="270" font-size="19" fill="#08333b">0.11.3 to 0.11.4</text>
+<path fill="#8fc0c1" d="M520 218h616.0q4 0 4 4v16q0 4 -4 4h-616.0z"/><text x="506" y="237" font-size="19" text-anchor="end" fill="#08333b">Whole game, zipped</text><text x="1128" y="237" font-size="19" font-weight="700" text-anchor="end" fill="#08333b">354 MB</text>
+<path fill="#8fc0c1" d="M520 262h7.3q4 0 4 4v16q0 4 -4 4h-7.3z"/><text x="506" y="281" font-size="19" text-anchor="end" fill="#08333b">Changed files, zipped</text><text x="543" y="281" font-size="19" font-weight="700" fill="#08333b">6.4 MB</text>
+<path fill="#ff6b35" d="M520 306h3.0q3.0 0 3.0 3.0v18.0q0 3.0 -3.0 3.0h-3.0z"/><text x="506" y="325" font-size="19" text-anchor="end" fill="#08333b" font-weight="800">ChunkFerry</text><text x="538" y="325" font-size="19" font-weight="700" fill="#08333b">0.5 MB</text>
+<path stroke="#cfe5e4" stroke-width="2" d="M56 368h1098"/>
+<text x="56" y="418" font-size="28" font-weight="800" fill="#08333b">YARG</text><text x="56" y="446" font-size="19" fill="#08333b">0.14.0 to 0.15.0, new engine</text>
+<path fill="#8fc0c1" d="M520 394h616.0q4 0 4 4v16q0 4 -4 4h-616.0z"/><text x="506" y="413" font-size="19" text-anchor="end" fill="#08333b">Whole game, zipped</text><text x="1128" y="413" font-size="19" font-weight="700" text-anchor="end" fill="#08333b">119 MB</text>
+<path fill="#8fc0c1" d="M520 438h556.9q4 0 4 4v16q0 4 -4 4h-556.9z"/><text x="506" y="457" font-size="19" text-anchor="end" fill="#08333b">Changed files, zipped</text><text x="1069" y="457" font-size="19" font-weight="700" text-anchor="end" fill="#08333b">108 MB</text>
+<path fill="#ff6b35" d="M520 482h162.8q4 0 4 4v16q0 4 -4 4h-162.8z"/><text x="506" y="501" font-size="19" text-anchor="end" fill="#08333b" font-weight="800">ChunkFerry</text><text x="699" y="501" font-size="19" font-weight="700" fill="#08333b">32.0 MB</text>
+</svg>

@@ -61,16 +61,18 @@ public sealed partial class LauncherSnippetCompileTests
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, [.. problems, "", snippet]));
     }
 
-    /// <summary>The usage block of ChunkFerry.SDK's package README compiles against the real SDK, warning-free.</summary>
-    [Fact]
-    public void SdkPackageReadme_Snippet_CompilesWithoutWarnings()
+    /// <summary>The code examples of the root README and ChunkFerry.SDK's package README compile against the real SDK, warning-free.</summary>
+    [Theory]
+    [InlineData("README.md", "ExpectedChannelId")]
+    [InlineData("ChunkFerry.SDK/README.md", "RequireSignature = true")]
+    public void Readme_Snippet_CompilesWithoutWarnings(string path, string contains)
     {
-        var readme = File.ReadAllText(Path.Combine(CommandSurfaceTests.RepoRoot(), "ChunkFerry.SDK", "README.md")).ReplaceLineEndings("\n");
+        var readme = File.ReadAllText(Path.Combine(CommandSurfaceTests.RepoRoot(), path)).ReplaceLineEndings("\n");
         var match = Regex.Match(readme, "```csharp\n(?<code>.*?)```", RegexOptions.Singleline);
-        Assert.True(match.Success, "ChunkFerry.SDK/README.md has no csharp block.");
+        Assert.True(match.Success, $"{path} has no csharp block.");
         var snippet = match.Groups["code"].Value;
         Assert.Contains("GetUpdateAsync", snippet);
-        Assert.Contains("RequireSignature = true", snippet);
+        Assert.Contains(contains, snippet);
         Assert.Contains("TrustedKeys", snippet);
 
         var ct = TestContext.Current.CancellationToken;
