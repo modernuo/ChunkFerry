@@ -147,6 +147,77 @@ public sealed class LayoutChangeTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Data/a.bin", "data", true)]
+    [InlineData("Assets/Data/a.bin", "assets/data", false)]
+    public async Task VersionSkip_DirectoryToFile_DifferentCaseOnSameDirectory_Converges(string old, string target, bool channel)
+    {
+        await BuildThreeAsync("exact", old, target, Content);
+        if (channel) await PatchFromChannel("1.0.0", 1);
+        else await Patch("1.0.0");
+        if (!Directory.Exists(Full(target))) Assert.Skip("The two names are distinct on this file system.");
+
+        // A channel already plans the omitted file's deletion. A numbered release must discover the blocker.
+        var result = channel ? await PatchFromChannel("3.0.0", 3) : await Patch("3.0.0");
+
+        Assert.Equal(1, result.FilesDeleted);
+        Assert.Equal(Content, File.ReadAllBytes(Full(target)));
+        Assert.Equal(Keep, File.ReadAllBytes(Full("keep.bin")));
+        Assert.DoesNotContain(old, (await InstallState.LoadAsync(Install, Ct)).State.ManagedFiles);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VersionSkip_DirectoryToFile_ManyDistinctSubdirectories_Converges(bool channel)
+    {
+        _fx.Tree.Add("keep.bin", Keep);
+        for (int i = 0; i < 40; i++) _fx.Tree.Add($"Data/{i}/sub/item", TestTrees.Random(256, i));
+        var v1 = await _fx.BuildAsync("1.0.0");
+        Directory.Delete(Source("Data"), recursive: true);
+        var v2 = await _fx.BuildAsync("2.0.0", previous: v1.Manifest);
+        _fx.Tree.Add("Data", Content);
+        await _fx.BuildAsync("3.0.0", previous: v2.Manifest);
+        if (channel) await PatchFromChannel("1.0.0", 1);
+        else await Patch("1.0.0");
+
+        var result = channel ? await PatchFromChannel("3.0.0", 3) : await Patch("3.0.0");
+
+        Assert.Equal(40, result.FilesDeleted);
+        Assert.Equal(Content, File.ReadAllBytes(Full("Data")));
+        Assert.Equal(Keep, File.ReadAllBytes(Full("keep.bin")));
+    }
+
+    [Fact]
+    public async Task VersionSkip_DirectoryToFile_ModifiedChild_ConflictsNothingChanged()
+    {
+        await BuildThreeAsync("exact", "Data/a.bin", "Data");
+        await PatchFromChannel("1.0.0", 1);
+        File.WriteAllText(Full("Data/a.bin"), "player");
+
+        await Assert.ThrowsAsync<InstallPathConflictException>(() => PatchFromChannel("3.0.0", 3));
+
+        Assert.Equal("player", File.ReadAllText(Full("Data/a.bin")));
+        Assert.False(File.Exists(InstallLayout.JournalPath(Install)));
+        Assert.Equal("1.0.0", (await InstallState.LoadAsync(Install, Ct)).State.Version);
+    }
+
+    [Fact]
+    public async Task VersionSkip_DirectoryToFile_CaseSensitiveDisk_DistinctDirectoryBlocks()
+    {
+        NeedCaseSensitiveInstall();
+        await BuildThreeAsync("exact", "Data/a.bin", "data");
+        await PatchFromChannel("1.0.0", 1);
+        Directory.CreateDirectory(Full("data"));
+        File.WriteAllBytes(Full("data/a.bin"), Content); // same bytes and leaf name, different directory
+
+        await Assert.ThrowsAsync<InstallPathConflictException>(() => PatchFromChannel("3.0.0", 3));
+
+        Assert.Equal(["Data/a.bin", "data/a.bin", "keep.bin"], InstalledFiles());
+        Assert.False(File.Exists(InstallLayout.JournalPath(Install)));
+        Assert.Equal("1.0.0", (await InstallState.LoadAsync(Install, Ct)).State.Version);
+    }
+
+    [Theory]
     [InlineData("exact")]
     [InlineData("rules")]
     public async Task VersionSkip_DirectoryToFile_PlayerFileInside_ConflictsNothingChanged(string mode)
@@ -311,7 +382,7 @@ public sealed class LayoutChangeTests : IDisposable
         if (playersFile) Assert.Equal("player", File.ReadAllText(Full("A")));
     }
 
-    private async Task PatchFromChannel(string version, long sequence) =>
+    private async Task<PatchResult> PatchFromChannel(string version, long sequence) =>
         await Engine().PatchAsync(Install, await Load(version) with { ChannelId = "prod", ChannelSequence = sequence }, null, Ct);
 
     [Theory]

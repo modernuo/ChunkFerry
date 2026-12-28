@@ -192,6 +192,7 @@ public sealed partial class WorkspaceService
 
         var deleted = new List<CleanedVersion>();
         var kept = new List<CleanedVersion>();
+        var warnings = new List<ServiceWarning>();
         long freed = 0;
         foreach (var (version, metadata, _) in versions.OrderByDescending(v => v.At).ThenByDescending(v => v.Version, StringComparer.Ordinal)
                      .Skip(r.Keep).Reverse())
@@ -203,6 +204,17 @@ public sealed partial class WorkspaceService
             if (metadata is null || CleanupProtected.Contains(metadata.Status) || live.Contains(version) || BuildLock.IsLocked(path))
             {
                 kept.Add(entry);
+                continue;
+            }
+
+            // Older workspaces can republish these files locally but cannot verify a remote replacement.
+            var publication = state?.Published(version);
+            if ((publication is not null || metadata.Publish?.PublishedAt is not null)
+                && string.IsNullOrEmpty(publication?.ManifestSha256))
+            {
+                kept.Add(entry);
+                warnings.Add(new ServiceWarning("versions.noManifestDigest",
+                    $"Kept {channel}/{version}. Its published manifest digest is missing. Back up this folder for republish.", path));
                 continue;
             }
 
@@ -218,6 +230,7 @@ public sealed partial class WorkspaceService
                         $"Could not delete {path}: {ex.Message}") with
                     {
                         Data = new VersionsCleanupResult(channel!, r.Keep, false, deleted, kept, freed),
+                        Warnings = warnings,
                     };
                 }
             }
@@ -226,7 +239,7 @@ public sealed partial class WorkspaceService
             freed += entry.Bytes;
         }
 
-        return ServiceResult<VersionsCleanupResult>.Success(new VersionsCleanupResult(channel!, r.Keep, r.DryRun, deleted, kept, freed));
+        return ServiceResult<VersionsCleanupResult>.Success(new VersionsCleanupResult(channel!, r.Keep, r.DryRun, deleted, kept, freed), [.. warnings]);
     }
 
     private static (string? Channel, ServiceResult<T>? Error) ResolveChannel<T>(WorkspaceManager manager, WorkspaceConfig config, string? channel)

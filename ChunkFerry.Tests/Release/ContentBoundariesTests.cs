@@ -48,6 +48,34 @@ public sealed class ContentBoundariesTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangingBoundariesWithoutChangingBytes_ReusesAllPiecesOnNextUpdate(bool previouslyCut)
+    {
+        const string path = "art.bin";
+        var order = Enumerable.Range(0, 100);
+        _fx.Tree.Add(path, Pieces(order, 0, 700));
+        await BuildAsync("1.0.0", (_, size) => previouslyCut ? ContentBoundaries.FixedSize(size, 500) : null);
+        await BuildAsync("1.0.1", (_, size) => ContentBoundaries.FixedSize(size, 700));
+        var shuffled = Pieces(order.Reverse(), 0, 700);
+        _fx.Tree.Add(path, shuffled);
+        await BuildAsync("1.0.2", (_, size) => ContentBoundaries.FixedSize(size, 700));
+
+        using var client = new ChunkFerryClient(_fx.Storage, new PatchClientOptions { RequireSignature = false, Retry = EngineScenario.NoDelayRetry });
+        var install = Path.Combine(_fx.Tree.Root, "install");
+        await client.PatchAsync(install, await client.GetReleaseAsync("1.0.0", ct: Ct), ct: Ct);
+        // Ensure the next run saves the cache entry, outside the two-second timestamp window.
+        File.SetLastWriteTimeUtc(Path.Combine(install, path), DateTime.UtcNow.AddDays(-1));
+        var unchanged = await client.PatchAsync(install, await client.GetReleaseAsync("1.0.1", ct: Ct), ct: Ct);
+        Assert.Equal(0, unchanged.FilesCommitted);
+
+        var result = await client.PatchAsync(install, await client.GetReleaseAsync("1.0.2", ct: Ct), ct: Ct);
+        Assert.Equal(0, result.BytesDownloaded);
+        Assert.Equal(shuffled.Length, result.BytesFromLocal);
+        Assert.Equal(shuffled, File.ReadAllBytes(Path.Combine(install, path)));
+    }
+
+    [Theory]
     [InlineData(new long[] { 0, 5, 5 })]
     [InlineData(new long[] { 9, 3 })]
     [InlineData(new long[] { 0, 100 })]

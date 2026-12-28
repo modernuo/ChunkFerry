@@ -13,6 +13,17 @@ types are not covered, and the `chunkferry` CLI's assemblies are an application,
 
 ## [Unreleased]
 
+### Fixed
+
+- Patch and repair throw `PatchIncompleteException` (CLI `install.incomplete`) when a staged replacement
+  is lost during commit. A locked obsolete file no longer drops out of the install record before it can be checked.
+- Updates reuse local chunks after a boundary-only change and handle managed directory-to-file transitions
+  across skipped releases. Scan and repair include obsolete spellings removed after a rename.
+- Promotion preserves published version names even after local cleanup. Cleanup keeps legacy release folders
+  needed for republishing. Publish retries explain how to keep the original target and signing options.
+- Quickstart remembers the source when given workspace settings. Builds record the actual CLI version.
+- The CLI's legacy workspace reader works with strict NativeAOT publishing.
+
 ## [1.0.0] - Unreleased
 
 The first release. ChunkFerry ships game client updates from any static CDN or bucket: players download only

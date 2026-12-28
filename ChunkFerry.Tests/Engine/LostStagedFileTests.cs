@@ -53,17 +53,45 @@ public sealed class LostStagedFileTests : IDisposable
             }
         });
 
-        var result = await Engine(scanner).PatchAsync(Install, second, null, Ct);
+        var complete = false;
+        var progress = new SyncProgress<PatchEngineProgress>(p =>
+        {
+            if (p.Phase == PatchEnginePhase.Complete) complete = true;
+        });
+        var error = await Assert.ThrowsAsync<PatchIncompleteException>(() => Engine(scanner).PatchAsync(Install, second, progress, Ct));
 
         Assert.Equal(1, removed);
-        Assert.Contains(result.Warnings, w => w.Path == Game);
-        Assert.Equal(0, result.FilesCommitted);
+        Assert.Equal([Game], error.Paths);
+        Assert.False(complete);
         Assert.Equal(Old, File.ReadAllBytes(GamePath));
         Assert.Null((await InstallState.LoadAsync(Install, Ct)).State.Version);
 
         await Engine().PatchAsync(Install, second, null, Ct);
         Assert.Equal(New, File.ReadAllBytes(GamePath));
         Assert.Equal("2.0.0", (await InstallState.LoadAsync(Install, Ct)).State.Version);
+    }
+
+    [Fact]
+    public async Task Repair_LosesOneOfTwoFiles_ReportsFailureAndRetriesOnlyTheMissingFile()
+    {
+        Directory.CreateDirectory(Install);
+        _fx.Tree.Add("art.bin", Old);
+        var release = await BuildAsync("1.0.0", New, UpdateStrategy.Delta);
+        var scanner = new HookAt(FaultPoints.JournalWritten, 1, () =>
+        {
+            var parts = Directory.GetFiles(InstallLayout.StagingDir(Install), "*.part", SearchOption.AllDirectories);
+            File.Delete(parts.Single(p => File.ReadAllBytes(p).SequenceEqual(New)));
+        });
+
+        var error = await Assert.ThrowsAsync<PatchIncompleteException>(() => Engine(scanner).RepairAsync(Install, release, null, null, Ct));
+
+        Assert.Equal([Game], error.Paths);
+        Assert.Equal(Old, File.ReadAllBytes(Path.Combine(Install, "art.bin")));
+        Assert.False(File.Exists(GamePath));
+        Assert.Null((await InstallState.LoadAsync(Install, Ct)).State.Version);
+        var retry = await Engine().RepairAsync(Install, release, null, null, Ct);
+        Assert.Equal([Game], retry.Repaired);
+        Assert.Equal(New, File.ReadAllBytes(GamePath));
     }
 
     [Theory]

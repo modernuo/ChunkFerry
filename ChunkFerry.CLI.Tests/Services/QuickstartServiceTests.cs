@@ -208,7 +208,8 @@ public sealed class QuickstartServiceTests : IDisposable
         var publicBytes = File.ReadAllBytes(first.KeyPath + KeyService.PublicKeySuffix);
         var config = File.ReadAllBytes(WorkspaceManager.ForPath(Workspace).ConfigPath);
 
-        var again = await _service.RunAsync(Request(), null, Ct);
+        // A different --source on resume must not replace the default for future builds.
+        var again = await _service.RunAsync(Request(source: Source(Path.Combine(_root, "other"))), null, Ct);
 
         Assert.True(again.Ok, again.Error?.Message);
         Assert.Equal(ExitCodes.Success, again.ExitCode);

@@ -502,6 +502,22 @@ public sealed class ReleaseServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Publish_FailedStagingUpload_KeepsTheOriginalOptionsInTheRetryAdvice()
+    {
+        await InitAsync();
+        await BuildOkAsync("1.0.0");
+        _remote.FailOn = path => path.EndsWith("/manifest.json.zst", StringComparison.Ordinal)
+            ? new HttpRequestException("interrupted") : null;
+
+        var failed = await PublishAsync(Publish("1.0.0", target: PublishTarget.Parse("prod-cdn"), skipChannelJson: true));
+
+        Assert.Equal("publish.uploadFailed", failed.Error?.Code);
+        Assert.Contains("--skip-channel-json", failed.Error!.Hint);
+        Assert.Contains("--target", failed.Error.Hint);
+        Assert.DoesNotContain("objects already uploaded are skipped", failed.Error.Hint);
+    }
+
+    [Fact]
     public async Task Publish_AfterAFailedPublish_BarePublishResumesIt_NotAnOlderStagedVersion()
     {
         var workspace = await InitAsync();

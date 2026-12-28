@@ -38,6 +38,9 @@ internal sealed class LocalChunkIndex
 
     public bool TryGetFile(string path, out int fileId) => _byPath.TryGetValue(path, out fileId);
 
+    // An unreadable source can be skipped for chunk reuse, but it is not evidence that a file is gone.
+    public required IReadOnlyDictionary<string, Exception> ReadErrors { get; init; }
+
     public bool TryFind(Hash256 chunk, out LocalChunkRef where) => _chunks.TryGetValue(chunk, out where);
 
     /// <summary>Non-fatal problems while indexing (a format plugin that failed on a local file, which was then indexed plain).</summary>
@@ -121,7 +124,7 @@ internal sealed class LocalChunkIndex
 
         cache.Retain(kept);
         Report();
-        return new LocalChunkIndex(files, byPath, chunks) { Warnings = warnings };
+        return new LocalChunkIndex(files, byPath, chunks) { Warnings = warnings, ReadErrors = context.ReadErrors };
     }
 
     private sealed record Result(LocalFile File, CachedChunk[] Chunks, PatchWarning? Warning = null);
@@ -137,6 +140,7 @@ internal sealed class LocalChunkIndex
         public IChunker Chunker => chunker;
         public FormatRegistry Formats => formats;
         public ChunkCache Cache => cache;
+        public Dictionary<string, Exception> ReadErrors { get; } = new(StringComparer.Ordinal);
         public TimeProvider Time => time;
         public Func<IndexSource, long, int[]?>? Pieces => pieces;
         public long BytesHashed => Interlocked.Read(ref _bytesHashed);
@@ -158,7 +162,6 @@ internal sealed class LocalChunkIndex
             if (full is null) return null;
             var observed = cx.Time.GetUtcNow().UtcDateTime.Ticks;
             var info = new FileInfo(full);
-            if (!info.Exists) return null;
             var size = info.Length;
             var ticks = info.LastWriteTimeUtc.Ticks;
 
@@ -195,8 +198,13 @@ internal sealed class LocalChunkIndex
             var result = Index(cx, path, full, size, ticks, observed, null, ct, cacheResult: warning is null);
             return warning is null ? result : result with { Warning = warning };
         }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            lock (cx.ReadErrors) cx.ReadErrors[path] = ex;
             return null;
         }
     }
@@ -209,6 +217,15 @@ internal sealed class LocalChunkIndex
     {
         public string FormatId => ContentBoundaries.FormatId;
         public bool Detect(string relativePath, ReadOnlySpan<byte> head) => true;
+
+        // The same file bytes and format ID can span several releases with different supplied cuts.
+        public bool Matches(CachedChunk[] chunks)
+        {
+            if (chunks.Length != lengths.Length) return false;
+            for (var i = 0; i < lengths.Length; i++)
+                if (chunks[i].Length != lengths[i]) return false;
+            return true;
+        }
 
         public IEnumerable<ChunkBoundary> GetChunks(Stream file, ChunkingOptions options)
         {
@@ -252,7 +269,8 @@ internal sealed class LocalChunkIndex
         IFormatPlugin? plugin, CancellationToken ct, bool cacheResult = true)
     {
         var formatId = plugin?.FormatId ?? "";
-        if (cacheResult && cx.Cache.TryGet(path, size, ticks, formatId, out var hit))
+        if (cacheResult && cx.Cache.TryGet(path, size, ticks, formatId, out var hit)
+            && (plugin is not KnownPieces pieces || pieces.Matches(hit.Chunks)))
         {
             cx.AddCacheHit();
             return new Result(new LocalFile(path, full, size, hit.FileHash), hit.Chunks);
@@ -354,9 +372,7 @@ internal sealed class LocalChunkIndex
         foreach (var segment in relative.Split('/'))
         {
             current = Path.Combine(current, segment);
-            FileAttributes attrs;
-            try { attrs = File.GetAttributes(current); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+            var attrs = File.GetAttributes(current);
             if (InstallPathGuard.IsLink(current, attrs)) return null;
         }
         var full = Path.GetFullPath(current);

@@ -304,6 +304,51 @@ public sealed class PublishSafetyTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Promote_PreviouslyLiveName_PreservesPublicationAndAllowsRepublishUnderANewName(bool cleanup, bool force)
+    {
+        var manager = await InitSignedAsync("a.key");
+        await BuildAsync("1.0.0-beta.1", "beta", ("a.bin", Data(1)));
+        var promote = new PromoteRequest(Workspace, "1.0.0-beta.1", "beta", "prod", As: "1.0.0");
+        Assert.True((await _service.PromoteAsync(promote, Ct)).Ok);
+        await PublishAsync("1.0.0");
+        await BuildAsync("1.0.1", "prod", ("a.bin", Data(2)));
+        await PublishAsync("1.0.1");
+        var before = (await manager.LoadChannelStateAsync("prod", Ct))!;
+        var publication = before.Published("1.0.0")!;
+        Assert.NotNull(publication.ManifestSha256);
+        var pointer = _remote.Remote[Pointer];
+        var metadataPath = manager.GetVersionMetadataPath("prod", "1.0.0");
+        var original = File.ReadAllBytes(metadataPath);
+        if (cleanup)
+        {
+            var result = await new WorkspaceService().CleanupVersionsAsync(new VersionsCleanupRequest(Workspace, "prod", Keep: 1), Ct);
+            Assert.Equal("1.0.0", Assert.Single(result.Data!.Deleted).Version);
+        }
+
+        var refused = await _service.PromoteAsync(promote with { Force = force }, Ct);
+
+        Assert.Equal((ExitCodes.Failure, "promote.wasLive"), (refused.ExitCode, refused.Error?.Code));
+        Assert.Contains("--as", refused.Error!.Hint);
+        Assert.Equal(!cleanup, manager.VersionExists("prod", "1.0.0"));
+        if (!cleanup) Assert.Equal(original, File.ReadAllBytes(metadataPath));
+        Assert.Equal("publish.wasLive", (await TryPublishAsync("1.0.0", force: true)).Error?.Code);
+        var after = (await manager.LoadChannelStateAsync("prod", Ct))!;
+        Assert.Equal(before.ChannelJsonSequence, after.ChannelJsonSequence);
+        Assert.Equal(publication.PublishedAt, after.Published("1.0.0")?.PublishedAt);
+        Assert.Equal(publication.ManifestSha256, after.Published("1.0.0")?.ManifestSha256);
+        Assert.Equal(pointer, _remote.Remote[Pointer]);
+
+        var fresh = await _service.RepublishAsync(new RepublishRequest(Workspace, "prod", "1.0.0", "1.0.2", PublishTarget.ChannelProfile), null, Ct);
+        Assert.True(fresh.Ok, fresh.Error?.Message);
+        Assert.Equal("1.0.2", (await manager.LoadChannelStateAsync("prod", Ct))!.Current!.Version);
+        AssertClientAccepts("keys/a.key");
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)] // rebuilt since: still a version players already had
     public async Task Publish_AVersionThatWasLiveBefore_Refused_TheLiveOneIsNot(bool rebuilt)

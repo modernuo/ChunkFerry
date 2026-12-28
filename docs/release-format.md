@@ -158,9 +158,9 @@ custom `ManifestVerifier` it always loads the manifest. The `.cfb` needs no pin,
 
 `SignatureEnvelope` (`ChunkFerry.Common/Signing/`): a JSON array of `{ "alg": "ecdsa-p256-sha256", "keyId": "...",
 "sig": "<base64>" }`, where `keyId` is the first 16 hex characters of the SHA-256 of the public key's SPKI DER. A file is accepted when any
-signature verifies against a trusted key, so entries that do not match are not an error. Two entries let an old key endorse a
-new one during rotation, and `channel.json.sig` also keeps the signatures of the `channel.json` it replaced. See
-[signing and keys](signing-and-keys.md).
+signature verifies against a trusted key. During rotation the old and new keys sign independently.
+A launcher must already trust the new public key before the author retires the old one.
+`channel.json.sig` also keeps the signatures of the `channel.json` it replaced. See [signing and keys](signing-and-keys.md).
 
 ## Client state
 
@@ -174,10 +174,11 @@ names, so a damaged or edited one just means a full manifest download.
 `state.json` (`InstallState`, `Format` 2) holds the last committed `Version`, its `ManifestSha256`, `UpdatedUtc`,
 `ManagedFiles`, `OriginalHashes` (the hash each file had when installed), and `ChannelId` + `ChannelSequence`: the
 channel and highest `channel.json` sequence the install was updated from. Both are null until a release loaded from
-`channel.json` is installed, set together, and kept when the installed release is repaired by version. Once they are set,
-patch, repair and scan refuse a release of the same channel with a lower sequence, and one loaded by version whose manifest
-is not `ManifestSha256`. Any other `Format` is ignored (treated as absent). Every file there is
-untrusted input too: an oversized, corrupt or unknown-version state or journal is treated as absent, with a warning.
+`channel.json` is installed, set together, and kept when the installed release is repaired by version.
+`OtherChannels` retains the highest sequences for up to 64 previously used channels.
+Patch, repair and scan refuse a lower sequence for any remembered channel. On an install following a channel,
+a release loaded by version must match `ManifestSha256`. An oversized, corrupt or unknown-format state or
+journal is treated as absent, with a warning.
 
 ## Required features
 

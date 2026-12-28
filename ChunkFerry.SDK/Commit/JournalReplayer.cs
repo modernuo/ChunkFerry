@@ -12,7 +12,9 @@ namespace ChunkFerry.SDK.Commit;
 /// <param name="AlreadyApplied">Moves an interrupted replay already did (source gone, target present).</param>
 /// <param name="Deleted">Files deleted by this replay; missing targets are not counted.</param>
 /// <param name="Inconsistent">Move targets that do not hold the new file: staged file missing or damaged, or a link on the way.</param>
-internal sealed record ReplayResult(int Moved, int AlreadyApplied, int Deleted, IReadOnlyList<string> Inconsistent);
+/// <param name="OldNamesDeleted">The subset of deletes performed after installing a file under its new spelling.</param>
+internal sealed record ReplayResult(int Moved, int AlreadyApplied, int Deleted, IReadOnlyList<string> Inconsistent,
+    IReadOnlyList<string> OldNamesDeleted);
 
 /// <summary>
 /// A commit journal exists but could not be finished (typically a file held open by the game); the next run finishes it.
@@ -231,6 +233,7 @@ internal static class JournalReplayer
             hook?.At(FaultPoints.Move);
         }
 
+        List<string>? oldNamesDeleted = null;
         if (!stateSaved && journal.OldNames is { Count: > 0 } oldNames)
         {
             var current = new Dictionary<string, string>(ManifestPath.PortableComparer);
@@ -252,6 +255,7 @@ internal static class JournalReplayer
                 ClearReadOnly(path);
                 File.Delete(path);
                 deleted++;
+                (oldNamesDeleted ??= []).Add(old);
                 PruneEmptyParents(installRoot, old);
             }
         }
@@ -273,7 +277,7 @@ internal static class JournalReplayer
         hook?.At(FaultPoints.StateSaved);
 
         Finish(installRoot, cache, hook, warnings, time);
-        return new ReplayResult(moved, alreadyApplied, deleted, inconsistent);
+        return new ReplayResult(moved, alreadyApplied, deleted, inconsistent, oldNamesDeleted ?? []);
     }
 
     /// <summary>Whether a file the player may edit is neither what the journal found on disk nor the new file. A missing

@@ -364,7 +364,9 @@ channel still lose them, installs by version number keep them. `publish` then wa
 | `versions/<last built version>/`: `manifest.json.zst` and `version.json` | `build`: which files were deleted since. After a `promote`, also the version before the promoted one. |
 | `versions/<version>/`, complete, for the last three published versions | `publish`: the update packs. Without them players download more. |
 
-`chunkferry versions cleanup` removes older version folders. The `.chunkferry/` folder of the workspace may be lost.
+`chunkferry versions cleanup` removes older version folders. Back up any versions it keeps with the
+`versions.noManifestDigest` warning. Those releases need their original local folders for `republish`.
+The `.chunkferry/` folder of the workspace may be lost.
 
 **Run only one job per channel at a time**, from `build` to the end of `publish`, and the same for `promote` and
 `republish`. The version lock works only inside one workspace folder: two build servers that publish at the same time

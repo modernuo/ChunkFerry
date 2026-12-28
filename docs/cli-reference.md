@@ -218,8 +218,10 @@ chunkferry versions cleanup [--channel <id>] [--keep <n>] [--dry-run]
 Deletes old local version folders of a channel to free disk space. Keeps the `--keep` most recent versions (by publish
 time, else build time) and never deletes a version that is `Building`, `Staged`, `Publishing` or `Live`, the channel's
 current version or one its history records as live (whatever its `version.json` says), a version whose `version.json`
-is missing or unreadable, or one whose folder is locked by a running build. Remote objects are never deleted, and the channel history keeps the versions, so
-`republish` still works while their objects are on the remote. Listing versions is `status --versions`.
+is missing or unreadable, or one whose folder is locked by a running build. Remote objects and channel history are kept.
+`republish` can retrieve a version from the remote when the workspace recorded its published manifest SHA-256.
+Cleanup protects older published versions without that digest and warns with `versions.noManifestDigest`.
+Back up those folders along with the channel history. Use `status --versions` to list versions.
 (`versions check`, which compared the local and remote listings, needed S3 credentials and a full remote listing; it
 is not part of v1.)
 
@@ -329,7 +331,9 @@ once, followed by `Save the credentials to <store>? [Y/n]`; answering no uses th
 ```
 
 Before it uploads anything, `publish` reads the bundles it is about to upload and checks every chunk in them. A damaged one
-is exit 4 `release.invalid`. Bundles the remote already has with the same size are skipped and not read.
+is exit 4 `release.invalid`. With a matching remote manifest, `publish` can skip same-size bundles.
+If the upload stops before the manifest arrives, a retry uploads the bundles again. Retry the original command
+with the same options, including `--skip-channel-json` for an upload that should stay staged.
 
 ### Update packs
 
@@ -354,7 +358,7 @@ earlier versions of the target channel have and the promoted one does not are li
 | `--from` | Source channel. Required. |
 | `--to` | Target channel. Required. |
 | `--as` | Version name in the target channel. Default: the same. A rename or a new delete entry rewrites `manifest.json.zst` and drops its stale `.sig`. |
-| `--force`, `-f` | Replace a target version that already exists (a terminal session asks instead). The target channel's live version is never replaced: exit 1 `promote.targetLive`, even with `--force`. |
+| `--force`, `-f` | Replace an unpublished target version that already exists (a terminal session asks instead). Even with `--force`, a live name (`promote.targetLive`) or previously live name (`promote.wasLive`) is refused with exit 1. Use `--as` with a fresh name. |
 
 ```json
 {"command":"promote","ok":true,"exitCode":0,"data":{"newVersion":"1.0.0","channel":"beta","sourceChannel":"prod","sourceVersion":"1.0.0","replaced":false},"error":null,"warnings":[]}
@@ -372,10 +376,11 @@ kept, and files that only later versions have are listed as deleted.
 
 It then does what `publish` does: checks, signing, update packs, and `channel.json` last. Bundles that are already in the
 bucket are copied there and not uploaded again (`copiedObjects`). If the storage cannot copy, they are uploaded. If the
-folder of `<version>` is no longer in the workspace, or was rebuilt since, its files are downloaded from the target, and its
-signature is checked with the workspace's trusted keys.
+folder of `<version>` is no longer in the workspace, or was rebuilt since, the remote manifest must match the
+digest recorded when that version went live. For signed releases, its signature must also verify with a trusted key.
 
-If it is interrupted after the new version was made, finish it with `chunkferry publish -c <channel> -v <new version>`.
+If interrupted after the new version was made, finish it with `chunkferry publish -c <channel> -v <new version>`
+in the same workspace. Repeat any `--target` and `--key` options from the original `republish`.
 
 | Option | Meaning |
 |---|---|
@@ -685,6 +690,7 @@ the field to fix. Both are exit 3.
 | `init.storageConfigured` | 2 | The publish profile already points at different storage; pass `--reconfigure` to replace it. |
 | `install.diskFull` | 1 | Not enough free disk space for the update; nothing was downloaded. |
 | `install.filesInUse` | 1 | Files to update are open in another program (is the game running?). |
+| `install.incomplete` | 1 | Some replacements could not be installed. Retry `patch` or `repair` before starting the game. |
 | `install.invalid` | 2 | The `--install` path is invalid. |
 | `install.locked` | 1 | Another ChunkFerry operation (a launcher or the CLI) is using this install. |
 | `install.missing` | 2 | No `--install` given. |
@@ -722,7 +728,8 @@ the field to fix. Both are exit 3.
 | `promote.targetLive` | 1 | The target version is live in its channel and is never replaced; promote under a new version. |
 | `promote.versionInvalid` | 2 | The target version (`--as`) is not a single path segment. |
 | `promote.versionNotFound` | 2 | The source version is not built in the source channel. |
-| `publish.channelJsonFailed` | 5, 1 | Uploading `channel.json` failed (5 for a storage error); the uploaded objects stay and a re-run skips them. |
+| `promote.wasLive` | 1 | The target version was live before. Choose a fresh name with `--as`. |
+| `publish.channelJsonFailed` | 5, 1 | Uploading `channel.json` failed (5 for a storage error). Retry with the original publish options. |
 | `publish.notBuilt` | 1 | The version has no `version.json`; build it first. |
 | `publish.nothingStaged` | 1 | The channel has no staged version to publish. |
 | `publish.profileMissing` | 3 | The channel has no storage yet (use `--target dir:<folder>`, or set it up with `init --endpoint ...`), or `--target` names a publish profile the workspace does not have. |
@@ -828,6 +835,7 @@ the field to fix. Both are exit 3.
 | `signing.staleSignatureIgnored` | A `manifest.json.zst.sig` in the version folder was not made by this publish and was ignored. |
 | `signing.unsigned` | The workspace has no signing key: the release was published unsigned. |
 | `trust.unverified` | `--allow-unsigned`: the release was used without checking who published it. |
+| `versions.noManifestDigest` | Cleanup kept a published version whose remote manifest cannot be checked against the workspace history. Back up its local folder. |
 | `workspace.invalidVersion` | A channel's state lists an invalid version name; it was skipped. |
 
 ### Patch warnings
